@@ -186,6 +186,8 @@ import { registerIncidentIpcHandlers } from './ipc/incident-handlers';
 import { registerLinuxBluetoothIpcHandlers } from './ipc/linux-bluetooth-handlers';
 import { registerLiveMapWindows } from './ipc/live-map-handlers';
 import { registerMapOverlayIpcHandlers } from './ipc/map-overlay-handlers';
+import { registerMeshcordFloodHandlers } from './ipc/meshcord-flood-handlers';
+import { registerMeshcordProfileHandler } from './ipc/meshcord-profile-handlers';
 import { registerNotificationSoundHandlers } from './ipc/notification-sound-handlers';
 import { registerOfflineMapsIpcHandlers } from './ipc/offline-maps-handlers';
 import { registerReticulumDbIpcHandlers } from './ipc/reticulum-db-handlers';
@@ -7019,6 +7021,8 @@ void app
         );
       }
       registerIncidentIpcHandlers();
+      registerMeshcordFloodHandlers();
+      registerMeshcordProfileHandler();
       registerScheduledBroadcastIpcHandlers();
       // Production ships `team-roster-handlers.js` beside index.js (out of measured budget).
       try {

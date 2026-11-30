@@ -179,6 +179,12 @@ describe('esbuild-main-build', () => {
       tempDir = mkdtempSync(path.join(os.tmpdir(), 'mesh-main-bundle-'));
       const outfile = path.join(tempDir, 'index.js');
       await buildMainProcess({ minify: true, outfile });
+      for (const [sibling, name] of [
+        ['meshcord-profile-import.js', 'importMeshcordProfile'],
+        ['meshcord-flood-journal.js', 'createFloodJournal'],
+      ]) {
+        expect(fs.readFileSync(path.join(tempDir, sibling), 'utf8')).toContain(name);
+      }
       const summaryPromptBytes = fs.readFileSync(path.join(tempDir, 'ai-summary-prompt.js'));
       expect(summaryPromptBytes.length).toBeGreaterThan(1_000);
       expect(summaryPromptBytes.toString('utf8')).toContain('buildAiSummaryPrompt');

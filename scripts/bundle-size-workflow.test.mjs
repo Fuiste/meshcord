@@ -189,6 +189,14 @@ describe('always-on bundle workflow', () => {
           );
           const identityHydrationPad = 'x'.repeat(600);
           fs.writeFileSync(
+            path.join(fixture, 'src/main/meshcordProfileImport.ts'),
+            'export function importMeshcordProfile() {}',
+          );
+          fs.writeFileSync(
+            path.join(fixture, 'src/main/meshcordFloodJournal.ts'),
+            'export function createFloodJournal() {}',
+          );
+          fs.writeFileSync(
             path.join(fixture, 'src/main/identityHydrationSnapshot.ts'),
             [
               'export function readMeshtasticIdentityHydration() {',

@@ -63,6 +63,7 @@ import type {
   LiveMapWindowState,
 } from '../shared/liveMapWindow';
 import type { MapOverlayImportResult } from '../shared/mapOverlays/types';
+import type { MeshcordDesktop } from '../shared/meshcordDesktop';
 import type {
   NotificationSoundEvent,
   NotificationSoundImport,
@@ -136,6 +137,19 @@ export type { GattBleDevice, GattBleSessionId, SerialPort };
 async function unwrapReticulumProxy<T = unknown>(result: Promise<unknown>): Promise<T> {
   return throwIfReticulumProxyIpcError(await result) as T;
 }
+
+contextBridge.exposeInMainWorld('meshcord', {
+  profile: { importCascadia: () => ipcRenderer.invoke('meshcord:importProfile') },
+  flood: {
+    read: (key) => ipcRenderer.invoke('meshcord:flood-read', key),
+    begin: (route, token) => ipcRenderer.invoke('meshcord:flood-begin', route, token),
+    claim: (key, fingerprint, token) =>
+      ipcRenderer.invoke('meshcord:flood-claim', key, fingerprint, token),
+    finish: (token, outcome) => ipcRenderer.invoke('meshcord:flood-finish', token, outcome),
+    bind: (token, digests) => ipcRenderer.invoke('meshcord:flood-bind', token, digests),
+    heard: (radio, digest) => ipcRenderer.invoke('meshcord:flood-heard', radio, digest),
+  },
+} satisfies MeshcordDesktop);
 
 contextBridge.exposeInMainWorld('electronAPI', {
   beacon: {

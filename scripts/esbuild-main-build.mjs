@@ -56,6 +56,12 @@ export async function buildMainProcess(opts = {}) {
   const buildInfoRaw = opts.buildInfoRaw ?? process.env.MESH_CLIENT_BUILD_INFO ?? '';
   const absWorkingDir = opts.absWorkingDir ?? projectRoot;
   const outfile = opts.outfile ?? 'dist-electron/main/index.js';
+  // Keep the importer and retry journal in sibling bundles. Their callers still own
+  // the active SQLite handle and the Electron sender validation in index.js.
+  const meshcordSiblings = {
+    meshcordProfileImport: 'meshcord-profile-import',
+    meshcordFloodJournal: 'meshcord-flood-journal',
+  };
 
   const result = await esbuild.build({
     absWorkingDir,
@@ -64,6 +70,20 @@ export async function buildMainProcess(opts = {}) {
     platform: 'node',
     outfile,
     external: [...MAIN_ESBUILD_EXTERNALS],
+    plugins: [
+      {
+        name: 'meshcord-main-siblings',
+        setup(build) {
+          build.onResolve(
+            { filter: /^\.\.\/(meshcordProfileImport|meshcordFloodJournal)$/ },
+            ({ path: specifier }) => ({
+              path: './' + meshcordSiblings[specifier.slice(3)] + '.js',
+              external: true,
+            }),
+          );
+        },
+      },
+    ],
     format: 'cjs',
     define: {
       __MESH_CLIENT_BUILD_INFO__: JSON.stringify(buildInfoRaw),
@@ -86,6 +106,18 @@ export async function buildMainProcess(opts = {}) {
     logLevel: 'info',
   });
 
+  for (const [entry, name] of Object.entries(meshcordSiblings)) {
+    await esbuild.build({
+      absWorkingDir,
+      entryPoints: ['src/main/' + entry + '.ts'],
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      external: [...MAIN_ESBUILD_EXTERNALS],
+      outfile: path.join(path.dirname(outfile), name + '.js'),
+      minify,
+    });
+  }
   // Keep Catch up prompt text out of the measured main `index.js` budget.
   await esbuild.build({
     absWorkingDir,
