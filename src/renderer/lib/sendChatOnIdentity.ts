@@ -23,6 +23,7 @@ import { meshcomTransportSupportsDmDeliveryAck } from './meshcom/meshcomDmDelive
 import { scheduleMeshcomDmAckTimeout } from './meshcom/meshcomRoutingAckSideEffects';
 import {
   clearHeardRepeatWindowIfMessage,
+  confirmHeardRepeatWindow,
   openHeardRepeatWindow,
 } from './meshcore/heardRepeatTracker';
 import { maybeRequestMeshcoreAutoOffloadForError } from './meshcore/meshcoreContactCapacityPush';
@@ -158,6 +159,7 @@ function settleMeshcoreOutboundAfterCompanionAccept(opts: {
     return true;
   }
   updateMessageStatus(opts.identityId, opts.resolvedId, 'acked');
+  if (!opts.isDm) confirmHeardRepeatWindow(opts.identityId, opts.resolvedId);
   persistMeshcoreOutboundRow(
     { ...opts.record, id: opts.resolvedId, status: 'acked' },
     opts.myNodeNum,
@@ -355,11 +357,12 @@ export function sendChatOnIdentity(
       identityId,
       provisionalId,
       undefined,
-      undefined,
+      record.timestamp,
       radioName
         ? {
             channelIndex,
             senderName: radioName,
+            currentHandle: () => connectionDriver.getHandle(identityId),
             wireText: resolvedOutbound.wireText,
             sentAtSec: Math.floor(record.timestamp / 1000),
           }

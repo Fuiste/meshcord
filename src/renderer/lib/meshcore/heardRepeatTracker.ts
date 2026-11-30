@@ -1,6 +1,7 @@
 import type { HeardRepeater } from '@/renderer/lib/relayCoverage/relayCoverageStore';
 import { useRelayCoverageStore } from '@/renderer/lib/relayCoverage/relayCoverageStore';
 import type { IdentityId } from '@/renderer/lib/types';
+import type { FloodRoute } from '@/shared/meshcordFlood';
 import { decodeMeshcoreGroupText, meshcoreChannelHash } from '@/shared/meshcoreGroupText';
 import { meshcoreNodeHash, type NodeHashCandidate } from '@/shared/meshcoreNodeHash';
 import { meshcoreSplitPathHashSegments } from '@/shared/meshcorePathHash';
@@ -8,6 +9,16 @@ import {
   type MeshCorePathInvariantPayloadId,
   meshCorePathInvariantPayloadIdsEqual,
 } from '@/shared/meshcoreRfPacketParse';
+
+import {
+  beginFloodObservation,
+  confirmFloodObservation,
+  disconnectFloodObservation,
+  finishFlood,
+  invalidateChangedFloodChannels,
+  observeForwardedGroupText,
+  renameFloodObservation,
+} from './floodAttempts';
 
 /** Window after a channel TX during which we credit rebroadcasts to that message.
  * Large meshes often need ≥60s for multi-hop floods to return; keep headroom. */
@@ -22,6 +33,8 @@ const OWN_GRP_TXT_TIMESTAMP_EARLY_SEC = 2;
 
 /** What our own channel flood decrypts to; used to recognise its rebroadcasts. */
 export interface MeshcoreOwnChannelFloodExpectation {
+  /** Reads this sender's current companion again when the observation interval ends. */
+  currentHandle?: () => unknown;
   channelIndex: number;
   /** Radio node name; firmware prefixes channel text with `"name: "`. */
   senderName: string;
@@ -55,6 +68,7 @@ export function setMeshcoreHeardRepeatChannelSecrets(
   for (const ch of channels) {
     if (ch.secret.length === 16) channelSecretsByIndex.set(ch.index, ch.secret);
   }
+  invalidateChangedFloodChannels(channelSecretsByIndex);
 }
 
 /** Configured channel keys by radio channel index (also read by the late hop correction). */
@@ -64,6 +78,7 @@ export function getMeshcoreChannelSecretsByIndex(): ReadonlyMap<number, Uint8Arr
 
 export function clearMeshcoreHeardRepeatChannelSecrets(): void {
   channelSecretsByIndex.clear();
+  invalidateChangedFloodChannels(channelSecretsByIndex);
 }
 
 export function resetHeardRepeatWindowsForTests(): void {
@@ -94,11 +109,29 @@ function grpTxtMatchesExpectation(
 
 /** Drop the listen window for an identity (disconnect / session teardown). */
 export function clearHeardRepeatWindow(identityId: IdentityId): void {
+  disconnectFloodObservation(identityId);
   pendingByIdentity.delete(identityId);
+}
+
+export function observeForwardedChannelPacket(
+  identity: string,
+  inner: Uint8Array,
+  path: number[],
+  hashSize: MeshcoreHashSizeBytes,
+  self: number,
+  selfKey?: Uint8Array | null,
+) {
+  if (
+    meshcoreSplitPathHashSegments(path, hashSize).some(
+      (segment) => !meshcorePathOriginIsSelf(segment, self, hashSize, selfKey),
+    )
+  )
+    observeForwardedGroupText(identity, inner);
 }
 
 /** Drop the listen window only when it still tracks `messageId`. */
 export function clearHeardRepeatWindowIfMessage(identityId: IdentityId, messageId: string): void {
+  finishFlood(identityId, 'incomplete', messageId);
   const w = pendingByIdentity.get(identityId);
   if (w?.messageId === messageId) pendingByIdentity.delete(identityId);
 }
@@ -110,6 +143,7 @@ export function renameHeardRepeatWindowMessageId(
   toMessageId: string,
 ): void {
   if (fromMessageId === toMessageId) return;
+  renameFloodObservation(identityId, fromMessageId, toMessageId);
   const w = pendingByIdentity.get(identityId);
   if (w?.messageId !== fromMessageId) return;
   pendingByIdentity.set(identityId, { ...w, messageId: toMessageId });
@@ -121,7 +155,23 @@ export function openHeardRepeatWindow(
   windowMs: number = MESHCORE_HEARD_REPEAT_WINDOW_MS,
   openedAt: number = Date.now(),
   expect?: MeshcoreOwnChannelFloodExpectation,
+  claim?: { route: FloodRoute; token: string },
 ): void {
+  if (expect) {
+    beginFloodObservation(
+      identityId,
+      messageId,
+      openedAt,
+      expect.channelIndex,
+      expect.wireText,
+      channelSecretsByIndex.get(expect.channelIndex),
+      claim,
+      expect.senderName,
+      expect.currentHandle,
+    );
+  } else {
+    finishFlood(identityId, 'incomplete');
+  }
   const prev = pendingByIdentity.get(identityId);
   if (prev) {
     const expired = openedAt - prev.openedAt > prev.windowMs;
@@ -152,6 +202,13 @@ export function openHeardRepeatWindow(
     mode: 'confirmed',
     heardRepeaters: [],
   });
+}
+
+export function confirmHeardRepeatWindow(identityId: IdentityId, messageId: string): void {
+  const window = pendingByIdentity.get(identityId);
+  if (window?.messageId !== messageId) return;
+  window.openedAt = Date.now();
+  confirmFloodObservation(identityId, messageId, window.windowMs);
 }
 
 function activeWindow(identityId: IdentityId, now: number): PendingWindow | null {

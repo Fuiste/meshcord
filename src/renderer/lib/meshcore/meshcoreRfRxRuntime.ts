@@ -61,9 +61,11 @@ import { getStoredMeshProtocol } from '../storedMeshProtocol';
 import { meshNodeToNodeRecord } from '../storeRecordAdapters';
 import { MESHCORE_RAW_SELF_FLOOD_ADVERT_COALESCE_MS } from '../timeConstants';
 import type { MeshNode, MQTTStatus, TelemetryPoint } from '../types';
+import { observeRadioLog } from './floodAttempts';
 import {
   getMeshcoreChannelSecretsByIndex,
   hasOpenHeardRepeatWindow,
+  observeForwardedChannelPacket,
   recordMeshcoreRfRx,
   resolveMeshcoreHeardRepeaterFromNode,
 } from './heardRepeatTracker';
@@ -838,6 +840,15 @@ function applyMeshcoreHeardRepeatFromRfRx(
       ? meshCorePathInvariantPayloadId(ctx.parsed.payloadTypeNibble, ctx.parsed.innerPayload)
       : null;
   if (!isOwnMeshcoreTx && !treatAsOwnChannelFlood) return;
+  if (treatAsOwnChannelFlood && payloadIdentity)
+    observeForwardedChannelPacket(
+      identityId,
+      payloadIdentity.innerPayload,
+      ctx.pathBytes,
+      ctx.pathHashSizeBytes,
+      myNodeNum,
+      selfPubKey,
+    );
   if (!hasOpenHeardRepeatWindow(identityId, now)) return;
 
   // Empty-path channel flood: bind payload identity only (no path segments to credit).
@@ -896,6 +907,9 @@ function applyMeshcoreHeardRepeatFromRfRx(
  * skips the generic fingerprinting pass and the MQTT publish below it.
  */
 export function handleMeshcoreRfRx(payload: MeshcoreRfRxPayload, deps: MeshcoreRfRxDeps): void {
+  if (deps.meshcoreIdentityIdRef.current && payload.raw?.length) {
+    observeRadioLog(deps.meshcoreIdentityIdRef.current);
+  }
   perfSpanSync('rf:meshcore:rfRx', () => {
     handleMeshcoreRfRxInner(payload, deps);
   });

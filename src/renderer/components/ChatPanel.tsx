@@ -105,6 +105,7 @@ import { formatShortRelativeAgo } from '@/renderer/lib/formatShortRelativeAgo';
 import { useIconTrigger, useParentIconTrigger } from '@/renderer/lib/icons/iconMotionContext';
 import { meshcomCallForNodeId } from '@/renderer/lib/meshcom/meshcomCallRegistry';
 import { meshcomBodyBudgetForChat } from '@/renderer/lib/meshcom/meshcomWireLimits';
+import { channelFingerprint } from '@/renderer/lib/meshcore/floodAttempts';
 import {
   hasMeshcoreDestinationPubKey,
   resolveMeshcoreDestinationPubKeyForIdentity,
@@ -303,6 +304,7 @@ import { ChannelSecurityBadges } from './chat/ChannelSecurityBadges';
 import { channelButtonLabel, ChatChannelSwitcher } from './chat/ChatChannelSwitcher';
 import { ChatOrderButton } from './chat/ChatOrderButton';
 import { ChatSummaryCard } from './chat/ChatSummaryCard';
+import { FloodRetryLine } from './chat/FloodRetryLine';
 import { ReticulumAttachControl } from './chat/ReticulumAttachControl';
 import { ScheduledSendDialog } from './chat/ScheduledSendDialog';
 import { WeatherFilterSettings } from './chat/WeatherFilterSettings';
@@ -2261,6 +2263,13 @@ function ChatPanel({
         meshcoreChannelSources?.find((c) => c.index === channel),
       ),
     [scopeRadioSignature, meshcoreChannelSources, channel],
+  );
+  const channelFingerprints = useMemo(
+    () =>
+      new Map(
+        (meshcoreChannelSources ?? []).map((ch) => [ch.index, channelFingerprint(ch.secret)]),
+      ),
+    [meshcoreChannelSources],
   );
 
   // Weather is a subset of the channel, and Starred is a saved-message list. Neither may
@@ -5307,6 +5316,23 @@ function ChatPanel({
                                 />
                               </div>
                             )}
+                            {isOwn &&
+                              protocol === 'meshcore' &&
+                              identityId &&
+                              msg.channel >= 0 &&
+                              (msg.to == null || msg.to === 0xffffffff) &&
+                              msg.roomServerId == null &&
+                              msg.receivedVia !== 'mqtt' && (
+                                <FloodRetryLine
+                                  identity={identityId}
+                                  channel={msg.channel}
+                                  timestamp={msg.timestamp}
+                                  messageId={relayCoverageMessageKey(msg) ?? String(msg.timestamp)}
+                                  connected={isConnected && !isMqttOnly}
+                                  radioScope={meshcoreFloodScopeHashtag}
+                                  currentChannelFingerprint={channelFingerprints.get(msg.channel)}
+                                />
+                              )}
                             {isOwn && !(msg.status || msg.mqttStatus) && (
                               <div className="mt-0.5 flex items-center justify-end gap-1">
                                 <RelayCoverageLine

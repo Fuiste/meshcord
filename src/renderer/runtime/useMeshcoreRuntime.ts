@@ -150,10 +150,12 @@ import {
 } from '../lib/letsMeshJwt';
 import { canTransmitLocation } from '../lib/locationTransmit';
 import { runLoraRfReconnectAttempt } from '../lib/loraRfReconnectAttempt';
+import { sendObservedChannelText } from '../lib/meshcore/floodAttempts';
 import {
   clearHeardRepeatWindow,
   clearHeardRepeatWindowIfMessage,
   clearMeshcoreHeardRepeatChannelSecrets,
+  confirmHeardRepeatWindow,
   openHeardRepeatWindow,
   renameHeardRepeatWindowMessageId,
   setMeshcoreHeardRepeatChannelSecrets,
@@ -4534,6 +4536,7 @@ export function useMeshcoreRuntime() {
     [ensureTcpLiveForUserTx],
   );
   const onPowerSuspend = useCallback(() => {
+    if (meshcoreIdentityIdRef.current) clearHeardRepeatWindow(meshcoreIdentityIdRef.current);
     meshcoreReconnectGenerationRef.current += 1;
     meshcoreIsReconnectingRef.current = false;
     meshcoreRfReconnectRef.current.cancel();
@@ -5055,11 +5058,12 @@ export function useMeshcoreRuntime() {
               heardIdentityId,
               provisionalHeardId,
               undefined,
-              undefined,
+              sentAt,
               selfInfo?.name
                 ? {
                     channelIndex: channelIdx,
                     senderName: selfInfo.name,
+                    currentHandle: () => connRef.current,
                     wireText: textToSend,
                     sentAtSec: Math.floor(sentAt / 1000),
                   }
@@ -5071,7 +5075,7 @@ export function useMeshcoreRuntime() {
               await runMeshcoreUserTxWithLiveTcp(async () => {
                 const liveConn = connRef.current;
                 if (!liveConn) throw new Error('Not connected to radio');
-                const work = liveConn.sendChannelTextMessage(channelIdx, textToSend);
+                const work = sendObservedChannelText(liveConn, channelIdx, textToSend);
                 if (
                   isMeshcoreTcpOpenHopDeadAccepted() ||
                   meshcoreOpenHopUserTxReopenInFlightRef.current
@@ -5088,6 +5092,7 @@ export function useMeshcoreRuntime() {
               throw txErr;
             }
             markMeshcoreCompanionTx();
+            if (heardIdentityId) confirmHeardRepeatWindow(heardIdentityId, provisionalHeardId);
             void fetchAndUpdateLocalStats().catch((e: unknown) => {
               console.warn(
                 'mcL1240 [useMeshcoreRuntime] fetchAndUpdateLocalStats (channel send) error ' +

@@ -12,6 +12,10 @@ export type FloodScopeApplier = (hashtag: string) => Promise<void>;
 
 let floodScopeOverrideMutex: Promise<void> = Promise.resolve();
 let floodScopeOverrideActiveCount = 0;
+let sendingScope: string | undefined;
+
+/** Scope actually selected by the composer, captured while it holds the TX mutex. */
+export const currentMeshcoreSendingScope = () => sendingScope;
 
 /** True while any ephemeral flood-scope override is applied on the radio. */
 export function isMeshcoreFloodScopeOverrideActive(): boolean {
@@ -51,7 +55,14 @@ export async function withMeshcoreFloodScopeOverride(
 ): Promise<void> {
   // `undefined` = no override; empty string = temporarily clear flood scope.
   if (overrideHashtag === undefined) {
-    await withMeshcoreFloodScopeMutex(send);
+    await withMeshcoreFloodScopeMutex(async () => {
+      sendingScope = restoreHashtag;
+      try {
+        await send();
+      } finally {
+        sendingScope = undefined;
+      }
+    });
     return;
   }
 
@@ -64,8 +75,10 @@ export async function withMeshcoreFloodScopeOverride(
     try {
       await apply(overrideHashtag);
       try {
+        sendingScope = overrideHashtag;
         await send();
       } finally {
+        sendingScope = undefined;
         try {
           await apply(restoreHashtag);
         } catch (restoreErr) {

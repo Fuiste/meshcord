@@ -6,6 +6,7 @@ import { rememberMeshcoreDiscoverSelf } from '../meshcore/meshcoreDiscoverSelfCa
 import { meshcoreSendTextMessageWithErrCode } from '../meshcore/meshcoreDmSend';
 import type { MeshCoreContactRaw } from '../meshcore/meshcoreHookTypes';
 import { seedMeshcorePrefixLookupMaps } from '../meshcore/meshcorePubKeyRegistry';
+import { sendObservedChannelText } from '../meshcore/observedChannelSend';
 import { meshcoreCoerceRadioRxFrame, parseAutoaddConfigResponse } from '../meshcoreContactAutoAdd';
 import { decodeMeshcoreDirectMessageEvents } from '../meshcoreDirectMessageDecode';
 import { isMeshcoreRoomServerContactType } from '../meshcoreRoomMessageRouting';
@@ -268,7 +269,7 @@ export class MeshCoreProtocol implements Protocol {
         ...(estTimeout != null ? { estTimeoutMs: estTimeout } : {}),
       };
     }
-    await conn.sendChannelTextMessage(opts.channelIndex ?? 0, opts.text);
+    await sendObservedChannelText(conn, opts.channelIndex ?? 0, opts.text);
     return {};
   }
 
