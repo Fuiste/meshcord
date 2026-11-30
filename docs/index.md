@@ -22,6 +22,14 @@ choose a radio to connect over bluetooth, usb serial or tcp. open offline to exp
 
 open a channel or dm from chat. a manual re-send appears for an eligible broadcast after a full listening interval with no matched repeat. open a board to browse indexed posts and send a reply to its host. compatible mediamesh companions can exchange photo and voice attachments. the feature guide covers the radio requirements. [radio workflows](features.md)
 
-network opens the contact directory and repeater tools. map shows known positions. all tools opens the complete meshcore panel list, including connection, diagnostics, telemetry and settings. [meshcore operator guide](meshcore.md)
+network opens the contact directory and repeater tools. map shows known positions. all tools opens the complete meshcore panel list, including connection, diagnostics, telemetry and settings.
 
-the architecture and parity pages describe the meshcord release. the site also retains reference material from the upstream mesh client for contributors working on shared radio components. [architecture](meshcord-architecture.md) · [credits](credits.md)
+## operator guides
+
+- [meshcore setup](meshcore.md) · [chat and messaging](chat.md) · [settings and shortcuts](settings.md)
+- [maps and offline tiles](maps.md) · [tak gateway](tak.md) · [device firmware](firmware.md)
+
+## contributor references
+
+- [meshcord architecture](meshcord-architecture.md) · [firmware flasher internals](development/firmware-flash.md) · [tak gateway internals](development/tak.md)
+- [upstream mesh client meshtastic guide](meshtastic.md) · [credits](credits.md)
