@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import './styles.css';
 
+import { RegistryProvider } from '@effect/atom-react';
 import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
@@ -123,7 +124,9 @@ void (async () => {
         <SecureSecretsStartup prepare={prepareRendererStorage} finish={finishRendererStorage}>
           <IconMotionProvider>
             <Suspense fallback={<AppBootSplash />}>
-              <App />
+              <RegistryProvider>
+                <App />
+              </RegistryProvider>
             </Suspense>
           </IconMotionProvider>
         </SecureSecretsStartup>

@@ -1,10 +1,22 @@
 {
   "meshcord": {
+    "openInNetwork": "відкрити в мережі",
+    "importProfile": "імпортувати профіль cascadia",
+    "importing": "імпорт локального профілю…",
+    "importDone": "повідомлення ({{messages}}) · контакти ({{contacts}}). відкрийте чат, щоб побачити історію. для історії окремого пристрою виберіть початковий ідентифікатор радіостанції.",
+    "reopen": "повторно відкрити meshcord",
+    "reopenHint": "закрийте й повторно відкрийте meshcord, щоб завантажити історію.",
+    "importFailed": "закрийте mesh client cascadia, виберіть теку профілю й повторіть спробу.",
+    "importStorageFailed": "історію імпортовано. звільніть місце та повторіть імпорт, щоб відновити налаштування.",
     "allTools": "усі інструменти",
     "conversations": "розмови",
     "jump": "перейти до…",
     "boardDirectory": "каталог форумів",
-    "pinnedTools": "закріплені інструменти"
+    "pinnedTools": "закріплені інструменти",
+    "welcome": "вітаємо в meshcord",
+    "setupBody": "під’єднайте пристрій meshcore через bluetooth, usb або tcp. можна відкрити локальний робочий простір і під’єднатися пізніше.",
+    "chooseRadio": "вибрати радіостанцію",
+    "openOffline": "відкрити офлайн"
   },
   "adminPanel": {
     "reticulumFactoryReset": {

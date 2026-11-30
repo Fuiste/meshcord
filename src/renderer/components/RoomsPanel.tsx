@@ -212,6 +212,7 @@ interface Props {
   isActive?: boolean;
   initialRoomTarget?: number | null;
   onInitialRoomConsumed?: () => void;
+  onSelectedRoomChange?: (nodeId: number | null) => void;
   onLoginRoom: (
     nodeId: number,
     password: string,
@@ -305,6 +306,7 @@ export default function RoomsPanel({
   isActive = false,
   initialRoomTarget,
   onInitialRoomConsumed,
+  onSelectedRoomChange,
   onLoginRoom,
   onLoginAllSaved,
   onSyncRadioChats,
@@ -328,6 +330,11 @@ export default function RoomsPanel({
   const [selectedRoomId, setSelectedRoomId] = useState<number | null>(
     () => initialRoomTarget ?? null,
   );
+  useEffect(() => {
+    // A pending jump wins over a previously selected room retained by the keep-alive panel.
+    if (isActive && (initialRoomTarget == null || initialRoomTarget === selectedRoomId))
+      onSelectedRoomChange?.(selectedRoomId);
+  }, [initialRoomTarget, isActive, onSelectedRoomChange, selectedRoomId]);
   const selectedRoomIdRef = useRef(selectedRoomId);
   useEffect(() => {
     selectedRoomIdRef.current = selectedRoomId;

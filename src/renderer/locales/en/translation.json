@@ -1,10 +1,22 @@
 {
   "meshcord": {
+    "openInNetwork": "open in network",
+    "importProfile": "import cascadia profile",
+    "importing": "importing your local profile…",
+    "importDone": "messages ({{messages}}) · contacts ({{contacts}}). open chat to view the history. for device-specific history, select the original radio identity.",
+    "reopen": "reopen meshcord",
+    "reopenHint": "close and reopen meshcord to reload history.",
+    "importFailed": "close mesh client cascadia, then select its profile folder and try again.",
+    "importStorageFailed": "history was imported. free local storage and import again to finish restoring preferences.",
     "allTools": "all tools",
     "conversations": "conversations",
     "jump": "jump to…",
     "boardDirectory": "board directory",
-    "pinnedTools": "pinned tools"
+    "pinnedTools": "pinned tools",
+    "welcome": "welcome to meshcord",
+    "setupBody": "connect a meshcore companion over bluetooth, usb, or tcp. you can also open your local workspace and connect later.",
+    "chooseRadio": "choose a radio",
+    "openOffline": "open offline"
   },
   "notificationPolicy": {
     "label": "Chat notifications",

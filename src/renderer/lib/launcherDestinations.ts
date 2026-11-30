@@ -23,6 +23,12 @@ export interface LauncherContactItem {
   search: string;
 }
 
+export type LauncherConversationItem = {
+  name: string;
+  detail: string;
+  search: string;
+} & ({ kind: 'board'; id: string } | { kind: 'dm' | 'room'; id: number });
+
 export interface LauncherSettingItem {
   /** Anchor id; equals the SettingSearchEntry id. */
   id: string;

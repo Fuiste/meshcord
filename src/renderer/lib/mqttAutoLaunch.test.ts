@@ -17,7 +17,7 @@ describe('tryAutoLaunchMqtt', () => {
     vi.restoreAllMocks();
   });
 
-  it('connects Meshtastic MQTT when autoLaunch is enabled', async () => {
+  it('ignores inherited meshtastic auto-launch settings in meshcord', async () => {
     localStorage.setItem(
       MESHTASTIC_MQTT_SETTINGS_KEY,
       JSON.stringify({
@@ -34,11 +34,7 @@ describe('tryAutoLaunchMqtt', () => {
 
     await tryAutoLaunchMqtt('meshtastic');
 
-    expect(connect).toHaveBeenCalledOnce();
-    expect(connect.mock.calls[0][0]).toMatchObject({
-      mqttTransportProtocol: 'meshtastic',
-      autoLaunch: true,
-    });
+    expect(connect).not.toHaveBeenCalled();
   });
 
   it('skips Meshtastic MQTT when autoLaunch is disabled', async () => {

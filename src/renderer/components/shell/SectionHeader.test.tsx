@@ -151,7 +151,7 @@ describe('SectionHeader', () => {
         actions={<button type="button">Search</button>}
       />,
     );
-    expect(screen.getByRole('banner')).toContainElement(
+    expect(screen.getByRole('region')).toContainElement(
       screen.getByRole('button', { name: 'Search' }),
     );
   });

@@ -252,6 +252,7 @@ export interface NodeListPanelProps {
   onOffloadContactsFromRadio?: OffloadContactsFromRadioFn;
   /** Node shown in the detail pane; its row is highlighted. */
   selectedNodeId?: number | null;
+  revealNodeId?: number | null;
   /** When false (parked after visit), skip heavy DM-peer derivation. */
   active?: boolean;
 }
@@ -280,6 +281,7 @@ function NodeListPanel({
   onShowOnMap,
   onOffloadContactsFromRadio,
   selectedNodeId = null,
+  revealNodeId = null,
   active = true,
 }: NodeListPanelProps) {
   const { addToast } = useToast();
@@ -722,7 +724,7 @@ function NodeListPanel({
     return counts;
   }, [baseNodeList, nodeStaleThresholdMs, nodeOfflineThresholdMs, statusNowMs]);
 
-  const nodeList = useMemo(
+  const filteredNodes = useMemo(
     () =>
       statusFilter === 'all'
         ? baseNodeList
@@ -737,6 +739,12 @@ function NodeListPanel({
           ),
     [baseNodeList, statusFilter, nodeStaleThresholdMs, nodeOfflineThresholdMs, statusNowMs],
   );
+
+  const nodeList = useMemo(() => {
+    const target = revealNodeId != null ? nodes.get(revealNodeId) : undefined;
+    if (!target) return filteredNodes;
+    return [target, ...filteredNodes.filter((node) => node.node_id !== revealNodeId)];
+  }, [revealNodeId, nodes, filteredNodes]);
 
   const nodeTableScrollRef = useRef<HTMLDivElement>(null);
   const nodeTableColSpan = (contactsLayout ? 11 : 19) - (coordinateFormat === 'mgrs' ? 1 : 0);

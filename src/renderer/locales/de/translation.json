@@ -1,10 +1,22 @@
 {
   "meshcord": {
+    "openInNetwork": "im netzwerk öffnen",
+    "importProfile": "cascadia-profil importieren",
+    "importing": "lokales profil wird importiert…",
+    "importDone": "nachrichten ({{messages}}) · kontakte ({{contacts}}). öffne den chat für den verlauf. wähle für gerätespezifische daten die ursprüngliche funkgeräteidentität.",
+    "reopen": "meshcord erneut öffnen",
+    "reopenHint": "schließe meshcord und öffne es erneut, um den verlauf zu laden.",
+    "importFailed": "schließe mesh client cascadia, wähle den profilordner und versuche es erneut.",
+    "importStorageFailed": "der verlauf wurde importiert. gib speicherplatz frei und importiere erneut, um die einstellungen wiederherzustellen.",
     "allTools": "alle werkzeuge",
     "conversations": "unterhaltungen",
     "jump": "springen zu…",
     "boardDirectory": "forenverzeichnis",
-    "pinnedTools": "angeheftete werkzeuge"
+    "pinnedTools": "angeheftete werkzeuge",
+    "welcome": "willkommen bei meshcord",
+    "setupBody": "verbinde ein meshcore-begleitgerät über bluetooth, usb oder tcp. du kannst auch den lokalen arbeitsbereich öffnen und später eine verbindung herstellen.",
+    "chooseRadio": "funkgerät auswählen",
+    "openOffline": "offline öffnen"
   },
   "adminPanel": {
     "reticulumFactoryReset": {

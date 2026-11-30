@@ -1,10 +1,22 @@
 {
   "meshcord": {
+    "openInNetwork": "ネットワークで開く",
+    "importProfile": "cascadia プロファイルを取り込む",
+    "importing": "ローカルプロファイルを取り込み中…",
+    "importDone": "メッセージ ({{messages}}) · 連絡先 ({{contacts}}). チャットを開くと履歴を確認できます。端末別の履歴は元の無線機の識別情報を選んでください。",
+    "reopen": "meshcord を開き直す",
+    "reopenHint": "meshcord を閉じて開き直すと、履歴が再読み込みされます。",
+    "importFailed": "mesh client cascadia を閉じ、プロファイルフォルダーを選んで再試行してください。",
+    "importStorageFailed": "履歴を取り込みました。空き容量を増やして再度取り込むと、設定を復元できます。",
     "allTools": "すべてのツール",
     "conversations": "会話",
     "jump": "移動…",
     "boardDirectory": "掲示板一覧",
-    "pinnedTools": "固定したツール"
+    "pinnedTools": "固定したツール",
+    "welcome": "meshcord へようこそ",
+    "setupBody": "bluetooth、usb または tcp で meshcore のコンパニオン機器を接続します。ローカルのワークスペースを開いて、あとから接続することもできます。",
+    "chooseRadio": "無線機を選ぶ",
+    "openOffline": "オフラインで開く"
   },
   "adminPanel": {
     "reticulumFactoryReset": {

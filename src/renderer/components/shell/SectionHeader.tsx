@@ -53,12 +53,18 @@ export function SectionHeader({
   };
 
   return (
-    <header className="bg-app-bg border-ink-800 flex h-13 shrink-0 items-center gap-4 border-b ps-6 pe-4">
-      <h1 className="sr-only">{t('app.title')}</h1>
+    <section
+      aria-label={sectionLabel}
+      className="bg-app-bg border-ink-800 flex h-13 shrink-0 items-center gap-4 border-b ps-6 pe-4"
+    >
       {/* A single-panel section has no tablist; the title labels its panel instead. */}
       <h2
         id={singleTab ? `tab-${singleTab.tabIndex}` : undefined}
-        className="text-ink-200 shrink-0 text-base font-semibold"
+        className={
+          tabs.length > 1 && tabs.some((tab) => tab.label === sectionLabel)
+            ? 'sr-only'
+            : 'text-ink-200 shrink-0 text-base font-semibold'
+        }
       >
         {sectionLabel}
       </h2>
@@ -106,6 +112,6 @@ export function SectionHeader({
         </div>
       )}
       <div className="ms-auto flex shrink-0 items-center gap-1">{actions}</div>
-    </header>
+    </section>
   );
 }

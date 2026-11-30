@@ -28,7 +28,12 @@ import {
 } from '../lib/appSettingsStorage';
 import { formatCoordPair } from '../lib/coordUtils';
 import { DEFAULT_APP_SETTINGS_SHARED } from '../lib/defaultAppSettings';
-import { enabledProtocolsFrom, sanitizeHiddenProtocols } from '../lib/enabledProtocols';
+import {
+  enabledProtocolsFrom,
+  MESHCORD_PROTOCOLS,
+  meshcordHiddenProtocols,
+  sanitizeHiddenProtocols,
+} from '../lib/enabledProtocols';
 import {
   applyFontScale,
   clampFontScale,
@@ -88,10 +93,11 @@ import {
   type ThemeSurface,
   type ThemeSurfaceId,
 } from '../lib/themePresets';
-import { type MeshNode, type MeshProtocol, REGISTERED_MESH_PROTOCOLS } from '../lib/types';
+import type { MeshNode, MeshProtocol } from '../lib/types';
 import { useCoordFormatStore } from '../stores/coordFormatStore';
 import { useDiagnosticsStore } from '../stores/diagnosticsStore';
 import { useEnvironmentTelemetryStore } from '../stores/environmentTelemetryStore';
+import { useFirstRunWizardStore } from '../stores/firstRunWizardStore';
 import { getLiveChannelKey } from '../stores/liveChannelKeyStore';
 import { useNodeStore } from '../stores/nodeStore';
 import { usePositionHistoryStore } from '../stores/positionHistoryStore';
@@ -234,6 +240,7 @@ interface AppSettings {
 
 const DEFAULT_SETTINGS: AppSettings = {
   ...DEFAULT_APP_SETTINGS_SHARED,
+  hiddenProtocols: meshcordHiddenProtocols(undefined),
   deleteNodesDays: 90,
   filterMqttOnly: false,
   messageLimitEnabled: true,
@@ -266,7 +273,7 @@ function loadSettings(): AppSettings {
     ...parsed,
     deleteNodesDays,
     shareMyLocation: parsed.shareMyLocation === true,
-    hiddenProtocols: sanitizeHiddenProtocols(parsed.hiddenProtocols),
+    hiddenProtocols: meshcordHiddenProtocols(parsed.hiddenProtocols),
     mecpStandingAlertEnabled: getOperationalAlertSettings().mecpStandingAlertEnabled,
   };
 }
@@ -1000,8 +1007,18 @@ export default function AppPanel({
           </HelpTooltip>
         }
       >
+        <button
+          type="button"
+          data-setting-anchor="app.profile.importCascadia"
+          className="text-bright-green rounded-md px-2 py-1 text-sm underline"
+          onClick={() => {
+            useFirstRunWizardStore.setState({ pickerOpen: true });
+          }}
+        >
+          {t('meshcord.importProfile')}
+        </button>
         <div data-setting-anchor="app.protocols.enabled" className="space-y-2">
-          {REGISTERED_MESH_PROTOCOLS.map((proto) => {
+          {MESHCORD_PROTOCOLS.map((proto) => {
             const enabled = !settings.hiddenProtocols.includes(proto);
             const isLastEnabled =
               enabled && enabledProtocolsFrom(settings.hiddenProtocols).length === 1;

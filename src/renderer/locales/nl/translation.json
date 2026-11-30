@@ -1,10 +1,22 @@
 {
   "meshcord": {
+    "openInNetwork": "openen in netwerk",
+    "importProfile": "cascadia-profiel importeren",
+    "importing": "lokaal profiel importeren…",
+    "importDone": "berichten ({{messages}}) · contacten ({{contacts}}). open de chat om de geschiedenis te bekijken. kies de oorspronkelijke radio-identiteit voor apparaatspecifieke geschiedenis.",
+    "reopen": "meshcord heropenen",
+    "reopenHint": "sluit en heropen meshcord om de geschiedenis opnieuw te laden.",
+    "importFailed": "sluit mesh client cascadia, selecteer de profielmap en probeer het opnieuw.",
+    "importStorageFailed": "de geschiedenis is geïmporteerd. maak lokale ruimte vrij en importeer opnieuw om de voorkeuren te herstellen.",
     "allTools": "alle hulpmiddelen",
     "conversations": "gesprekken",
     "jump": "ga naar…",
     "boardDirectory": "forumoverzicht",
-    "pinnedTools": "vastgezette hulpmiddelen"
+    "pinnedTools": "vastgezette hulpmiddelen",
+    "welcome": "welkom bij meshcord",
+    "setupBody": "verbind een meshcore-companion via bluetooth, usb of tcp. je kunt ook je lokale werkruimte openen en later verbinding maken.",
+    "chooseRadio": "kies een radio",
+    "openOffline": "offline openen"
   },
   "adminPanel": {
     "reticulumFactoryReset": {

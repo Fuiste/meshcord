@@ -1,10 +1,22 @@
 {
   "meshcord": {
+    "openInNetwork": "buka di jaringan",
+    "importProfile": "impor profil cascadia",
+    "importing": "mengimpor profil lokal…",
+    "importDone": "pesan ({{messages}}) · kontak ({{contacts}}). buka obrolan untuk melihat riwayat. untuk riwayat perangkat, pilih identitas radio asal.",
+    "reopen": "buka kembali meshcord",
+    "reopenHint": "tutup lalu buka kembali meshcord untuk memuat ulang riwayat.",
+    "importFailed": "tutup mesh client cascadia, pilih folder profilnya, lalu coba lagi.",
+    "importStorageFailed": "riwayat telah diimpor. kosongkan penyimpanan lokal dan impor lagi untuk memulihkan preferensi.",
     "allTools": "semua alat",
     "conversations": "percakapan",
     "jump": "lompat ke…",
     "boardDirectory": "direktori forum",
-    "pinnedTools": "alat tersemat"
+    "pinnedTools": "alat tersemat",
+    "welcome": "selamat datang di meshcord",
+    "setupBody": "hubungkan perangkat pendamping meshcore melalui bluetooth, usb, atau tcp. anda juga dapat membuka ruang kerja lokal dan menyambungkannya nanti.",
+    "chooseRadio": "pilih radio",
+    "openOffline": "buka luring"
   },
   "adminPanel": {
     "reticulumFactoryReset": {

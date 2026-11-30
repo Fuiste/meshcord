@@ -27,13 +27,24 @@ export function sanitizeHiddenProtocols(raw: unknown): MeshProtocol[] {
   return hidden;
 }
 
+// The transport registry also contains upstream implementations. Only shipping adapters
+// may start a session or appear in meshcord's device picker.
+export const MESHCORD_PROTOCOLS: readonly MeshProtocol[] = ['meshcore'];
+
+export function meshcordHiddenProtocols(raw: unknown): MeshProtocol[] {
+  const requested = sanitizeHiddenProtocols(raw);
+  const visible = MESHCORD_PROTOCOLS.filter((protocol) => !requested.includes(protocol));
+  const enabled = visible.length > 0 ? visible : MESHCORD_PROTOCOLS;
+  return REGISTERED_MESH_PROTOCOLS.filter((protocol) => !enabled.includes(protocol));
+}
+
 /** Hidden protocols from `mesh-client:appSettings` (App → Protocols). */
 export function loadHiddenProtocols(): MeshProtocol[] {
   const parsed = parseStoredJson<{ hiddenProtocols?: unknown }>(
     getAppSettingsRaw(),
     'loadHiddenProtocols',
   );
-  return sanitizeHiddenProtocols(parsed?.hiddenProtocols);
+  return meshcordHiddenProtocols(parsed?.hiddenProtocols);
 }
 
 /** Registered protocols minus hidden ones, in registry order; always at least one. */

@@ -1,10 +1,22 @@
 {
   "meshcord": {
+    "openInNetwork": "apri nella rete",
+    "importProfile": "importa profilo cascadia",
+    "importing": "importazione del profilo locale…",
+    "importDone": "messaggi ({{messages}}) · contatti ({{contacts}}). apri la chat per vedere la cronologia. per quella di un dispositivo, seleziona l’identità originale della radio.",
+    "reopen": "riapri meshcord",
+    "reopenHint": "chiudi e riapri meshcord per ricaricare la cronologia.",
+    "importFailed": "chiudi mesh client cascadia, seleziona la cartella del profilo e riprova.",
+    "importStorageFailed": "cronologia importata. libera spazio locale e ripeti l’importazione per ripristinare le preferenze.",
     "allTools": "tutti gli strumenti",
     "conversations": "conversazioni",
     "jump": "vai a…",
     "boardDirectory": "elenco delle bacheche",
-    "pinnedTools": "strumenti fissati"
+    "pinnedTools": "strumenti fissati",
+    "welcome": "benvenuto in meshcord",
+    "setupBody": "collega una radio companion meshcore tramite bluetooth, usb o tcp. puoi anche aprire lo spazio locale e connetterti in seguito.",
+    "chooseRadio": "scegli una radio",
+    "openOffline": "apri offline"
   },
   "adminPanel": {
     "reticulumFactoryReset": {

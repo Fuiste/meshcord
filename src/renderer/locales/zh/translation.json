@@ -1,10 +1,22 @@
 {
   "meshcord": {
+    "openInNetwork": "在网络中打开",
+    "importProfile": "导入 cascadia 配置",
+    "importing": "正在导入本地配置…",
+    "importDone": "消息 ({{messages}}) · 联系人 ({{contacts}}). 打开聊天即可查看历史记录。要查看某台设备的记录，请选择原无线电身份。",
+    "reopen": "重新打开 meshcord",
+    "reopenHint": "关闭并重新打开 meshcord 以加载历史记录。",
+    "importFailed": "关闭 mesh client cascadia，选择其配置文件夹并重试。",
+    "importStorageFailed": "历史记录已导入。请释放本地空间并再次导入以恢复偏好设置。",
     "allTools": "全部工具",
     "conversations": "会话",
     "jump": "跳转到…",
     "boardDirectory": "论坛目录",
-    "pinnedTools": "已固定工具"
+    "pinnedTools": "已固定工具",
+    "welcome": "欢迎使用 meshcord",
+    "setupBody": "通过蓝牙、usb 或 tcp 连接 meshcore 伴随设备。也可以先打开本地工作区，稍后再连接。",
+    "chooseRadio": "选择电台",
+    "openOffline": "离线打开"
   },
   "adminPanel": {
     "reticulumFactoryReset": {

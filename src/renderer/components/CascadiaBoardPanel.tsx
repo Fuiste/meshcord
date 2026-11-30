@@ -7,6 +7,7 @@ import {
   type BoardHost,
   boardNodeId,
   boardSessionKey,
+  boardStorageScope,
   loadActiveBoardKey,
   loadBoardHosts,
   removeBoardHost,
@@ -23,6 +24,7 @@ import { resolveMeshcoreDestinationPubKeyHexSync } from '../lib/meshcore/meshcor
 import { writeClipboardText } from '../lib/writeClipboardText';
 import { useIdentityStore } from '../stores/identityStore';
 import { useNodeStore } from '../stores/nodeStore';
+import { BoardArchivePanel } from './BoardArchivePanel';
 import { BoardHostDialog } from './BoardHostDialog';
 import { CascadiaBoardView } from './CascadiaBoardView';
 import { Button } from './ui/Button';
@@ -36,10 +38,26 @@ interface Props {
   importContact?: (text: string) => Promise<{ ok: boolean }>;
   onOpenDm: (nodeId: number) => void;
   onOpenConnection: () => void;
+  request?: { identity: string; publicKey: string } | null;
+  onDirectoryChange?: () => void;
+  onActiveHostChange?: (publicKey: string | null) => void;
 }
 
 export default function CascadiaBoardPanel(props: Props) {
-  return <IdentityBoards key={props.identityId ?? 'unpaired'} {...props} />;
+  const signature = useIdentityStore((s) =>
+    props.identityId ? s.identities[props.identityId]?.signature : undefined,
+  );
+  const [revision, setRevision] = useState(0);
+  return (
+    <IdentityBoards
+      key={JSON.stringify([props.identityId, signature, revision])}
+      {...props}
+      onArchiveAssociated={() => {
+        setRevision((n) => n + 1);
+        props.onDirectoryChange?.();
+      }}
+    />
+  );
 }
 function IdentityBoards({
   identityId,
@@ -48,7 +66,11 @@ function IdentityBoards({
   importContact,
   onOpenDm,
   onOpenConnection,
-}: Props) {
+  request,
+  onDirectoryChange,
+  onActiveHostChange,
+  onArchiveAssociated,
+}: Props & { onArchiveAssociated: () => void }) {
   const { t } = useTranslation();
   const identity = identityId ?? 'unpaired';
   const [savedHosts, setHosts] = useState(() => loadBoardHosts(identity));
@@ -56,8 +78,11 @@ function IdentityBoards({
   // The radio can restore the contact used for legacy migration after the panel first mounts.
   const hosts = !savedHosts.length && nodes ? loadBoardHosts(identity) : savedHosts;
   const [activeKey, setActiveKey] = useState(() => loadActiveBoardKey(identity));
-  const active = hosts.find((host) => host.publicKey === activeKey) ?? hosts[0];
+  const selectedKey =
+    request?.identity === boardStorageScope(identity) ? request.publicKey : activeKey;
+  const active = hosts.find((host) => host.publicKey === selectedKey) ?? hosts[0];
   const [visited, setVisited] = useState(() => new Set(active ? [active.publicKey] : []));
+  if (active && !visited.has(active.publicKey)) setVisited(new Set(visited).add(active.publicKey));
   const [dialog, setDialog] = useState(false);
   const [busyHost, setBusyHost] = useState<BoardHost | null>(null);
   const [importing, setImporting] = useState<string | null>(null);
@@ -98,11 +123,7 @@ function IdentityBoards({
     setIssue(null);
     setActiveKey(host.publicKey);
     saveActiveBoardKey(identity, host.publicKey);
-    setVisited((previous) => {
-      const next = new Set(previous).add(host.publicKey);
-      if (active) next.add(active.publicKey);
-      return next;
-    });
+    onActiveHostChange?.(host.publicKey);
   }
   async function ensureContact(host: BoardHost) {
     if (identityId && boardAddressConflict(identityId, host))
@@ -136,6 +157,7 @@ function IdentityBoards({
       existing?.adapterId === 'cc1' && host.adapterId === 'dm' ? existing : host,
     );
     setHosts(loadBoardHosts(identity));
+    onDirectoryChange?.();
     select(saved);
     setDialog(false);
     if (host.adapterId === 'dm') openChat(host);
@@ -235,8 +257,12 @@ function IdentityBoards({
                   removeBoardHost(identity, active.publicKey);
                   const remaining = loadBoardHosts(identity);
                   setHosts(remaining);
+                  onDirectoryChange?.();
                   if (remaining[0]) select(remaining[0]);
-                  else setActiveKey(null);
+                  else {
+                    setActiveKey(null);
+                    onActiveHostChange?.(null);
+                  }
                 },
               },
             ]}
@@ -319,7 +345,7 @@ function IdentityBoards({
           return (
             <div
               className="boards-session"
-              key={boardSessionKey(identity, host)}
+              key={boardSessionKey(boardStorageScope(identity), host)}
               hidden={active?.publicKey !== host.publicKey}
             >
               <CascadiaBoardView
@@ -367,6 +393,15 @@ function IdentityBoards({
               setBusyHost(null);
             }
           }}
+        />
+      )}
+      {identityId && (
+        <BoardArchivePanel
+          slot={identityId}
+          scope={boardStorageScope(identityId)}
+          radioLabel={radioLabel}
+          online={connected}
+          onAssociated={onArchiveAssociated}
         />
       )}
     </div>

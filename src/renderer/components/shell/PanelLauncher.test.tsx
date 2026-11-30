@@ -6,7 +6,10 @@ import { axe } from 'vitest-axe';
 
 import { hydrateAxeThemeColors } from '@/renderer/lib/a11yTestHelpers';
 import { computeTabMappings } from '@/renderer/lib/appTabMappings';
-import type { LauncherSettingItem } from '@/renderer/lib/launcherDestinations';
+import type {
+  LauncherConversationItem,
+  LauncherSettingItem,
+} from '@/renderer/lib/launcherDestinations';
 import { computeNavSections } from '@/renderer/lib/navSections';
 import { MESHCORE_CAPABILITIES } from '@/renderer/lib/radio/BaseRadioProvider';
 import type { TabSlotId } from '@/renderer/lib/tabSlotIds';
@@ -49,6 +52,8 @@ function renderLauncher(
     pins: TabSlotId[];
     platform: string;
     onOpenTab: (tabIndex: number) => void;
+    conversations: LauncherConversationItem[];
+    onOpenConversation: (item: LauncherConversationItem) => void;
     onTogglePin: (slot: TabSlotId) => void;
     onClose: () => void;
   }> = {},
@@ -67,6 +72,23 @@ function renderLauncher(
 }
 
 describe('PanelLauncher', () => {
+  it('opens an enrolled board by its full public key using keyboard search', async () => {
+    const user = userEvent.setup();
+    const board: LauncherConversationItem = {
+      kind: 'board',
+      name: 'woodland',
+      detail: 'Boards',
+      search: 'woodland',
+      id: 'ab'.repeat(32),
+    };
+    const onOpenConversation = vi.fn();
+    renderLauncher({ conversations: [board], onOpenConversation });
+    await user.type(screen.getByRole('textbox'), 'woodland');
+    expect(screen.getByRole('button', { name: /woodland/i })).toBeVisible();
+    await user.keyboard('{Enter}');
+    expect(onOpenConversation).toHaveBeenCalledWith(board);
+  });
+
   it('as a phone sheet, shows the header slot and focuses the sheet instead of the search field', () => {
     render(
       <PanelLauncher

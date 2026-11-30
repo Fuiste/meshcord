@@ -1,10 +1,22 @@
 {
   "meshcord": {
+    "openInNetwork": "otevřít v síti",
+    "importProfile": "importovat profil cascadia",
+    "importing": "import místního profilu…",
+    "importDone": "zprávy ({{messages}}) · kontakty ({{contacts}}). otevřete chat pro zobrazení historie. pro historii konkrétního zařízení vyberte původní identitu rádia.",
+    "reopen": "znovu otevřít meshcord",
+    "reopenHint": "pro načtení historie zavřete a znovu otevřete meshcord.",
+    "importFailed": "zavřete mesh client cascadia, vyberte složku profilu a zkuste to znovu.",
+    "importStorageFailed": "historie byla importována. uvolněte místo a import opakujte pro obnovení nastavení.",
     "allTools": "všechny nástroje",
     "conversations": "konverzace",
     "jump": "přejít na…",
     "boardDirectory": "adresář fór",
-    "pinnedTools": "připnuté nástroje"
+    "pinnedTools": "připnuté nástroje",
+    "welcome": "vítejte v meshcordu",
+    "setupBody": "připojte rádio meshcore přes bluetooth, usb nebo tcp. místní pracovní prostor lze otevřít i bez připojení a rádio připojit později.",
+    "chooseRadio": "vybrat rádio",
+    "openOffline": "otevřít offline"
   },
   "adminPanel": {
     "reticulumFactoryReset": {

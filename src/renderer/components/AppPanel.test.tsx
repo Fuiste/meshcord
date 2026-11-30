@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 
+import { useFirstRunWizardStore } from '@/renderer/stores/firstRunWizardStore';
+
 import joeyPreferences from '../../../e2e/fixtures/renderer-preferences.json';
 import { hydrateAxeThemeColors } from '../lib/a11yTestHelpers';
 import { APP_SETTINGS_STORAGE_KEY } from '../lib/appSettingsStorage';
@@ -1378,69 +1380,39 @@ describe('AppPanel: Protocols section (#1124)', () => {
     vi.mocked(window.electronAPI.appSettings.getAll).mockResolvedValue({});
   });
 
-  it('enables Meshtastic/MeshCore/Reticulum by default; MeshCom stays opt-in', () => {
+  it('offers only meshcore and retains it when reading an older protocol preference', () => {
+    localStorage.setItem(
+      APP_SETTINGS_STORAGE_KEY,
+      JSON.stringify({ hiddenProtocols: ['meshcore'] }),
+    );
+    const onHiddenProtocolsChange = vi.fn();
+    render(
+      <ToastProvider>
+        <AppPanel {...defaultProps} onHiddenProtocolsChange={onHiddenProtocolsChange} />
+      </ToastProvider>,
+    );
+    const radio = screen.getByRole('checkbox', { name: 'Enable MeshCore' });
+    expect(radio).toBeChecked();
+    expect(radio).toBeDisabled();
+    for (const name of ['Meshtastic', 'MeshCom', 'Reticulum']) {
+      expect(screen.queryByRole('checkbox', { name: `Enable ${name}` })).toBeNull();
+    }
+    expect(onHiddenProtocolsChange.mock.lastCall?.[0]).toEqual(
+      expect.arrayContaining(['meshtastic', 'meshcom', 'reticulum']),
+    );
+  });
+
+  it('keeps meshcore enabled on a fresh install and reopens onboarding after completion', () => {
+    useFirstRunWizardStore.getState().skip();
     render(
       <ToastProvider>
         <AppPanel {...defaultProps} />
       </ToastProvider>,
     );
-    for (const name of ['Meshtastic', 'MeshCore', 'Reticulum']) {
-      const box = screen.getByRole('checkbox', { name: `Enable ${name}` });
-      expect(box).toBeChecked();
-      expect(box).toBeEnabled();
-    }
-    expect(screen.getByRole('checkbox', { name: 'Enable MeshCom' })).not.toBeChecked();
-  });
-
-  it('persists hidden protocols, reports them, and keeps the last one enabled', async () => {
-    const onHiddenProtocolsChange = vi.fn();
-    render(
-      <ToastProvider>
-        <AppPanel {...defaultProps} onHiddenProtocolsChange={onHiddenProtocolsChange} />
-      </ToastProvider>,
-    );
-    expect(onHiddenProtocolsChange).toHaveBeenLastCalledWith(['meshcom']);
-
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Enable MeshCore' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Enable Reticulum' }));
-
-    await waitFor(() => {
-      expect(onHiddenProtocolsChange).toHaveBeenLastCalledWith([
-        'meshcom',
-        'meshcore',
-        'reticulum',
-      ]);
-    });
-    const stored = JSON.parse(localStorage.getItem(APP_SETTINGS_STORAGE_KEY) ?? '{}') as {
-      hiddenProtocols?: string[];
-    };
-    expect(stored.hiddenProtocols).toEqual(['meshcom', 'meshcore', 'reticulum']);
-
-    const last = screen.getByRole('checkbox', { name: 'Enable Meshtastic' });
-    expect(last).toBeChecked();
-    expect(last).toBeDisabled();
-  });
-
-  it('shows MeshCom license notice before enabling and persists acknowledgment', async () => {
-    const onHiddenProtocolsChange = vi.fn();
-    render(
-      <ToastProvider>
-        <AppPanel {...defaultProps} onHiddenProtocolsChange={onHiddenProtocolsChange} />
-      </ToastProvider>,
-    );
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Enable MeshCom' }));
-    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
-    expect(screen.getByText(/licensed amateur radio/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /I understand/i }));
-    await waitFor(() => {
-      expect(onHiddenProtocolsChange).toHaveBeenLastCalledWith([]);
-    });
-    const stored = JSON.parse(localStorage.getItem(APP_SETTINGS_STORAGE_KEY) ?? '{}') as {
-      meshcomLicenseAcknowledged?: boolean;
-      hiddenProtocols?: string[];
-    };
-    expect(stored.meshcomLicenseAcknowledged).toBe(true);
-    expect(stored.hiddenProtocols ?? []).not.toContain('meshcom');
+    expect(screen.getByRole('checkbox', { name: 'Enable MeshCore' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'import cascadia profile' }));
+    expect(useFirstRunWizardStore.getState().pickerOpen).toBe(true);
+    useFirstRunWizardStore.getState().skip();
   });
 
   it('has no axe violations with one protocol left enabled', async () => {

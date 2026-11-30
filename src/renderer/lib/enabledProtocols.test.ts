@@ -34,13 +34,13 @@ describe('enabledProtocols', () => {
     });
   });
 
-  it('loadHiddenProtocols reads App settings and defaults MeshCom hidden', () => {
-    expect(loadHiddenProtocols()).toEqual(['meshcom']);
+  it('meshcord uses only shipping adapters even with imported protocol preferences', () => {
+    expect(enabledProtocolsFrom(loadHiddenProtocols())).toEqual(['meshcore']);
     localStorage.setItem(
       APP_SETTINGS_STORAGE_KEY,
       JSON.stringify({ hiddenProtocols: ['reticulum', 'bogus'] }),
     );
-    expect(loadHiddenProtocols()).toEqual(['reticulum']);
+    expect(enabledProtocolsFrom(loadHiddenProtocols())).toEqual(['meshcore']);
   });
 
   it('enabledProtocolsFrom keeps registry order', () => {
@@ -66,8 +66,8 @@ describe('enabledProtocols', () => {
   });
 
   it('getStoredEnabledMeshProtocol keeps an enabled stored protocol', () => {
-    localStorage.setItem(MESH_PROTOCOL_STORAGE_KEY, 'reticulum');
-    expect(getStoredEnabledMeshProtocol()).toBe('reticulum');
+    localStorage.setItem(MESH_PROTOCOL_STORAGE_KEY, 'meshcore');
+    expect(getStoredEnabledMeshProtocol()).toBe('meshcore');
   });
 
   it('newlyHiddenProtocols lists only additions', () => {

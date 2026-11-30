@@ -27,6 +27,13 @@ const appEntries: readonly SettingSearchEntry[] = [
     keywords: ['mentions', 'mute', 'notifications', 'direct messages', 'channels', 'rooms'],
   },
   {
+    id: 'app.profile.importCascadia',
+    slot: 'App',
+    labelKey: 'meshcord.importProfile',
+    sectionKey: 'appPanel.protocolsSection',
+    keywords: ['import', 'cascadia', 'profile', 'history', 'messages', 'contacts', 'boards'],
+  },
+  {
     id: 'app.protocols.enabled',
     slot: 'App',
     labelKey: 'appPanel.protocolsSection',

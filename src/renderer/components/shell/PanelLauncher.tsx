@@ -1,4 +1,4 @@
-import { Hash, Pin, Search, SlidersHorizontal, User } from 'lucide-react-motion';
+import { Hash, MessagesSquare, Pin, Search, SlidersHorizontal, User } from 'lucide-react-motion';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +9,7 @@ import {
   findLauncherDestinations,
   type LauncherChannelItem,
   type LauncherContactItem,
+  type LauncherConversationItem,
   type LauncherMatches,
   type LauncherSettingItem,
 } from '@/renderer/lib/launcherDestinations';
@@ -59,6 +60,8 @@ export interface PanelLauncherProps {
   contacts?: readonly LauncherContactItem[];
   /** Heading for contact results: the Nodes, Contacts or Peers tab label. */
   contactsLabel?: string;
+  conversations?: readonly LauncherConversationItem[];
+  onOpenConversation?: (item: LauncherConversationItem) => void;
   onOpenChannel?: (index: number) => void;
   onOpenContact?: (id: string) => void;
   /** Searchable settings of the active protocol; listed only while the user types. */
@@ -104,7 +107,11 @@ interface LauncherSettingTarget {
 }
 
 type LauncherRowTarget =
-  LauncherTabTarget | LauncherChannelTarget | LauncherContactTarget | LauncherSettingTarget;
+  | LauncherTabTarget
+  | LauncherChannelTarget
+  | LauncherContactTarget
+  | LauncherSettingTarget
+  | { kind: 'conversation'; item: LauncherConversationItem };
 
 function launcherRowClass(isActive: boolean, fullWidth: boolean): string {
   return `hover:bg-sidebar-active-bg text-body text-ink-200 flex h-9 min-w-0 items-center gap-2.5 rounded-md px-2 text-start ${LAUNCHER_ROW_FOCUS} ${
@@ -129,6 +136,8 @@ export function PanelLauncher({
   channels,
   contacts,
   contactsLabel,
+  conversations,
+  onOpenConversation,
   onOpenChannel,
   onOpenContact,
   settings,
@@ -209,6 +218,13 @@ export function PanelLauncher({
     () => (channels && onOpenChannel ? findLauncherDestinations(channels, query) : NO_MATCHES),
     [channels, onOpenChannel, query],
   );
+  const conversationMatches = useMemo(
+    () =>
+      conversations && onOpenConversation
+        ? findLauncherDestinations(conversations, query)
+        : NO_MATCHES,
+    [conversations, onOpenConversation, query],
+  );
   const contactMatches: LauncherMatches<LauncherContactItem> = useMemo(
     () => (contacts && onOpenContact ? findLauncherDestinations(contacts, query) : NO_MATCHES),
     [contacts, onOpenContact, query],
@@ -218,7 +234,10 @@ export function PanelLauncher({
     [settings, onOpenSetting, query],
   );
   const hasDestinations =
-    channelMatches.matches.length + contactMatches.matches.length + settingMatches.matches.length >
+    channelMatches.matches.length +
+      conversationMatches.matches.length +
+      contactMatches.matches.length +
+      settingMatches.matches.length >
     0;
   // Same order as the rendered `[data-launcher-entry]` buttons.
   const targets: LauncherRowTarget[] = [];
@@ -234,6 +253,8 @@ export function PanelLauncher({
     channelRowIndex.set(channel.index, targets.length);
     targets.push({ kind: 'channel', index: channel.index });
   }
+  const conversationRowOffset = targets.length;
+  for (const item of conversationMatches.matches) targets.push({ kind: 'conversation', item });
   const contactRowIndex = new Map<string, number>();
   for (const contact of contactMatches.matches) {
     contactRowIndex.set(contact.id, targets.length);
@@ -249,6 +270,7 @@ export function PanelLauncher({
     if (!target) return;
     if (target.kind === 'tab') onOpenTab(target.tabIndex);
     else if (target.kind === 'channel') onOpenChannel?.(target.index);
+    else if (target.kind === 'conversation') onOpenConversation?.(target.item);
     else if (target.kind === 'contact') onOpenContact?.(target.id);
     else onOpenSetting?.(target.item);
   };
@@ -510,6 +532,44 @@ export function PanelLauncher({
                     >
                       <Hash aria-hidden className={`${ICON_MD} text-muted shrink-0`} size={16} />
                       <span className="min-w-0 flex-1 truncate">{channel.name}</span>
+                    </button>
+                  </li>
+                );
+              }),
+            )}
+          {conversationMatches.matches.length > 0 &&
+            onOpenConversation &&
+            renderDestinationGroup(
+              'conversations',
+              t('meshcord.conversations'),
+              conversationMatches.more,
+              conversationMatches.matches.map((contact, index) => {
+                const rowIndex = conversationRowOffset + index;
+                return (
+                  <li key={`${contact.kind}-${contact.id}`}>
+                    <button
+                      type="button"
+                      data-launcher-entry=""
+                      onClick={() => {
+                        onOpenConversation(contact);
+                      }}
+                      onFocus={() => {
+                        setActiveIndex(rowIndex);
+                      }}
+                      onKeyDown={handleRowNavKeyDown}
+                      className={launcherRowClass(rowIndex === active, true)}
+                    >
+                      <MessagesSquare
+                        aria-hidden
+                        className={`${ICON_MD} text-muted shrink-0`}
+                        size={16}
+                      />
+                      <span className="min-w-0 flex-1 truncate">{contact.name}</span>
+                      {contact.detail && (
+                        <span className="text-muted text-meta shrink-0 font-mono">
+                          {contact.detail}
+                        </span>
+                      )}
                     </button>
                   </li>
                 );

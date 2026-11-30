@@ -189,6 +189,8 @@ interface NodeDetailModalProps {
   /** GPS position history (tracking path) for mobile nodes */
   positionHistory?: Map<number, { t: number; lat: number; lon: number }[]>;
   onShowOnMap?: (nodeId: number, lat: number, lon: number) => void;
+  onOpenInNetwork?: () => void;
+  passiveSelection?: boolean;
   /** Show the latest traceroute for this node on the Map tab. */
   onShowTraceRouteOnMap?: (nodeId: number) => void;
   /** Meshtastic PKC: base64 admin public key saved for this node (one per node). */
@@ -331,6 +333,8 @@ export default function NodeDetailModal({
   meshcoreManufacturerModel,
   positionHistory,
   onShowOnMap,
+  onOpenInNetwork,
+  passiveSelection = false,
   onShowTraceRouteOnMap,
   remoteAdminKey,
   onSaveRemoteAdminKey,
@@ -673,7 +677,8 @@ export default function NodeDetailModal({
       setOwnerInfoDeferred(false);
       return;
     }
-    if (!ownerInfoSupported || !onRequestMeshcoreOwnerInfo || node == null) return;
+    if (passiveSelection || !ownerInfoSupported || !onRequestMeshcoreOwnerInfo || node == null)
+      return;
     const secretsChanged = ownerInfoSecretsEpochRef.current !== repeaterSecretsEpoch;
     ownerInfoSecretsEpochRef.current = repeaterSecretsEpoch;
 
@@ -718,6 +723,7 @@ export default function NodeDetailModal({
     };
   }, [
     ownerInfoSupported,
+    passiveSelection,
     isConnected,
     node,
     repeaterSecretsEpoch,
@@ -753,7 +759,8 @@ export default function NodeDetailModal({
       anonBasicCompletedKeyRef.current = null;
       return;
     }
-    if (!ownerInfoSupported || !onRequestMeshcoreAnonBasic || node == null) return;
+    if (passiveSelection || !ownerInfoSupported || !onRequestMeshcoreAnonBasic || node == null)
+      return;
     // Wait until owner fetch settled so we can reuse its clock when present.
     if (meshcoreOwnerInfo == null && onRequestMeshcoreOwnerInfo) return;
 
@@ -794,6 +801,7 @@ export default function NodeDetailModal({
     meshcoreOwnerInfo,
     meshcoreAnonBasic,
     onRequestMeshcoreAnonBasic,
+    passiveSelection,
     onRequestMeshcoreOwnerInfo,
   ]);
 
@@ -1576,6 +1584,15 @@ export default function NodeDetailModal({
           )}
         </div>
         <div className="ml-3 flex shrink-0 flex-col items-end gap-1">
+          {onOpenInNetwork && (
+            <button
+              type="button"
+              className="text-brand-green rounded px-2 py-1 text-xs"
+              onClick={onOpenInNetwork}
+            >
+              {t('meshcord.openInNetwork')}
+            </button>
+          )}
           <div className="flex items-center gap-1">
             <WatchToggleButton nodeId={node.node_id} />
             <NodeBlockButton
@@ -1675,7 +1692,7 @@ export default function NodeDetailModal({
               </div>
               {meshcoreOwnerInfo == null ? (
                 <p className="text-muted text-xs">
-                  {ownerInfoDeferred
+                  {ownerInfoDeferred || passiveSelection
                     ? t('nodeDetailModal.ownerInfoDeferred')
                     : t('nodeDetailModal.ownerInfoLoading')}
                 </p>
@@ -1731,7 +1748,9 @@ export default function NodeDetailModal({
                     )}
                   </div>
                   {meshcoreAnonBasic == null ? (
-                    <p className="text-muted text-xs">{t('nodeDetailModal.anonBasicLoading')}</p>
+                    !passiveSelection && (
+                      <p className="text-muted text-xs">{t('nodeDetailModal.anonBasicLoading')}</p>
+                    )
                   ) : meshcoreAnonBasic.status === 'ok' && meshcoreAnonBasic.clock != null ? (
                     <div className="space-y-1">
                       <p className="text-ink-200 text-xs">

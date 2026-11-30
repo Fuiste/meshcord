@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/incompatible-library -- TanStack Virtual useVirtualizer; same as NodeListPanel */
 import 'emoji-picker-element';
 
+import { useAtom } from '@effect/atom-react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { TFunction } from 'i18next';
 import {
@@ -49,6 +50,7 @@ import { useTranslation } from 'react-i18next';
 
 import { MessageTranslateButton } from '@/renderer/components/chat/MessageTranslateButton';
 import { TranslatedMessageBlock } from '@/renderer/components/chat/TranslatedMessageBlock';
+import { conversationSelection } from '@/renderer/components/meshcord/conversationSelection';
 import { moveChatOrderId, useChatOrder } from '@/renderer/hooks/useChatOrder';
 import { useChipDragReorder } from '@/renderer/hooks/useChipDragReorder';
 import { useConversationSummary } from '@/renderer/hooks/useConversationSummary';
@@ -1543,6 +1545,30 @@ function ChatPanel({
   const [activeDmNode, setActiveDmNode] = useState<number | null>(() =>
     loadActiveDmInitial(protocol),
   );
+  const [previousSelection, setSelection] = useAtom(
+    conversationSelection(protocol === 'meshcore' ? identityId : null),
+  );
+  const [selectionIdentity, setSelectionIdentity] = useState<string | null>(null);
+  if (protocol === 'meshcore' && selectionIdentity !== identityId) {
+    setSelectionIdentity(identityId);
+    const peer = previousSelection?.kind === 'dm' ? previousSelection.id : null;
+    if (
+      previousSelection?.kind === 'channel' &&
+      channels.some((c) => c.index === previousSelection.id)
+    ) {
+      setChannel(previousSelection.id);
+    }
+    setActiveDmNode(peer);
+    setViewMode(peer === null ? 'channels' : 'dm');
+  }
+  useEffect(() => {
+    if (protocol !== 'meshcore' || !identityId || !isActive) return;
+    if (viewMode === 'dm' && activeDmNode !== null) {
+      setSelection({ kind: 'dm', id: activeDmNode });
+    } else if (viewMode === 'channels') {
+      setSelection({ kind: 'channel', id: channel });
+    }
+  }, [activeDmNode, channel, identityId, isActive, protocol, setSelection, viewMode]);
   const activeDmNodeRef = useRef(activeDmNode);
   const [dmAddressInput, setDmAddressInput] = useState('');
   const [dmAddressError, setDmAddressError] = useState<string | null>(null);
@@ -5691,7 +5717,7 @@ function ChatPanel({
         </div>
 
         {/* Scroll to unread / bottom button */}
-        {showScrollButton && (
+        {showScrollButton && filteredMessages.length > 0 && (
           <button
             type="button"
             onClick={() => {

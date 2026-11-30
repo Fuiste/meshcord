@@ -1,10 +1,22 @@
 {
   "meshcord": {
+    "openInNetwork": "네트워크에서 열기",
+    "importProfile": "cascadia 프로필 가져오기",
+    "importing": "로컬 프로필을 가져오는 중…",
+    "importDone": "메시지 ({{messages}}) · 연락처 ({{contacts}}). 채팅을 열어 기록을 확인하세요. 기기별 기록은 원래 무전기 식별 정보를 선택하세요.",
+    "reopen": "meshcord 다시 열기",
+    "reopenHint": "기록을 다시 불러오려면 meshcord를 닫은 후 다시 여세요.",
+    "importFailed": "mesh client cascadia를 닫고 프로필 폴더를 선택한 뒤 다시 시도하세요.",
+    "importStorageFailed": "기록을 가져왔습니다. 로컬 공간을 확보하고 다시 가져와 설정을 복원하세요.",
     "allTools": "모든 도구",
     "conversations": "대화",
     "jump": "이동…",
     "boardDirectory": "게시판 목록",
-    "pinnedTools": "고정한 도구"
+    "pinnedTools": "고정한 도구",
+    "welcome": "meshcord에 오신 것을 환영합니다",
+    "setupBody": "블루투스, usb 또는 tcp로 meshcore 기기를 연결하세요. 먼저 로컬 작업 공간을 열고 나중에 연결할 수도 있습니다.",
+    "chooseRadio": "무전기 선택",
+    "openOffline": "오프라인으로 열기"
   },
   "adminPanel": {
     "reticulumFactoryReset": {

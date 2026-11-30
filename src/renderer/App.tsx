@@ -5,6 +5,7 @@
  * 3. Unread + tray badge sync (`useAppTrayUnreadSync`)
  * 4. Power recovery (`usePowerRecovery` in AppShell)
  */
+import { useAtom } from '@effect/atom-react';
 import { Crosshair, Search, TriangleAlert } from 'lucide-react-motion';
 import {
   startTransition,
@@ -107,10 +108,12 @@ import {
   getMeshcomGrcLocalChannels,
   subscribeMeshcomGrcLocalChannels,
 } from '@/renderer/lib/meshcom/meshcomGrcLocalChannels';
+import { rememberMeshcordRadioScope } from '@/renderer/lib/meshcordRadioScope';
 import {
   readMeshcoreAutoOffloadWhenFull,
   writeMeshcoreAutoOffloadWhenFull,
 } from '@/renderer/lib/meshcore/meshcoreContactCapacityPush';
+import { resolveMeshcoreDestinationPubKeyHexSync } from '@/renderer/lib/meshcore/meshcoreDestinationPubKey';
 import { isMeshcoreTcpOpenHopDeadAccepted } from '@/renderer/lib/meshcore/meshcoreTcpInitBurst';
 import { hasMeshcoreColdStoreHydrated } from '@/renderer/lib/meshcoreColdStoreHydration';
 import { meshcoreConfiguredChannelIndexSet } from '@/renderer/lib/meshcoreConfiguredChatChannels';
@@ -176,14 +179,15 @@ import { hexToBytesExact } from '../shared/hexBytes';
 import { RadioChatSyncButton } from './components/chat/RadioChatSyncButton';
 import ErrorBoundary from './components/ErrorBoundary';
 import { FirmwareUpdateNotifier } from './components/FirmwareUpdateNotifier';
-import { FirstRunProtocolPicker } from './components/FirstRunProtocolPicker';
-import { FirstRunSetupTourBar } from './components/FirstRunSetupTourBar';
 import { GlobalInstantTooltip } from './components/GlobalInstantTooltip';
 import GlobalScanQrControl from './components/GlobalScanQrControl';
 import { HelpTooltip } from './components/HelpTooltip';
 import { InactiveProtocolNotifier } from './components/InactiveProtocolNotifier';
 import { UnseenEmergencyBanner } from './components/incident/UnseenEmergencyBanner';
 import LanguageSelector from './components/LanguageSelector';
+import { workspaceDestination } from './components/meshcord/conversationSelection';
+import { MeshcordOnboarding } from './components/meshcord/MeshcordOnboarding';
+import { MeshcordNavigation, MeshcordSidebar } from './components/meshcord/MeshcordWorkspace';
 import { MeshcoreFloodAdvertHeaderButton } from './components/MeshcoreFloodAdvertHeaderButton';
 import { MeshcoreWaitingMessagesHeaderIndicator } from './components/MeshcoreWaitingMessagesHeaderIndicator';
 import { ProtocolAutoConnectCoordinator } from './components/ProtocolAutoConnectCoordinator';
@@ -195,7 +199,6 @@ import { ReticulumTxBufferingHeaderIndicator } from './components/ReticulumTxBuf
 import { RetryableLazy } from './components/RetryableLazy';
 import { ServiceAnnouncementStrip } from './components/ServiceAnnouncementStrip';
 import { AppRail } from './components/shell/AppRail';
-import { BottomNav } from './components/shell/BottomNav';
 import { QuitButton } from './components/shell/QuitButton';
 import { SectionHeader } from './components/shell/SectionHeader';
 import { StatusBar, StatusBarButton } from './components/shell/StatusBar';
@@ -306,11 +309,7 @@ import {
   resolvePanelSetOwnerHandler,
 } from './lib/appPanelHandlerSelection';
 import { protocolRecord, selectByProtocol } from './lib/appProtocolSelect';
-import {
-  getAppSettingsRaw,
-  isRrcUnreadAllRoomMessagesEnabled,
-  mergeAppSetting,
-} from './lib/appSettingsStorage';
+import { getAppSettingsRaw, isRrcUnreadAllRoomMessagesEnabled } from './lib/appSettingsStorage';
 import {
   ADMIN_PANEL_INDEX,
   APP_PANEL_INDEX,
@@ -345,6 +344,8 @@ import {
   TOPOLOGY_PANEL_INDEX,
 } from './lib/appTabMappings';
 import { SHELL_COMPACT_QUERY } from './lib/bottomNav';
+import { boardStorageScope, loadBoardHosts, saveActiveBoardKey } from './lib/cascadiaBoardHosts';
+import { buildChatDmPeerIndex } from './lib/chatDmPeerIndex';
 import { meshcoreChatMessageRoute, meshtasticChatMessageRoute } from './lib/chatMessageRoute';
 import { protocolMqttProvidesChatSend } from './lib/chatMqttHybridSend';
 import { playMessageNotification } from './lib/chatNotifications';
@@ -367,8 +368,8 @@ import {
   enabledProtocolsFrom,
   getStoredEnabledMeshProtocol,
   loadHiddenProtocols,
+  meshcordHiddenProtocols,
   newlyHiddenProtocols,
-  sanitizeHiddenProtocols,
 } from './lib/enabledProtocols';
 import {
   type FirmwareCheckResult,
@@ -376,7 +377,6 @@ import {
   MESHCORE_FIRMWARE_RELEASES_URL,
   MESHTASTIC_FIRMWARE_RELEASES_URL,
 } from './lib/firmwareCheck';
-import { hiddenProtocolsForSelection, tourProtocolsForSelection } from './lib/firstRunWizard';
 import { buildDetectedFlashDevice } from './lib/flasher/deviceFirmwareBoards';
 import { applyFontScale, loadFontScale } from './lib/fontScale';
 import {
@@ -390,6 +390,7 @@ import { loadLastConnection } from './lib/lastConnectionStorage';
 import type {
   LauncherChannelItem,
   LauncherContactItem,
+  LauncherConversationItem,
   LauncherSettingItem,
 } from './lib/launcherDestinations';
 import { generateLetsMeshAuthToken, readMeshcoreIdentityAsync } from './lib/letsMeshJwt';
@@ -771,7 +772,13 @@ function AppContent() {
   const meshcoreRuntime = runtimes.meshcore;
   const reticulumRuntime = runtimes.reticulum;
   const meshcomRuntime = runtimes.meshcom;
-  const [activeTab, setActiveTab] = useState(0);
+  const [activeTab, setActiveTab] = useState(CHAT_PANEL_INDEX);
+  const [conversationMenuOpen, setConversationMenuOpen] = useState(false);
+  const [skipRadioAutoConnect, setSkipRadioAutoConnect] = useState(false);
+  const [boardDirectoryVersion, setBoardDirectoryVersion] = useState(0);
+  const [boardRequest, setBoardRequest] = useState<{ identity: string; publicKey: string } | null>(
+    null,
+  );
   const [launcherOpen, setLauncherOpen] = useState(false);
   const [launcherPins, setLauncherPins] = useState(readLauncherPins);
   const platform = useMemo(() => window.electronAPI.getPlatform(), []);
@@ -792,6 +799,8 @@ function AppContent() {
   const [nodeDetailPane, setNodeDetailPane] = useState<{
     protocol: MeshProtocol;
     host: DetailPaneHost;
+    meshcoreTarget?: string;
+    fromMap?: boolean;
   } | null>(null);
   const setSelectedNodeId = useCallback((nodeId: number | null) => {
     setNodeDetailPane(null);
@@ -1094,7 +1103,8 @@ function AppContent() {
   const [hiddenProtocols, setHiddenProtocols] = useState<MeshProtocol[]>(loadHiddenProtocols);
   const enabledProtocols = useMemo(() => enabledProtocolsFrom(hiddenProtocols), [hiddenProtocols]);
   const reticulumEnabled = enabledProtocols.includes('reticulum');
-  const handleHiddenProtocolsChange = useCallback((hidden: MeshProtocol[]) => {
+  const handleHiddenProtocolsChange = useCallback((requested: MeshProtocol[]) => {
+    const hidden = meshcordHiddenProtocols(requested);
     setHiddenProtocols((prev) =>
       prev.length === hidden.length && prev.every((p) => hidden.includes(p)) ? prev : hidden,
     );
@@ -1248,6 +1258,24 @@ function AppContent() {
   }, [meshcomNodesById]);
   const meshcoreRadioSignature = useIdentityStore((s) =>
     meshcoreIdentityId ? s.identities[meshcoreIdentityId]?.signature : undefined,
+  );
+  useEffect(() => {
+    if (meshcoreIdentityId) rememberMeshcordRadioScope(meshcoreIdentityId, meshcoreRadioSignature);
+  }, [meshcoreIdentityId, meshcoreRadioSignature]);
+  const meshcoreContactTarget = useCallback(
+    (nodeId: number) => {
+      if (!meshcoreIdentityId) return undefined;
+      const record = meshcoreNodesById?.[nodeId];
+      const publicKey = resolveMeshcoreDestinationPubKeyHexSync(nodeId, {
+        storePublicKey: record?.publicKey,
+        storePublicKeyHex: record?.publicKeyHex,
+        meshNodePublicKeyHex: meshcoreUiNodes.get(nodeId)?.public_key_hex,
+      });
+      return publicKey
+        ? JSON.stringify([meshcoreIdentityId, meshcoreRadioSignature, publicKey])
+        : undefined;
+    },
+    [meshcoreIdentityId, meshcoreNodesById, meshcoreRadioSignature, meshcoreUiNodes],
   );
   const meshcoreLoadedDiscoveredCache = useMemo(
     () => loadDiscoveredMeshcoreRegions(meshcoreRadioSignature),
@@ -2076,7 +2104,7 @@ function AppContent() {
     return out;
   }, [rrcMessages]);
 
-  const meshcoreRoomsUnread = useMemo(() => {
+  const { unread: meshcoreRoomsUnread, joined: meshcordRooms } = useMemo(() => {
     touch(roomsLastReadRevision);
     touch(meshcoreMutedViewsRevision);
     const roomsLastRead = getSanitizedMeshcoreRoomsLastRead(meshcoreUiMessages);
@@ -2107,7 +2135,12 @@ function AppContent() {
     );
     const count =
       meshcoreRuntime.state.status === 'configured' || meshcoreOwnNodeIdSet.size > 0 ? rawCount : 0;
-    return count;
+    const joined = [...knownRoomServerIds].map((id) => ({
+      id,
+      label:
+        meshcoreUiNodes.get(id)?.long_name || meshcoreUiNodes.get(id)?.short_name || String(id),
+    }));
+    return { unread: count, joined };
   }, [
     meshcoreMutedViewsRevision,
     roomsLastReadRevision,
@@ -2645,6 +2678,34 @@ function AppContent() {
     [activeTabMappings, capabilities],
   );
   const activeNavSection = findNavSectionForTab(navSections, activeTab);
+  const [lastWorkspace, setLastWorkspace] = useAtom(
+    workspaceDestination(meshcoreIdentityId ?? null),
+  );
+  const [restoredWorkspaceIdentity, setRestoredWorkspaceIdentity] = useState<string | null>(null);
+  const isConversationPanel =
+    activePanelIndex === CHAT_PANEL_INDEX ||
+    activePanelIndex === BOARDS_PANEL_INDEX ||
+    activePanelIndex === ROOMS_PANEL_INDEX;
+  if (restoredWorkspaceIdentity !== (meshcoreIdentityId ?? null)) {
+    setRestoredWorkspaceIdentity(meshcoreIdentityId ?? null);
+    setPendingRoomTarget(lastWorkspace?.kind === 'room' ? lastWorkspace.id : null);
+    if (isConversationPanel) {
+      const slot =
+        lastWorkspace?.kind === 'board'
+          ? 'Boards'
+          : lastWorkspace?.kind === 'room'
+            ? 'Rooms'
+            : 'Chat';
+      const restoredTab = findTabIndexForSlot(activeTabMappings, slot);
+      if (restoredTab >= 0) setActiveTab(restoredTab);
+    }
+  }
+  useEffect(() => {
+    if (!meshcoreIdentityId || protocol !== 'meshcore') return;
+    if (activePanelIndex === CHAT_PANEL_INDEX) setLastWorkspace({ kind: 'chat' });
+    if (activePanelIndex === BOARDS_PANEL_INDEX) setLastWorkspace({ kind: 'board' });
+  }, [activePanelIndex, meshcoreIdentityId, protocol, setLastWorkspace]);
+
   const navBadgeCounts = useMemo<NavBadgeCounts>(
     () => ({
       Chat: chatUnread,
@@ -2685,13 +2746,31 @@ function AppContent() {
       // protocol, so ignore their selections while a protocol switch is
       // pending instead of applying a stale protocol's tab index.
       if (protocolSwitchPending) return;
+      if (id === 'chat' && !isConversationPanel && lastWorkspace && lastWorkspace.kind !== 'chat') {
+        const tab = findTabIndexForSlot(
+          activeTabMappings,
+          lastWorkspace.kind === 'board' ? 'Boards' : 'Rooms',
+        );
+        if (tab >= 0) {
+          if (lastWorkspace.kind === 'room') setPendingRoomTarget(lastWorkspace.id);
+          setActiveTab(tab);
+          return;
+        }
+      }
       const section = navSections.find((s) => s.id === id);
       if (!section) return;
       setActiveTab(
         resolveSectionTargetTab(section, lastPanelBySectionRef.current.get(`${protocol}:${id}`)),
       );
     },
-    [navSections, protocol, protocolSwitchPending],
+    [
+      activeTabMappings,
+      isConversationPanel,
+      lastWorkspace,
+      navSections,
+      protocol,
+      protocolSwitchPending,
+    ],
   );
 
   const openSlotPanel = useCallback(
@@ -3128,72 +3207,61 @@ function AppContent() {
 
   // ─── First-run wizard (issue #1542) ───────────────────────────────────────
   const firstRunPickerOpen = useFirstRunWizardStore((s) => s.pickerOpen);
-  const firstRunTour = useFirstRunWizardStore((s) => s.tour);
-  const firstRunTourStep = useFirstRunWizardStore((s) => s.tourStep);
+  const meshcordDms = useMemo(() => {
+    const peers = buildChatDmPeerIndex(
+      meshcoreUiMessages,
+      meshcoreOwnNodeIdSet,
+      'meshcore',
+      meshcoreChatUnreadDmOptions,
+    );
+    return [...peers]
+      .sort(([, a], [, b]) => b.lastMessageAt - a.lastMessageAt)
+      .map(([id]) => ({
+        id,
+        label:
+          meshcoreUiNodes.get(id)?.long_name || meshcoreUiNodes.get(id)?.short_name || String(id),
+      }));
+  }, [meshcoreUiMessages, meshcoreOwnNodeIdSet, meshcoreUiNodes, meshcoreChatUnreadDmOptions]);
+  const meshcordBoards = useMemo(() => {
+    touch(boardDirectoryVersion);
+    touch(meshcoreRadioSignature);
+    touch(meshcoreUiNodes);
+    return meshcoreIdentityId ? loadBoardHosts(meshcoreIdentityId) : [];
+  }, [meshcoreIdentityId, meshcoreRadioSignature, meshcoreUiNodes, boardDirectoryVersion]);
 
-  /**
-   * Shows `target`'s Connection panel, switching protocol through the same commit path as the
-   * protocol switcher so the tab lands with the protocol. When `target` has the Reticulum
-   * stack (capability-gated), its setup guide opens too.
-   */
-  const openProtocolConnectionForTour = useCallback(
-    (target: MeshProtocol) => {
-      const targetTabs = selectByProtocol(tabsByProtocol, target);
-      const connectionTab = findFilteredTabIndexForPanel(targetTabs, 0);
-      if (connectionTab < 0) return;
-      if (selectByProtocol(capabilitiesByProtocol, target).hasReticulumInterfaceConfig) {
-        useReticulumSetupGuideStore.getState().setOpen(true);
-      }
-      const effectiveProtocol = getPendingProtocolSelection() ?? protocol;
-      if (effectiveProtocol === protocol && target === protocol) {
-        setActiveTab(connectionTab);
-        return;
-      }
-      if (target !== protocol) {
-        lastTabByProtocol.current.set(protocol, activeTab);
-        lastPanelByProtocol.current.set(protocol, activePanelIndex);
-      }
-      scheduleProtocolCommit({
-        pending: target === protocol ? null : target,
-        nextProtocol: target,
-        nextTab: connectionTab,
-        destinationPanel: 0,
-        protocolChanged: target !== protocol,
-        enablePeers: selectByProtocol(capabilitiesByProtocol, target).hasReticulumPeersList,
-      });
-    },
-    [
-      protocol,
-      activeTab,
-      activePanelIndex,
-      tabsByProtocol,
-      capabilitiesByProtocol,
-      scheduleProtocolCommit,
-    ],
-  );
-
-  const handleFirstRunContinue = useCallback(
-    (selected: MeshProtocol[]) => {
-      const hidden = hiddenProtocolsForSelection(selected);
-      if (!hidden) return;
-      const next = sanitizeHiddenProtocols(hidden);
-      mergeAppSetting('hiddenProtocols', next, 'FirstRunProtocolPicker');
-      handleHiddenProtocolsChange(next);
-      useFirstRunWizardStore.getState().startTour(tourProtocolsForSelection(selected));
-    },
-    [handleHiddenProtocolsChange],
-  );
-
-  // Navigate only when the tour step changes, so a person who wanders to another tab
-  // mid-tour is not pulled back; Next takes them to the next protocol's Connection panel.
-  const openTourStepRef = useRef(openProtocolConnectionForTour);
-  useEffect(() => {
-    openTourStepRef.current = openProtocolConnectionForTour;
-  }, [openProtocolConnectionForTour]);
-  useEffect(() => {
-    const target = firstRunTour?.[firstRunTourStep];
-    if (target) openTourStepRef.current(target);
-  }, [firstRunTour, firstRunTourStep]);
+  const openMeshcordBoard = (publicKey: string) => {
+    if (meshcoreIdentityId) {
+      saveActiveBoardKey(meshcoreIdentityId, publicKey);
+      setBoardRequest({ identity: boardStorageScope(meshcoreIdentityId), publicKey });
+    }
+    openSlotPanel('Boards');
+  };
+  const launcherConversations = useMemo<LauncherConversationItem[]>(() => {
+    if (!launcherOpen || protocol !== 'meshcore') return [];
+    return [
+      ...meshcordDms.map((dm) => ({
+        kind: 'dm' as const,
+        id: dm.id,
+        name: dm.label,
+        detail: t('chatPanel.dmSwitcher.listLabel'),
+        search: dm.label.toLowerCase(),
+      })),
+      ...meshcordRooms.map((room) => ({
+        kind: 'room' as const,
+        id: room.id,
+        name: room.label,
+        detail: t('tabs.rooms'),
+        search: room.label.toLowerCase(),
+      })),
+      ...meshcordBoards.map((board) => ({
+        kind: 'board' as const,
+        id: board.publicKey,
+        name: board.name,
+        detail: t('tabs.boards'),
+        search: (board.name + ' ' + board.publicKey).toLowerCase(),
+      })),
+    ];
+  }, [launcherOpen, meshcordBoards, meshcordDms, meshcordRooms, protocol, t]);
 
   // Section-tab switches (e.g. RRC <-> Chat) reactivate keep-alive panels
   // whose commit can block for hundreds of ms after time away. Rendering the
@@ -3273,7 +3341,11 @@ function AppContent() {
   const handleShowOnMap = useCallback(
     (nodeId: number, lat: number, lon: number) => {
       useMapViewportStore.getState().requestFocus({ nodeId, lat, lon });
-      setSelectedNodeId(null);
+      const target = protocol === 'meshcore' ? meshcoreContactTarget(nodeId) : undefined;
+      if (target && nodeDetailPaneFits) {
+        setNodeDetailPane({ protocol, host: 'map', meshcoreTarget: target, fromMap: true });
+        setSelectedNodeIdState(nodeId);
+      } else setSelectedNodeId(null);
       const mapTabIndex = findFilteredTabIndexForPanel(
         selectByProtocol(tabsByProtocol, protocol),
         MAP_TAB_PANEL_INDEX,
@@ -3282,7 +3354,7 @@ function AppContent() {
         setActiveTab(mapTabIndex);
       }
     },
-    [protocol, setSelectedNodeId, tabsByProtocol],
+    [protocol, meshcoreContactTarget, nodeDetailPaneFits, setSelectedNodeId, tabsByProtocol],
   );
 
   const handleNavigateToReticulumConnection = useCallback(() => {
@@ -4728,11 +4800,11 @@ function AppContent() {
   ]);
 
   useAppTrayUnreadSync(
-    meshtasticChatUnread,
-    meshcoreChatUnread,
-    meshcoreRoomsUnread,
-    reticulumChatUnread,
-    rrcUnread,
+    enabledProtocols.includes('meshtastic') ? meshtasticChatUnread : 0,
+    enabledProtocols.includes('meshcore') ? meshcoreChatUnread : 0,
+    enabledProtocols.includes('meshcore') ? meshcoreRoomsUnread : 0,
+    reticulumEnabled ? reticulumChatUnread : 0,
+    reticulumEnabled ? rrcUnread : 0,
   );
 
   // ─── Auto flood advert (MeshCore) ────────────────────────────────
@@ -5188,7 +5260,10 @@ function AppContent() {
   const onNodePaneHostPanel =
     nodeDetailPane !== null &&
     nodeDetailPane.protocol === protocol &&
-    activePanelIndex === panelIndexForPaneHost(nodeDetailPane.host);
+    activePanelIndex === panelIndexForPaneHost(nodeDetailPane.host) &&
+    (!nodeDetailPane.meshcoreTarget ||
+      (selectedNodeId != null &&
+        meshcoreContactTarget(selectedNodeId) === nodeDetailPane.meshcoreTarget));
   const nodeDetailPaneOpen =
     selectedNodeId !== null &&
     nodeDetailPaneFits &&
@@ -5204,10 +5279,17 @@ function AppContent() {
   /** Node clicks on the list or the map: inline pane on a wide window, modal otherwise. */
   const selectNodeFrom = useCallback(
     (host: DetailPaneHost, nodeId: number) => {
-      setNodeDetailPane(nodeDetailPaneFits ? { protocol, host } : null);
+      const target = protocol === 'meshcore' ? meshcoreContactTarget(nodeId) : undefined;
+      setNodeDetailPane(
+        target
+          ? { protocol, host, meshcoreTarget: target, fromMap: host === 'map' }
+          : nodeDetailPaneFits
+            ? { protocol, host }
+            : null,
+      );
       setSelectedNodeIdState(nodeId);
     },
-    [nodeDetailPaneFits, protocol],
+    [meshcoreContactTarget, nodeDetailPaneFits, protocol],
   );
   const handleNodeListNodeClick = useCallback(
     (node: { node_id: number }) => {
@@ -5481,6 +5563,25 @@ function AppContent() {
         }
         positionHistory={selectedNodeHistory}
         onShowOnMap={handleShowOnMap}
+        passiveSelection={nodeDetailPane?.fromMap}
+        onOpenInNetwork={
+          nodeDetailPane?.host === 'map' && nodeDetailPane.meshcoreTarget && onNodePaneHostPanel
+            ? () => {
+                if (
+                  selectedNodeId == null ||
+                  meshcoreContactTarget(selectedNodeId) !== nodeDetailPane.meshcoreTarget
+                )
+                  return;
+                const index = findFilteredTabIndexForPanel(
+                  selectByProtocol(tabsByProtocol, protocol),
+                  NODES_PANEL_INDEX,
+                );
+                if (index < 0) return;
+                setNodeDetailPane({ ...nodeDetailPane, host: 'list', fromMap: true });
+                setActiveTab(index);
+              }
+            : undefined
+        }
         meshcoreRemoteCli={
           detailModalCapabilities.hasCompanionCli &&
           meshcorePanelActions.companionCli.available &&
@@ -5509,9 +5610,21 @@ function AppContent() {
       <div aria-live="assertive" aria-atomic="true" className="sr-only" id="app-announcer" />
       <div aria-live="polite" aria-atomic="true" className="sr-only" id="app-announcer-polite" />
       {firstRunPickerOpen ? (
-        <FirstRunProtocolPicker
-          onContinue={handleFirstRunContinue}
-          onSkip={useFirstRunWizardStore.getState().skip}
+        <MeshcordOnboarding
+          onImported={async () => {
+            setBoardDirectoryVersion((version) => version + 1);
+            await refreshMeshcoreAllFromDb();
+          }}
+          chooseRadio={() => {
+            useFirstRunWizardStore.getState().skip();
+            openSlotPanel('Connection');
+          }}
+          openOffline={() => {
+            setSkipRadioAutoConnect(true);
+            latchHiddenProtocolStop('meshcore');
+            useFirstRunWizardStore.getState().skip();
+            openSlotPanel('Chat');
+          }}
         />
       ) : null}
       {/* Passive notifications for inactive protocol activity */}
@@ -5541,8 +5654,80 @@ function AppContent() {
           logPanelVisible ? 'lg:pr-[28rem]' : ''
         }`}
       >
-        <div className="flex min-h-0 min-w-0 flex-1">
-          {!shellCompact && (
+        <MeshcordNavigation
+          section={activeNavSection?.id}
+          badgeCounts={navBadgeCounts}
+          launcherOpen={launcherOpen}
+          compact={shellCompact}
+          sidebarOpen={conversationMenuOpen}
+          toggleSidebar={() => {
+            setConversationMenuOpen((open) => !open);
+          }}
+          selectSection={(id) => {
+            setConversationMenuOpen(false);
+            handleNavSectionSelect(id);
+          }}
+          showTools={() => {
+            setConversationMenuOpen(false);
+            toggleLauncher();
+          }}
+        />
+        <div className="meshcord-body flex min-h-0 min-w-0 flex-1">
+          {shellCompact && conversationMenuOpen && (
+            <button
+              type="button"
+              className="meshcord-backdrop"
+              aria-label={t('common.close')}
+              onClick={() => {
+                setConversationMenuOpen(false);
+              }}
+            />
+          )}
+          {capabilities.hasRoomServersPanel && (!shellCompact || conversationMenuOpen) && (
+            <MeshcordSidebar
+              identity={meshcoreIdentityId ?? null}
+              chatActive={activePanelIndex === CHAT_PANEL_INDEX}
+              compact={shellCompact}
+              channels={chatChannels}
+              dms={meshcordDms}
+              rooms={meshcordRooms}
+              boards={meshcordBoards}
+              pins={railPins}
+              radioLabel={meshcoreRuntime.selfInfo?.name ?? 'meshcore'}
+              radioStatus={deviceStatusText}
+              incidentCount={incidentBadgeCount}
+              selectChannel={(index) => {
+                setConversationMenuOpen(false);
+                setPendingChannelTarget({ protocol, channel: index });
+                openSlotPanel('Chat');
+              }}
+              selectDm={(peer) => {
+                setConversationMenuOpen(false);
+                handleOpenFriendDm(peer);
+              }}
+              selectRoom={(peer) => {
+                setConversationMenuOpen(false);
+                handleOpenRoom(peer);
+              }}
+              selectBoard={(publicKey) => {
+                setConversationMenuOpen(false);
+                openMeshcordBoard(publicKey);
+              }}
+              selectPanel={(slot) => {
+                setConversationMenuOpen(false);
+                openSlotPanel(slot);
+              }}
+              selectPin={(index) => {
+                setConversationMenuOpen(false);
+                handleTabSelect(index);
+              }}
+              showTools={() => {
+                setConversationMenuOpen(false);
+                toggleLauncher();
+              }}
+            />
+          )}
+          {!capabilities.hasRoomServersPanel && !shellCompact && (
             <AppRail
               header={
                 enabledProtocols.length > 1 ? (
@@ -5624,14 +5809,6 @@ function AppContent() {
                 onDismiss={serviceAnnouncements.dismiss}
                 onOpenUrl={serviceAnnouncements.openUrl}
               />
-              {firstRunTour ? (
-                <FirstRunSetupTourBar
-                  protocols={firstRunTour}
-                  step={firstRunTourStep}
-                  onNext={useFirstRunWizardStore.getState().nextTourStep}
-                  onSkip={useFirstRunWizardStore.getState().endTour}
-                />
-              ) : null}
               {/* Telemetry disabled notice */}
               {isOperational &&
                 activeRuntime.telemetryEnabled === false &&
@@ -5662,7 +5839,10 @@ function AppContent() {
                 {(StartupLocationPrompt) => (
                   <StartupLocationPrompt
                     ourPosition={activeOurPosition}
-                    enabled={capabilities.hasHopCount}
+                    enabled={
+                      capabilities.hasHopCount &&
+                      (activeNavSection?.id === 'network' || activeNavSection?.id === 'map')
+                    }
                     onLocationChanged={refreshActiveOurPosition}
                   />
                 )}
@@ -5683,7 +5863,10 @@ function AppContent() {
                       meshcore={{
                         state: meshcoreConnection.state,
                         connectAutomatic: meshcoreConnection.connectAutomatic,
-                        enabled: enabledProtocols.includes('meshcore'),
+                        enabled:
+                          enabledProtocols.includes('meshcore') &&
+                          !firstRunPickerOpen &&
+                          !skipRadioAutoConnect,
                       }}
                       meshcom={{
                         state: meshcomConnection.state,
@@ -6385,6 +6568,11 @@ function AppContent() {
                                       active={activePanelIndex === NODES_PANEL_INDEX}
                                       onNodeClick={handleNodeListNodeClick}
                                       selectedNodeId={nodeDetailPaneOnList ? selectedNodeId : null}
+                                      revealNodeId={
+                                        nodeDetailPaneOnList && nodeDetailPane?.fromMap
+                                          ? selectedNodeId
+                                          : null
+                                      }
                                       mqttConnected={
                                         activeConnectionView.mqttStatus === 'connected'
                                       }
@@ -7190,6 +7378,10 @@ function AppContent() {
                                   isConnected={isOperational}
                                   connectionType={meshcoreConnectionView.state.connectionType}
                                   isActive={activePanelIndex === ROOMS_PANEL_INDEX}
+                                  key={meshcoreIdentityId ?? 'offline'}
+                                  onSelectedRoomChange={(id) => {
+                                    setLastWorkspace({ kind: 'room', id });
+                                  }}
                                   initialRoomTarget={pendingRoomTarget}
                                   onInitialRoomConsumed={handleRoomTargetConsumed}
                                   onSyncRadioChats={meshcorePanelActions.syncRadioChats}
@@ -7400,6 +7592,20 @@ function AppContent() {
                           <ErrorBoundary>
                             <Suspense fallback={<PanelSkeleton />}>
                               <CascadiaBoardPanel
+                                request={boardRequest}
+                                onActiveHostChange={(publicKey) => {
+                                  setBoardRequest(
+                                    meshcoreIdentityId && publicKey
+                                      ? {
+                                          identity: boardStorageScope(meshcoreIdentityId),
+                                          publicKey,
+                                        }
+                                      : null,
+                                  );
+                                }}
+                                onDirectoryChange={() => {
+                                  setBoardDirectoryVersion((version) => version + 1);
+                                }}
                                 key={meshcoreIdentityId ?? 'offline'}
                                 identityId={meshcoreIdentityId}
                                 connected={
@@ -7905,16 +8111,6 @@ function AppContent() {
             />
           )}
         </StatusBar>
-        {shellCompact && (
-          <BottomNav
-            sections={navSections}
-            activeSectionId={activeNavSection?.id}
-            badgeCounts={navBadgeCounts}
-            onSectionSelect={handleNavSectionSelect}
-            moreOpen={launcherOpen}
-            onMore={toggleLauncher}
-          />
-        )}
       </div>
 
       {launcherOpen && (
@@ -7938,6 +8134,13 @@ function AppContent() {
               onOpenChannel={(index) => {
                 setPendingChannelTarget({ protocol, channel: index });
                 openTabFromLauncher(tabSlotIds.indexOf('Chat'));
+              }}
+              conversations={launcherConversations}
+              onOpenConversation={(item) => {
+                closeLauncher();
+                if (item.kind === 'board') openMeshcordBoard(item.id);
+                else if (item.kind === 'dm') handleOpenFriendDm(item.id);
+                else handleOpenRoom(item.id);
               }}
               onOpenContact={(id) => {
                 openTabFromLauncher(tabSlotIds.indexOf('Nodes'));

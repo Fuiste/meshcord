@@ -1,10 +1,22 @@
 {
   "meshcord": {
+    "openInNetwork": "ağda aç",
+    "importProfile": "cascadia profilini içe aktar",
+    "importing": "yerel profil içe aktarılıyor…",
+    "importDone": "mesajlar ({{messages}}) · kişiler ({{contacts}}). geçmişi görmek için sohbeti açın. cihaza özgü geçmiş için özgün radyo kimliğini seçin.",
+    "reopen": "meshcord’u yeniden aç",
+    "reopenHint": "geçmişi yeniden yüklemek için meshcord’u kapatıp tekrar açın.",
+    "importFailed": "mesh client cascadia’yı kapatın, profil klasörünü seçin ve yeniden deneyin.",
+    "importStorageFailed": "geçmiş içe aktarıldı. tercihleri geri yüklemek için yer açıp yeniden içe aktarın.",
     "allTools": "tüm araçlar",
     "conversations": "sohbetler",
     "jump": "git…",
     "boardDirectory": "pano dizini",
-    "pinnedTools": "sabitlenmiş araçlar"
+    "pinnedTools": "sabitlenmiş araçlar",
+    "welcome": "meshcord’a hoş geldiniz",
+    "setupBody": "meshcore cihazınızı bluetooth, usb veya tcp üzerinden bağlayın. yerel çalışma alanınızı açıp daha sonra da bağlanabilirsiniz.",
+    "chooseRadio": "telsiz seç",
+    "openOffline": "çevrimdışı aç"
   },
   "adminPanel": {
     "reticulumFactoryReset": {
