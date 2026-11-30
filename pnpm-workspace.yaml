@@ -38,6 +38,7 @@ allowBuilds:
   '@meshtastic/transport-http': true
   '@meshtastic/transport-web-serial': true
   '@serialport/bindings-cpp': true
+  classic-level: true
   electron: true
   electron-winstaller: true
   esbuild: true
