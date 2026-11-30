@@ -4,11 +4,13 @@ meshcord is a chat-first desktop client for meshcore. channels, dms, joined room
 
 ## getting started
 
-![meshcord channel chat, conversation sidebar, network navigation, and re-send control](docs/images/meshcord-workspace.png)
-
 <!-- docs-site:install:start -->
 
-download a packaged build for your platform from [github releases](https://github.com/Fuiste/meshcord/releases).
+**[download meshcord v1 preview for windows x64](https://github.com/Fuiste/meshcord/releases/download/meshcord-v1.0.0-preview.1/meshcord-Setup-1.0.0.exe)** · [release notes and checksum](https://github.com/Fuiste/meshcord/releases/tag/meshcord-v1.0.0-preview.1)
+
+run the installer, then launch meshcord.
+
+![meshcord channel chat, conversation sidebar, network navigation, and re-send control](docs/images/meshcord-workspace.png)
 
 1. open meshcord. choose **open offline** to look around, or **choose a radio** to open the connection panel.
 2. for a physical companion, disconnect it from any other client first. select the device under bluetooth, usb serial, or tcp and connect. leave the other application installed. meshcord keeps its own local profile.

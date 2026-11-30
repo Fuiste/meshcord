@@ -120,7 +120,7 @@ export function buildInstallPage(readme) {
   return buildPage({
     title: 'Install',
     intro:
-      'Download a release build for your platform. To build from source instead, see the [Development Guide](docs/development-environment.md).',
+      'The packaged preview runs on Windows x64. For a source checkout, see the [Development Guide](docs/development-environment.md).',
     body: promoteHeadings(extractMarkedSection(readme, 'install')),
     sourceFile: 'README.md',
   });
