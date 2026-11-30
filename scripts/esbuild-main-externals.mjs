@@ -2,6 +2,8 @@
 export const MAIN_ESBUILD_EXTERNALS = [
   'electron',
   'electron-updater',
+  'classic-level',
+  'effect',
   'systeminformation',
   'node-forge',
   'jszip',
