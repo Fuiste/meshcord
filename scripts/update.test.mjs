@@ -191,7 +191,7 @@ exit 1
       [],
       {
         UPDATE_SH_TEST_HOOK: 'ratspeak-patches-only',
-        PATH: `${binDir}:${process.env.PATH ?? ''}`,
+        PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ''}`,
       },
       work,
     );
@@ -232,7 +232,7 @@ exit 0
       [],
       {
         UPDATE_SH_TEST_HOOK: 'ratspeak-patches-only',
-        PATH: `${binDir}:${process.env.PATH ?? ''}`,
+        PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ''}`,
       },
       work,
     );
@@ -344,7 +344,7 @@ exit 1
       const fixture = prepareMecpPrGhFixture(mode);
       const result = runUpdate([], {
         UPDATE_SH_TEST_HOOK: 'mecp-prs-only',
-        PATH: `${fixture.binDir}:${process.env.PATH ?? ''}`,
+        PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ''}`,
       });
       expect(result.status, result.stderr || result.stdout).toBe(0);
       expect(result.stdout).toContain(`HAS_WARNING=${expectedWarning}`);
@@ -381,7 +381,7 @@ exit 1
     const fixture = prepareStubNodeFixture(exit);
     const result = runUpdate([], {
       UPDATE_SH_TEST_HOOK: 'pinned-majors-only',
-      PATH: `${fixture.binDir}:${process.env.PATH ?? ''}`,
+      PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ''}`,
     });
     expect(result.status, result.stderr || result.stdout).toBe(0);
     expect(result.stdout).toContain(`HAS_WARNING=${expected}`);
@@ -421,7 +421,7 @@ exit 1
     const fixture = prepareStubNodeFixture(exit);
     const result = runUpdate([], {
       UPDATE_SH_TEST_HOOK: 'audit-ignores-only',
-      PATH: `${fixture.binDir}:${process.env.PATH ?? ''}`,
+      PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ''}`,
     });
     expect(result.status, result.stderr || result.stdout).toBe(0);
     expect(result.stdout).toContain(`HAS_WARNING=${expected}`);
@@ -567,163 +567,166 @@ exit 0
     };
   }
 
-  it('upstream-check-only parses a valid release non-fatally', () => {
-    const fixture = prepareUpstreamGhFixture('release');
-    const result = runUpdate([], {
-      UPDATE_SH_TEST_HOOK: 'upstream-check-only',
-      PATH: `${fixture.binDir}:${process.env.PATH ?? ''}`,
+  // Each check starts Bash and multiple fixture subprocesses. Windows process startup can exceed 5s.
+  describe('upstream release subprocess fixtures', { timeout: 30_000 }, () => {
+    it('upstream-check-only parses a valid release non-fatally', () => {
+      const fixture = prepareUpstreamGhFixture('release');
+      const result = runUpdate([], {
+        UPDATE_SH_TEST_HOOK: 'upstream-check-only',
+        PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ''}`,
+      });
+      expect(result.status, result.stderr || result.stdout).toBe(0);
+      expect(result.stdout).toContain('v9.9.9');
+      expect(result.stdout).toContain('First line');
+      expect(result.stdout).not.toContain('GitHub API rate limit:');
     });
-    expect(result.status, result.stderr || result.stdout).toBe(0);
-    expect(result.stdout).toContain('v9.9.9');
-    expect(result.stdout).toContain('First line');
-    expect(result.stdout).not.toContain('GitHub API rate limit:');
-  });
 
-  it('upstream-check-only warns on rate-limit without failing', () => {
-    const fixture = prepareUpstreamGhFixture('rate-limit');
-    const result = runUpdate([], {
-      UPDATE_SH_TEST_HOOK: 'upstream-check-only',
-      PATH: `${fixture.binDir}:${process.env.PATH ?? ''}`,
+    it('upstream-check-only warns on rate-limit without failing', () => {
+      const fixture = prepareUpstreamGhFixture('rate-limit');
+      const result = runUpdate([], {
+        UPDATE_SH_TEST_HOOK: 'upstream-check-only',
+        PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ''}`,
+      });
+      expect(result.status, result.stderr || result.stdout).toBe(0);
+      expect(result.stdout).toContain('GitHub API rate limit:');
     });
-    expect(result.status, result.stderr || result.stdout).toBe(0);
-    expect(result.stdout).toContain('GitHub API rate limit:');
-  });
 
-  it('upstream-check-only tolerates malformed repository JSON', () => {
-    const fixture = prepareUpstreamGhFixture('malformed');
-    const result = runUpdate([], {
-      UPDATE_SH_TEST_HOOK: 'upstream-check-only',
-      PATH: `${fixture.binDir}:${process.env.PATH ?? ''}`,
+    it('upstream-check-only tolerates malformed repository JSON', () => {
+      const fixture = prepareUpstreamGhFixture('malformed');
+      const result = runUpdate([], {
+        UPDATE_SH_TEST_HOOK: 'upstream-check-only',
+        PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ''}`,
+      });
+      expect(result.status, result.stderr || result.stdout).toBe(0);
+      expect(result.stdout).toContain('no published GitHub release');
+      expect(result.stdout).not.toContain('query failed');
     });
-    expect(result.status, result.stderr || result.stdout).toBe(0);
-    expect(result.stdout).toContain('no published GitHub release');
-    expect(result.stdout).not.toContain('query failed');
-  });
 
-  it('upstream-check-only tolerates missing releases', () => {
-    const fixture = prepareUpstreamGhFixture('missing');
-    const result = runUpdate([], {
-      UPDATE_SH_TEST_HOOK: 'upstream-check-only',
-      PATH: `${fixture.binDir}:${process.env.PATH ?? ''}`,
+    it('upstream-check-only tolerates missing releases', () => {
+      const fixture = prepareUpstreamGhFixture('missing');
+      const result = runUpdate([], {
+        UPDATE_SH_TEST_HOOK: 'upstream-check-only',
+        PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ''}`,
+      });
+      expect(result.status, result.stderr || result.stdout).toBe(0);
+      expect(result.stdout).toContain('no published GitHub release');
+      expect(result.stdout).not.toContain('query failed');
+      expect(result.stdout).not.toContain('WARNING:');
     });
-    expect(result.status, result.stderr || result.stdout).toBe(0);
-    expect(result.stdout).toContain('no published GitHub release');
-    expect(result.stdout).not.toContain('query failed');
-    expect(result.stdout).not.toContain('WARNING:');
-  });
 
-  it('upstream-check-only stays quiet when published releases match reviewed-ref', () => {
-    const fixture = prepareUpstreamGhFixture('release', currentBaselineExtra());
-    const result = runUpdate([], {
-      UPDATE_SH_TEST_HOOK: 'upstream-check-only',
-      PATH: `${fixture.binDir}:${process.env.PATH ?? ''}`,
+    it('upstream-check-only stays quiet when published releases match reviewed-ref', () => {
+      const fixture = prepareUpstreamGhFixture('release', currentBaselineExtra());
+      const result = runUpdate([], {
+        UPDATE_SH_TEST_HOOK: 'upstream-check-only',
+        PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ''}`,
+      });
+      expect(result.status, result.stderr || result.stdout).toBe(0);
+      expect(result.stdout).toContain('v1.1.0');
+      expect(result.stdout).toContain('reviewed; current');
+      expect(result.stdout).toContain('js/lxmface.js @ d1af21c4f4d1 (reviewed; current)');
+      expect(result.stdout).toContain('v0.4.1');
+      expect(result.stdout).toContain(
+        'Ratspeak upstream watch complete (reviewed baselines current; no new-repo warnings).',
+      );
+      expect(result.stdout).not.toContain('WARNING:');
+      expect(result.stdout).not.toContain('Four in a Row');
+      expect(result.stdout).not.toContain('query failed');
     });
-    expect(result.status, result.stderr || result.stdout).toBe(0);
-    expect(result.stdout).toContain('v1.1.0');
-    expect(result.stdout).toContain('reviewed; current');
-    expect(result.stdout).toContain('js/lxmface.js @ d1af21c4f4d1 (reviewed; current)');
-    expect(result.stdout).toContain('v0.4.1');
-    expect(result.stdout).toContain(
-      'Ratspeak upstream watch complete (reviewed baselines current; no new-repo warnings).',
-    );
-    expect(result.stdout).not.toContain('WARNING:');
-    expect(result.stdout).not.toContain('Four in a Row');
-    expect(result.stdout).not.toContain('query failed');
-  });
 
-  it('upstream-check-only warns when a published Ratspeak release is newer than the pin', () => {
-    const fixture = prepareUpstreamGhFixture('release', {
-      ...currentBaselineExtra(),
-      releases: {
-        ...currentBaselineExtra().releases,
-        'ratspeak/Ratspeak': {
-          tag_name: 'v9.9.9',
-          published_at: '2026-08-01T00:00:00Z',
-          body: 'First line\nSecond',
-        },
-      },
-    });
-    const result = runUpdate([], {
-      UPDATE_SH_TEST_HOOK: 'upstream-check-only',
-      PATH: `${fixture.binDir}:${process.env.PATH ?? ''}`,
-    });
-    expect(result.status, result.stderr || result.stdout).toBe(0);
-    expect(result.stdout).toContain('WARNING:');
-    expect(result.stdout).toContain('v1.1.0');
-    expect(result.stdout).toContain('v9.9.9');
-    expect(result.stdout).toContain('docs/reticulum-games-parity.md');
-    expect(result.stdout).not.toContain('Four in a Row');
-  });
-
-  it('upstream-check-only hints Four in a Row when the published release body mentions it', () => {
-    const fixture = prepareUpstreamGhFixture('release', {
-      ...currentBaselineExtra(),
-      releases: {
-        ...currentBaselineExtra().releases,
-        'ratspeak/Ratspeak': {
-          tag_name: 'v9.9.9',
-          published_at: '2026-08-01T00:00:00Z',
-          body: 'Added Four in a Row\nOther notes',
-        },
-      },
-    });
-    const result = runUpdate([], {
-      UPDATE_SH_TEST_HOOK: 'upstream-check-only',
-      PATH: `${fixture.binDir}:${process.env.PATH ?? ''}`,
-    });
-    expect(result.status, result.stderr || result.stdout).toBe(0);
-    expect(result.stdout).toContain('WARNING:');
-    expect(result.stdout).toContain(
-      'This published release includes Four in a Row — update Games UI + docs/reticulum-games-parity.md',
-    );
-  });
-
-  it('upstream-check-only hints Four in a Row when the compare diff mentions it', () => {
-    const fixture = prepareUpstreamGhFixture('release', {
-      ...currentBaselineExtra(),
-      releases: {
-        ...currentBaselineExtra().releases,
-        'ratspeak/Ratspeak': {
-          tag_name: 'v9.9.9',
-          published_at: '2026-08-01T00:00:00Z',
-          body: 'Protocol refresh only',
-        },
-      },
-      compare: {
-        files: [
-          {
-            filename: 'crates/ratspeak-tauri/src/commands/games.rs',
-            patch: '+    "four_in_a_row",',
+    it('upstream-check-only warns when a published Ratspeak release is newer than the pin', () => {
+      const fixture = prepareUpstreamGhFixture('release', {
+        ...currentBaselineExtra(),
+        releases: {
+          ...currentBaselineExtra().releases,
+          'ratspeak/Ratspeak': {
+            tag_name: 'v9.9.9',
+            published_at: '2026-08-01T00:00:00Z',
+            body: 'First line\nSecond',
           },
-        ],
-      },
+        },
+      });
+      const result = runUpdate([], {
+        UPDATE_SH_TEST_HOOK: 'upstream-check-only',
+        PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ''}`,
+      });
+      expect(result.status, result.stderr || result.stdout).toBe(0);
+      expect(result.stdout).toContain('WARNING:');
+      expect(result.stdout).toContain('v1.1.0');
+      expect(result.stdout).toContain('v9.9.9');
+      expect(result.stdout).toContain('docs/reticulum-games-parity.md');
+      expect(result.stdout).not.toContain('Four in a Row');
     });
-    const result = runUpdate([], {
-      UPDATE_SH_TEST_HOOK: 'upstream-check-only',
-      PATH: `${fixture.binDir}:${process.env.PATH ?? ''}`,
-    });
-    expect(result.status, result.stderr || result.stdout).toBe(0);
-    expect(result.stdout).toContain(
-      'This published release includes Four in a Row — update Games UI + docs/reticulum-games-parity.md',
-    );
-  });
 
-  it('upstream-check-only warns when the vendored LXMFace file commit changes', () => {
-    const fixture = prepareUpstreamGhFixture('release', {
-      ...currentBaselineExtra(),
-      commits: {
-        'ratspeak/LXMFace': [{ sha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }],
-      },
+    it('upstream-check-only hints Four in a Row when the published release body mentions it', () => {
+      const fixture = prepareUpstreamGhFixture('release', {
+        ...currentBaselineExtra(),
+        releases: {
+          ...currentBaselineExtra().releases,
+          'ratspeak/Ratspeak': {
+            tag_name: 'v9.9.9',
+            published_at: '2026-08-01T00:00:00Z',
+            body: 'Added Four in a Row\nOther notes',
+          },
+        },
+      });
+      const result = runUpdate([], {
+        UPDATE_SH_TEST_HOOK: 'upstream-check-only',
+        PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ''}`,
+      });
+      expect(result.status, result.stderr || result.stdout).toBe(0);
+      expect(result.stdout).toContain('WARNING:');
+      expect(result.stdout).toContain(
+        'This published release includes Four in a Row — update Games UI + docs/reticulum-games-parity.md',
+      );
     });
-    const result = runUpdate([], {
-      UPDATE_SH_TEST_HOOK: 'upstream-check-only',
-      PATH: `${fixture.binDir}:${process.env.PATH ?? ''}`,
+
+    it('upstream-check-only hints Four in a Row when the compare diff mentions it', () => {
+      const fixture = prepareUpstreamGhFixture('release', {
+        ...currentBaselineExtra(),
+        releases: {
+          ...currentBaselineExtra().releases,
+          'ratspeak/Ratspeak': {
+            tag_name: 'v9.9.9',
+            published_at: '2026-08-01T00:00:00Z',
+            body: 'Protocol refresh only',
+          },
+        },
+        compare: {
+          files: [
+            {
+              filename: 'crates/ratspeak-tauri/src/commands/games.rs',
+              patch: '+    "four_in_a_row",',
+            },
+          ],
+        },
+      });
+      const result = runUpdate([], {
+        UPDATE_SH_TEST_HOOK: 'upstream-check-only',
+        PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ''}`,
+      });
+      expect(result.status, result.stderr || result.stdout).toBe(0);
+      expect(result.stdout).toContain(
+        'This published release includes Four in a Row — update Games UI + docs/reticulum-games-parity.md',
+      );
     });
-    expect(result.status, result.stderr || result.stdout).toBe(0);
-    expect(result.stdout).toContain('WARNING:');
-    expect(result.stdout).toContain('d1af21c4f4d1');
-    expect(result.stdout).toContain('aaaaaaaaaaaa');
-    expect(result.stdout).toContain('compare with mesh-client vendored copy');
+
+    it('upstream-check-only warns when the vendored LXMFace file commit changes', () => {
+      const fixture = prepareUpstreamGhFixture('release', {
+        ...currentBaselineExtra(),
+        commits: {
+          'ratspeak/LXMFace': [{ sha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }],
+        },
+      });
+      const result = runUpdate([], {
+        UPDATE_SH_TEST_HOOK: 'upstream-check-only',
+        PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ''}`,
+      });
+      expect(result.status, result.stderr || result.stdout).toBe(0);
+      expect(result.stdout).toContain('WARNING:');
+      expect(result.stdout).toContain('d1af21c4f4d1');
+      expect(result.stdout).toContain('aaaaaaaaaaaa');
+      expect(result.stdout).toContain('compare with mesh-client vendored copy');
+    });
   });
 
   it('runs cargo clean after a successful rebuild when CLEAN_SIDECAR_TARGET=1', () => {
@@ -733,7 +736,7 @@ exit 0
       {
         UPDATE_SH_TEST_HOOK: 'rebuild-only',
         CLEAN_SIDECAR_TARGET: '1',
-        PATH: `${fixture.binDir}:${process.env.PATH ?? ''}`,
+        PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ''}`,
       },
       fixture.work,
       fixture.scriptPath,
@@ -752,7 +755,7 @@ exit 0
       {
         UPDATE_SH_TEST_HOOK: 'rebuild-only',
         CLEAN_SIDECAR_TARGET: '0',
-        PATH: `${fixture.binDir}:${process.env.PATH ?? ''}`,
+        PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ''}`,
       },
       fixture.work,
       fixture.scriptPath,
@@ -770,7 +773,7 @@ exit 0
       {
         UPDATE_SH_TEST_HOOK: 'rebuild-only',
         CLEAN_SIDECAR_TARGET: '1',
-        PATH: `${fixture.binDir}:${process.env.PATH ?? ''}`,
+        PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH ?? ''}`,
       },
       fixture.work,
       fixture.scriptPath,
