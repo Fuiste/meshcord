@@ -51,6 +51,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: ^2.17.0
         version: 2.17.0
+      '@effect/atom-react':
+        specifier: 4.1.7
+        version: 4.1.7(effect@4.1.7)(react@19.3.1)(scheduler@0.28.0)
       '@meshtastic/protobufs':
         specifier: npm:@jsr/meshtastic__protobufs@^2.8.2
         version: '@jsr/meshtastic__protobufs@2.8.2'
@@ -78,6 +81,9 @@ importers:
       dompurify:
         specifier: ^3.5.0
         version: 3.5.0
+      effect:
+        specifier: 4.1.7
+        version: 4.1.7
       electron-updater:
         specifier: ^6.8.11
         version: 6.8.11(supports-color@8.1.1)
@@ -473,6 +479,13 @@ packages:
 
   '@dual-bundle/import-meta-resolve@4.2.1':
     resolution: {integrity: sha512-id+7YRUgoUX6CgV0DtuhirQWodeeA7Lf4i2x71JS/vtA5pRb/hIGWlw+G6MeXvsM+MXrz0VAydTGElX1rAfgPg==}
+
+  '@effect/atom-react@4.1.7':
+    resolution: {integrity: sha512-DDyKohcd4NsdHygwNW2BPzqoR4axSocMOhwQN2rEHfMYKo6EqpRcAsoFRs+rkyHp7YasFcYI8KyasW2sQhvQDQ==}
+    peerDependencies:
+      effect: ^4.1.7
+      react: '>=19.0.0 <20.0.0'
+      scheduler: '>=0.25.0 <0.29.0'
 
   '@electron-internal/extract-zip@1.0.8':
     resolution: {integrity: sha512-8iajeLFbzNwM0m3AsQZSZgYREWglAImyGvvFSWU34FgMW8sHlzdwj9QKvv9dgN7jMP591EFUF/sLOC3Jl9YIjQ==}
@@ -2105,6 +2118,9 @@ packages:
 
   ecc-jsbn@0.1.2:
     resolution: {integrity: sha512-eh9O+hwRHNbG4BLTjEl3nw044CkGm5X6LoaCf7LPp7UU8Qrt47JYNi6nPX8xjW97TKGKm1ouctg0QSpZe9qrnw==}
+
+  effect@4.1.7:
+    resolution: {integrity: sha512-8QUe2XO3auHF5r7+bfIDWxyXlLA0sso4Sia1QYP+vrYA7qb3sq1u2eJmhyXGmKc8yZ+TY2SNxPozeMdyKmWing==}
 
   ejs@3.1.10:
     resolution: {integrity: sha512-UeJmFfOrAQS8OJWPZ4qtgHyWExa088/MtK5UEyoJGFH67cDEXkZSviOiKRCZ4Xij0zxI3JECgYs3oKx+AizQBA==}
@@ -4951,6 +4967,12 @@ snapshots:
 
   '@dual-bundle/import-meta-resolve@4.2.1': {}
 
+  '@effect/atom-react@4.1.7(effect@4.1.7)(react@19.3.1)(scheduler@0.28.0)':
+    dependencies:
+      effect: 4.1.7
+      react: 19.3.1
+      scheduler: 0.28.0
+
   '@electron-internal/extract-zip@1.0.8': {}
 
   '@electron/asar@4.3.2':
@@ -6579,6 +6601,8 @@ snapshots:
       jsbn: 0.1.1
       safer-buffer: 2.1.2
     optional: true
+
+  effect@4.1.7: {}
 
   ejs@3.1.10:
     dependencies:
