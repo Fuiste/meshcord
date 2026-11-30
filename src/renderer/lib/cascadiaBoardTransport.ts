@@ -8,12 +8,14 @@ import {
   type BoardHost,
   boardNodeId,
   boardSessionKey,
+  boardStorageScope,
   DEFAULT_BOARD_HOST,
 } from './cascadiaBoardHosts';
 import { hasBoardContact as knownContact, reserveBoardRadio } from './cascadiaBoardSource';
 import { attachTypedPacketListener } from './drivers/attachTypedPacketListener';
 import { connectionDriver } from './drivers/ConnectionDriver';
 import { isLoraSenderBlocked } from './loraBlocklist';
+import { currentMeshcordRadioScope, isMeshcordRadioScope } from './meshcordRadioScope';
 import { resolveMeshcoreDestinationPubKeyForIdentity } from './meshcore/meshcoreDestinationPubKey';
 import { meshcoreSendTextMessageWithNotFoundRestore } from './meshcore/meshcoreDmSend';
 import {
@@ -34,12 +36,15 @@ export async function sendBoardDm(
   identityId: string,
   text: string,
   host = DEFAULT_BOARD_HOST,
+  source = boardStorageScope(identityId),
 ): Promise<void> {
   async function send() {
     const handle = connectionDriver.getHandle(identityId);
     const id = boardNodeId(host);
     const key = resolveMeshcoreDestinationPubKeyForIdentity(identityId, id);
     if (
+      !isMeshcordRadioScope(source) ||
+      currentMeshcordRadioScope(identityId) !== source ||
       !handle ||
       !key ||
       host.adapterId !== 'cc1' ||
@@ -89,13 +94,14 @@ function detachUnused(r: RadioBoards) {
 export function getBoardClient(identityId: string, host: BoardHost): BoardClient {
   if (host.adapterId === 'dm') throw new Error('this board uses direct messages');
   const r = sessions(identityId);
-  const scope = boardSessionKey(identityId, host);
+  const source = boardStorageScope(identityId);
+  const scope = boardSessionKey(source, host);
   const existing = r.clients.get(scope);
   if (existing) return existing;
   const client = adapters[host.adapterId]({
-    identityId,
+    identityId: source,
     host,
-    sendDm: (text) => sendBoardDm(identityId, text, host),
+    sendDm: (text) => sendBoardDm(identityId, text, host, source),
     acquire: (rid) => {
       const release = reserveBoardRadio(identityId, host, rid);
       r.pending = true;
@@ -120,11 +126,17 @@ export function attachBoardSessions(identityId: string) {
       const host = { name: '', adapterId: 'cc1' as const, publicKey };
       if (!hasBoardContact(identityId, host) || isLoraSenderBlocked('meshcore', boardNodeId(host)))
         return;
-      r.clients.get(boardSessionKey(identityId, host))?.accept(text);
+      r.clients.get(boardSessionKey(boardStorageScope(identityId), host))?.accept(text);
     },
   );
   return () => {
     r.references--;
     detachUnused(r);
   };
+}
+
+export function resetBoardClientsAfterImport(identityId: string) {
+  const radio = radios.get(identityId);
+  if (radio?.pending) throw new Error('wait for the current board request to finish');
+  radio?.clients.clear();
 }

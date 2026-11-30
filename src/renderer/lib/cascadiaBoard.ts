@@ -1,9 +1,4 @@
-import {
-  type BoardHost,
-  boardSessionKey,
-  DEFAULT_BOARD_HOST,
-  legacyBoardKey,
-} from './cascadiaBoardHosts';
+import { type BoardHost, DEFAULT_BOARD_HOST } from './cascadiaBoardHosts';
 import { CASCADIACHAN_PUBLIC_KEY } from './cascadiaBoardIdentity';
 import {
   boardId,
@@ -14,6 +9,7 @@ import {
   wireKind,
   writeCommand,
 } from './cascadiaBoardWire';
+import { boardCacheKey } from './meshcordBoardArchive';
 
 export { CASCADIACHAN_PUBLIC_KEY };
 export {
@@ -145,10 +141,7 @@ export function createCc1BoardClient({
 }: Options) {
   if (host.adapterId !== 'cc1') throw new Error('this board uses direct messages');
   // Keep the exact original cache and unresolved-write journal for the built-in host.
-  const key =
-    host.publicKey === CASCADIACHAN_PUBLIC_KEY
-      ? legacyBoardKey(identityId)
-      : 'mesh-client:board-cache:v2:' + boardSessionKey(identityId, host);
+  const key = boardCacheKey(identityId, host);
   const writesKey = key + ':writes';
   const radio = new BoardRadio(sendDm, acquire);
   let cache = emptyCache();

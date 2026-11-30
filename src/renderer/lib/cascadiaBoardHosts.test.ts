@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hexToBytesExactOrThrow } from '@/shared/hexBytes';
 
+import { useIdentityStore } from '../stores/identityStore';
 import { createBoardClient } from './cascadiaBoard';
 import {
   boardContactCard,
@@ -27,6 +28,7 @@ import { connectionDriver } from './drivers/ConnectionDriver';
 import { packetRouter } from './drivers/PacketRouter';
 import * as dm from './meshcore/meshcoreDmSend';
 import { importMeshcoreQr } from './meshcore/meshcoreQrIngest';
+import { meshcoreProtocol } from './protocols/MeshCoreProtocol';
 
 const second = parseBoardHost(
   '0123456789abcdeffedcba9876543210f00f000088557777111199990000abab',
@@ -165,6 +167,18 @@ describe('meshcore board homes', () => {
   });
   it('preserves replies while switching boards, shares the radio lease and keeps equal local thread ids separate', async () => {
     const identity = 'switch';
+    useIdentityStore.setState({
+      identities: {
+        [identity]: {
+          id: identity,
+          protocol: meshcoreProtocol,
+          signature: 'meshcore:pk:' + '11'.repeat(32),
+          transports: [],
+          createdAt: 0,
+          lastSeenAt: 0,
+        },
+      },
+    });
     await prepareContact(identity, first);
     await prepareContact(identity, second);
     saveBoardHost(identity, second);
