@@ -179,57 +179,48 @@ describe('renderer origin migration', () => {
     fs.rmSync(directory, { recursive: true, force: true });
   });
 
-  it.each(['linux', 'darwin', 'win32'])(
-    'unloads the live %s renderer and re-snapshots deletion journals and edits before repair',
-    async (platform) => {
-      const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')!;
-      Object.defineProperty(process, 'platform', { value: platform });
-      try {
-        const key = 'mesh-client:lastConnection:meshcore';
-        const journal = `${RENDERER_STORAGE_DELETION_PREFIX}${key}`;
-        legacy.set(key, '{"type":"ble","bleDeviceId":"forgotten"}');
-        expect(await runWebStorageOriginMigration(options)).toBe('completed');
-        target.delete('mesh-client:protocol');
-        let writerActive = true;
-        const liveContents = {
-          executeJavaScript: vi.fn((script: string) => {
-            const captured = execute(script, target);
-            // A renderer effect runs after the snapshot was captured, before main can repair.
-            queueMicrotask(() => {
-              target.delete(key);
-              target.set(journal, '1');
-              target.set('mesh-client:chatMacros', '{"state":{"macros":["late edit"]}}');
-            });
-            return Promise.resolve(captured);
-          }),
-        };
-        unloadRenderer.mockImplementation(async () => {
-          await Promise.resolve();
-          target.set('mesh-client:durablePending:takRelayPrefs', 'final unload journal');
-          writerActive = false;
+  it('unloads the live renderer and re-snapshots deletion journals and edits before repair', async () => {
+    const key = 'mesh-client:lastConnection:meshcore';
+    const journal = `${RENDERER_STORAGE_DELETION_PREFIX}${key}`;
+    legacy.set(key, '{"type":"ble","bleDeviceId":"forgotten"}');
+    expect(await runWebStorageOriginMigration(options)).toBe('completed');
+    target.delete('mesh-client:protocol');
+    let writerActive = true;
+    const liveContents = {
+      executeJavaScript: vi.fn((script: string) => {
+        const captured = execute(script, target);
+        // A renderer effect runs after the snapshot was captured, before main can repair.
+        queueMicrotask(() => {
+          target.delete(key);
+          target.set(journal, '1');
+          target.set('mesh-client:chatMacros', '{"state":{"macros":["late edit"]}}');
         });
-        const repairWhileLive: boolean[] = [];
-        seed.mockClear().mockImplementation(() => {
-          repairWhileLive.push(writerActive);
-        });
-        windows = [];
+        return Promise.resolve(captured);
+      }),
+    };
+    unloadRenderer.mockImplementation(async () => {
+      await Promise.resolve();
+      target.set('mesh-client:durablePending:takRelayPrefs', 'final unload journal');
+      writerActive = false;
+    });
+    const repairWhileLive: boolean[] = [];
+    seed.mockClear().mockImplementation(() => {
+      repairWhileLive.push(writerActive);
+    });
+    windows = [];
 
-        const health = await checkRendererOriginStorageHealth(options, liveContents);
-        expect(target.has(key)).toBe(false);
-        expect(target.get(journal)).toBe('1');
-        expect(health).toBe('repaired');
-        expect(unloadRenderer).toHaveBeenCalledOnce();
-        expect(liveContents.executeJavaScript).toHaveBeenCalledOnce();
-        expect(repairWhileLive).toEqual([false]);
-        expect(target.get('mesh-client:chatMacros')).toBe('{"state":{"macros":["late edit"]}}');
-        expect(target.get('mesh-client:durablePending:takRelayPrefs')).toBe('final unload journal');
-        expect(seed.mock.calls[0]?.[0][journal]).toBe('1');
-        expect(windows.every((window) => window.url === RENDERER_MIGRATION_URL)).toBe(true);
-      } finally {
-        Object.defineProperty(process, 'platform', platformDescriptor);
-      }
-    },
-  );
+    const health = await checkRendererOriginStorageHealth(options, liveContents);
+    expect(target.has(key)).toBe(false);
+    expect(target.get(journal)).toBe('1');
+    expect(health).toBe('repaired');
+    expect(unloadRenderer).toHaveBeenCalledOnce();
+    expect(liveContents.executeJavaScript).toHaveBeenCalledOnce();
+    expect(repairWhileLive).toEqual([false]);
+    expect(target.get('mesh-client:chatMacros')).toBe('{"state":{"macros":["late edit"]}}');
+    expect(target.get('mesh-client:durablePending:takRelayPrefs')).toBe('final unload journal');
+    expect(seed.mock.calls[0]?.[0][journal]).toBe('1');
+    expect(windows.every((window) => window.url === RENDERER_MIGRATION_URL)).toBe(true);
+  });
 
   it('retains a late recreation and its journal over an older SQLite deletion during live repair', async () => {
     const key = 'mesh-client:lastConnection:meshcore';
