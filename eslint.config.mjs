@@ -23,6 +23,7 @@ export default tseslint.config(
       'reticulum-sidecar/target/**',
       'src/renderer/lib/nomad/vendor/**',
       'src/main/translation/vendor/*.js',
+      'src/renderer/public/meshcord-codec/c2*.js',
       'eslint.config.mjs',
       '**/*.d.ts',
       'eslint.config.*',
@@ -156,7 +157,11 @@ export default tseslint.config(
   },
   // Node scripts: no TS program — disable type-checked rules; keep security + Node globals
   {
-    files: ['scripts/**/*.{js,cjs}', 'e2e/fixtures/**/*.cjs'],
+    files: [
+      'scripts/**/*.{js,cjs}',
+      'e2e/fixtures/**/*.cjs',
+      'src/renderer/public/meshcord-codec/worker.js',
+    ],
     languageOptions: {
       ...tseslint.configs.disableTypeChecked.languageOptions,
       ecmaVersion: 'latest',

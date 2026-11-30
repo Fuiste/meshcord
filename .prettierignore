@@ -58,3 +58,4 @@ site/
 
 # Reviewed generated Emscripten loaders; preserve upstream source and hashes.
 src/main/translation/vendor/*.js
+src/renderer/public/meshcord-codec/c2*.js
