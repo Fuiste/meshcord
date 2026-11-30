@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+// Keep the real registry while isolating its unrelated eager adapters.
+vi.mock('./MeshCoreProtocol', () => ({ meshcoreProtocol: { type: 'meshcore' } }));
+vi.mock('./MeshtasticProtocol', () => ({ meshtasticProtocol: { type: 'meshtastic' } }));
+vi.mock('./ReticulumProtocol', () => ({ reticulumProtocol: { type: 'reticulum' } }));
+
 vi.mock('./MeshComProtocol', () => ({
   meshcomProtocol: {
     type: 'meshcom',
