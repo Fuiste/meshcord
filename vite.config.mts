@@ -103,6 +103,16 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             {
+              name: 'meshcord-workspace',
+              test: /renderer[\\/]components[\\/]meshcord[\\/]/,
+              priority: 20,
+            },
+            {
+              name: 'mediamesh-session',
+              test: /meshcordMedia[\\/](session|cache|route)\.ts$/,
+              priority: 20,
+            },
+            {
               name: 'react',
               test: /node_modules[\\/](react-dom|react)([\\/]|$)/,
               priority: 40,

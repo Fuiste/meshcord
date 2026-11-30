@@ -20,6 +20,7 @@ import {
 } from '../../stores/nodeStore';
 import { packetRouter, type PacketRouterListener } from '../drivers/PacketRouter';
 import { errLikeToLogString } from '../errLikeToLogString';
+import { rememberMediaAnnouncement } from '../meshcordMedia/session';
 import { ensureMeshcoreChatSenderInNodeStore } from '../meshcore/meshcoreChatSenderNode';
 import {
   persistMeshcoreNodeInfoAfterAdvert,
@@ -451,6 +452,7 @@ function handleTextMessage(
   } = upsertMeshcoreMessageWithDedup(identityId, reconciled, event.payload.id);
 
   const isEcho = myNodeNum > 0 && senderId === myNodeNum;
+  if (inserted && !isEcho) rememberMediaAnnouncement(identityId, stored);
   const isDm = !isChannel && event.payload.channelIndex === -1;
   const mayBumpDmSender =
     !isDm ||

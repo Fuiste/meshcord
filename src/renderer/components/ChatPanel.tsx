@@ -172,6 +172,7 @@ import { CHAT_DOCS_URL } from '@/shared/docsSite';
 import type { ChatExportMessage } from '@/shared/electron-api.types';
 import { formatIsoDate, formatIsoDateTime } from '@/shared/formatIsoDate';
 import { bytesToHex } from '@/shared/hexBytes';
+import { parseEnvelope as parseMediaEnvelope } from '@/shared/meshcordMedia/wire';
 import { formatMeshtasticNodeId, isMeshtasticBroadcastNodeNum } from '@/shared/nodeNameUtils';
 import { CHAT_COMPACT_CONTINUATION_TIME_GAP_MS } from '@/shared/timeConstants';
 import { touch } from '@/shared/touch';
@@ -255,6 +256,8 @@ import {
   mecpLanguageForAppLocale,
   tryParseMecp,
 } from '../lib/mecp/mecpMessages';
+import { MediaBubble, MediaComposer } from '../lib/meshcordMedia/ChatMedia';
+import { mediaPeerKey } from '../lib/meshcordMedia/session';
 import {
   findMeshcoreParentMessageForReply,
   meshcoreChatMessagesForDisplay,
@@ -3332,6 +3335,10 @@ function ChatPanel({
   });
 
   const isDmMode = viewMode === 'dm' && activeDmNode != null;
+  const mediaConversationKey =
+    identityId && isDmMode
+      ? mediaPeerKey(identityId, activeDmNode, nodes.get(activeDmNode)?.public_key_hex)
+      : (getLiveChannelKey('meshcore', channel) ?? undefined);
   const isCascadiaChanDm =
     protocol === 'meshcore' && isDmMode && identityId != null
       ? () => {
@@ -5196,6 +5203,34 @@ function ChatPanel({
                                   attachmentPath={msg.reticulumAttachmentPath}
                                   attachments={msg.reticulumAttachments}
                                 />
+                              ) : protocol === 'meshcore' &&
+                                identityId &&
+                                ((msg.channel >= 0 && msg.to == null) ||
+                                  (msg.channel === -1 && msg.to != null)) &&
+                                parseMediaEnvelope(msg.payload) ? (
+                                <MediaBubble
+                                  key={[
+                                    identityId,
+                                    msg.channelKey,
+                                    msg.sender_id,
+                                    msg.payload,
+                                  ].join('|')}
+                                  identity={identityId}
+                                  channel={msg.channel}
+                                  channelKey={
+                                    msg.channel === -1
+                                      ? mediaPeerKey(
+                                          identityId,
+                                          isOwn ? msg.to : msg.sender_id,
+                                          nodes.get((isOwn ? msg.to : msg.sender_id) ?? -1)
+                                            ?.public_key_hex,
+                                        )
+                                      : msg.channelKey
+                                  }
+                                  text={msg.payload}
+                                  author={String(msg.sender_id)}
+                                  own={isOwn}
+                                />
                               ) : (
                                 <ChatPayloadText
                                   text={msg.payload}
@@ -5789,6 +5824,21 @@ function ChatPanel({
               toNode: viewMode === 'dm' && activeDmNode != null ? activeDmNode : null,
             });
           }}
+        />
+      ) : null}
+      {protocol === 'meshcore' &&
+      (viewMode === 'channels' || isDmMode) &&
+      identityId &&
+      isConnected &&
+      !isMqttOnly &&
+      !composerDisabled &&
+      (isDmMode || channel >= 0) ? (
+        <MediaComposer
+          key={[identityId, isDmMode ? -1 : channel, mediaConversationKey].join('|')}
+          identity={identityId}
+          channel={isDmMode ? -1 : channel}
+          channelKey={mediaConversationKey}
+          announce={async (text) => onSend(text, channel, isDmMode ? activeDmNode : undefined)}
         />
       ) : null}
       {viewMode !== 'starred' ? (

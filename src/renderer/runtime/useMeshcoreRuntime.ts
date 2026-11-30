@@ -150,6 +150,7 @@ import {
 } from '../lib/letsMeshJwt';
 import { canTransmitLocation } from '../lib/locationTransmit';
 import { runLoraRfReconnectAttempt } from '../lib/loraRfReconnectAttempt';
+import { bindMediaSession, rememberMediaAnnouncement } from '../lib/meshcordMedia/session';
 import { sendObservedChannelText } from '../lib/meshcore/floodAttempts';
 import {
   clearHeardRepeatWindow,
@@ -1310,6 +1311,37 @@ export function useMeshcoreRuntime() {
   }, [selfInfo]);
 
   useEffect(() => {
+    const conn = connRef.current;
+    const key = selfInfo?.publicKey;
+    if (state.status !== 'configured' || !conn || !meshcoreIdentityId || key?.length !== 32) return;
+    const localPublicKey = bytesToHex(key);
+    return bindMediaSession({
+      conn,
+      protocolVersion: state.companionProtocolVersion,
+      key: new Uint8Array(key),
+      identity: meshcoreIdentityId,
+      peerKey: (node) => pubKeyMapRef.current.get(node),
+      peer: (destination) => {
+        if (!destination.startsWith('dm:')) return;
+        const hex = destination.slice(3);
+        const node = pubKeyPrefixMapRef.current.get(hex.slice(0, 12));
+        const publicKey = node === undefined ? undefined : pubKeyMapRef.current.get(node);
+        if (node === undefined || !publicKey || bytesToHex(publicKey) !== hex) return;
+        return {
+          key: publicKey,
+          packedLength: radioContactPathLenByNodeRef.current.get(node),
+          path: outPathMapRef.current.get(node),
+        };
+      },
+      active: () =>
+        connRef.current === conn &&
+        meshcoreIdentityIdRef.current === meshcoreIdentityId &&
+        !!selfInfoRef.current?.publicKey &&
+        bytesToHex(selfInfoRef.current.publicKey) === localPublicKey,
+    });
+  }, [meshcoreIdentityId, selfInfo?.publicKey, state.status, state.companionProtocolVersion]);
+
+  useEffect(() => {
     setMeshcoreHeardRepeatChannelSecrets(channels);
   }, [channels]);
 
@@ -1635,6 +1667,8 @@ export function useMeshcoreRuntime() {
       };
       if (storeId) {
         result = upsertMeshcoreMessageWithDedup(storeId, msg);
+        if (result.inserted && msg.sender_id !== myNodeNumRef.current)
+          rememberMediaAnnouncement(storeId, result.message);
       } else {
         let inserted = false;
         flushSync(() => {
@@ -1718,6 +1752,8 @@ export function useMeshcoreRuntime() {
     for (const msg of batch) {
       if (storeId) {
         const result = upsertMeshcoreMessageWithDedup(storeId, msg);
+        if (result.inserted && msg.sender_id !== myNodeNumRef.current)
+          rememberMediaAnnouncement(storeId, result.message);
         if (result.inserted || result.storeUpdated) {
           uiMessages.push(result.message);
           const skipSendingRoomPersist =
