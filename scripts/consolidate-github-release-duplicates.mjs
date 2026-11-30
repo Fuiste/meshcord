@@ -4,6 +4,8 @@ import {
   authToken,
   consolidateReleases,
   fail,
+  OWNER,
+  REPO,
   resolveTag,
   resolveTargetCommitish,
 } from './github-release-api.mjs';
@@ -18,7 +20,7 @@ async function main() {
     log: console.debug,
   });
   console.debug(
-    `[consolidate-github-release] https://github.com/Colorado-Mesh/mesh-client/releases/tag/${release.tag_name}`,
+    `[consolidate-github-release] https://github.com/${OWNER}/${REPO}/releases/tag/${release.tag_name}`,
   );
 }
 

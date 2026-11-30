@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  API_ROOT,
   assertSafeReleaseAssetName,
   assertSafeReleaseTag,
   consolidateReleases,
@@ -28,6 +29,12 @@ const TAG = 'v5.21.0';
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe('meshcord release destination', () => {
+  it('uses the product repository for release metadata', () => {
+    expect(API_ROOT).toBe('https://api.github.com/repos/Fuiste/meshcord');
+  });
 });
 
 describe('assertSafeReleaseTag', () => {
@@ -108,7 +115,9 @@ describe('uploadReleaseAssetFromFile', () => {
     expect(cmd).toBe('gh');
     expect(args).toContain('--input');
     expect(args).toContain(filePath);
-    expect(args.some((a) => String(a).includes('/releases/9/assets'))).toBe(true);
+    expect(args).toContain(
+      'https://uploads.github.com/repos/Fuiste/meshcord/releases/9/assets?name=a.deb',
+    );
   });
 });
 

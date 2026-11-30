@@ -181,7 +181,7 @@ describe('parseGithubLinkNext / fetchAllGithubReleases', () => {
       return new Response(JSON.stringify(page1), {
         status: 200,
         headers: {
-          link: '<https://api.github.com/repos/Colorado-Mesh/mesh-client/releases?page=2>; rel="next"',
+          link: '<https://api.github.com/repos/Fuiste/meshcord/releases?page=2>; rel="next"',
         },
       });
     });
@@ -189,7 +189,10 @@ describe('parseGithubLinkNext / fetchAllGithubReleases', () => {
     const releases = await fetchAllGithubReleases({ fetchImpl });
     expect(releases).toHaveLength(32);
     expect(pickLatestPublishedReleaseTag(releases)).toBe('v9.0.0');
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls.map(([url]) => String(url))).toEqual([
+      'https://api.github.com/repos/Fuiste/meshcord/releases?per_page=100',
+      'https://api.github.com/repos/Fuiste/meshcord/releases?page=2',
+    ]);
   });
 });
 
