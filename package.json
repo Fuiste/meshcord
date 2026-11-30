@@ -1,6 +1,5 @@
 {
   "name": "meshcord",
-  "productName": "meshcord",
   "version": "1.0.0",
   "description": "Chat-first MeshCore desktop client with radio boards, offline maps, relay observations, and MediaMesh.",
   "keywords": [
@@ -262,5 +261,6 @@
   "engines": {
     "node": ">=22.15.0",
     "pnpm": ">=12.0.0"
-  }
+  },
+  "productName": "meshcord"
 }
