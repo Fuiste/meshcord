@@ -44,7 +44,7 @@ jobs:
       - run: mkdocs build --strict
 
   deploy:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.repository == 'Colorado-Mesh/mesh-client'
     runs-on: ubuntu-latest
     permissions:
       contents: write

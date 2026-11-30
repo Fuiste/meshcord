@@ -26,6 +26,7 @@ concurrency:
 
 jobs:
   update:
+    if: github.repository == 'Colorado-Mesh/mesh-client'
     name: Update third-party licenses
     runs-on: ubuntu-latest
     environment: license-automation
