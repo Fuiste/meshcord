@@ -1,4 +1,11 @@
 {
+  "meshcord": {
+    "allTools": "wszystkie narzędzia",
+    "conversations": "rozmowy",
+    "jump": "przejdź do…",
+    "boardDirectory": "katalog forów",
+    "pinnedTools": "przypięte narzędzia"
+  },
   "adminPanel": {
     "reticulumFactoryReset": {
       "title": "Reset do ustawień fabrycznych",
@@ -33,7 +40,7 @@
       "reconnecting": "Ponowne podłączenie"
     },
     "takClientLost": "Klient TAK UTRACONY",
-    "title": "Klient siatki",
+    "title": "meshcord",
     "brandName": "Colorado Mesh",
     "queueBadge": "P: {{used}}/{{max}}",
     "telemetryDisabled": "Telemetria jest wyłączona na tym urządzeniu. Włączenie metryk urządzenia pomaga sieci i tej aplikacji (diagnostyka, bateria, sygnał). Włącz ją w zakładce Radio.",

@@ -1,4 +1,11 @@
 {
+  "meshcord": {
+    "allTools": "все инструменты",
+    "conversations": "беседы",
+    "jump": "перейти к…",
+    "boardDirectory": "каталог форумов",
+    "pinnedTools": "закреплённые инструменты"
+  },
   "adminPanel": {
     "reticulumFactoryReset": {
       "title": "Сброс к заводским настройкам",
@@ -33,7 +40,7 @@
       "reconnecting": "Повторное подключение"
     },
     "takClientLost": "TAK клиент потерян",
-    "title": "Сетчатый клиент",
+    "title": "meshcord",
     "brandName": "Colorado Mesh",
     "queueBadge": "Вопрос: {{used}}/{{max}}",
     "telemetryDisabled": "Телеметрия отключена на этом устройстве. Включение метрик устройства помогает сетке и этому приложению (диагностика, батарея, сигнал). Включите его во вкладке Радио.",

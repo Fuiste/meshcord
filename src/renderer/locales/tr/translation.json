@@ -1,4 +1,11 @@
 {
+  "meshcord": {
+    "allTools": "tüm araçlar",
+    "conversations": "sohbetler",
+    "jump": "git…",
+    "boardDirectory": "pano dizini",
+    "pinnedTools": "sabitlenmiş araçlar"
+  },
   "adminPanel": {
     "reticulumFactoryReset": {
       "title": "Fabrika ayarlarına sıfırlama",
@@ -33,7 +40,7 @@
       "reconnecting": "Yeniden bağlanılıyor"
     },
     "takClientLost": "TAK müşterisi kaybetti",
-    "title": "Örgü İstemcisi",
+    "title": "meshcord",
     "brandName": "Colorado Mesh",
     "queueBadge": "S: {{used}}/{{max}}",
     "telemetryDisabled": "Bu cihazda telemetri devre dışı. Cihaz ölçümlerinin etkinleştirilmesi ağa ve bu uygulamaya (tanılama, pil, sinyal) yardımcı olur. Radyo sekmesinde etkinleştirin.",

@@ -1,4 +1,11 @@
 {
+  "meshcord": {
+    "allTools": "all tools",
+    "conversations": "conversations",
+    "jump": "jump to…",
+    "boardDirectory": "board directory",
+    "pinnedTools": "pinned tools"
+  },
   "notificationPolicy": {
     "label": "Chat notifications",
     "all": "All messages",
@@ -94,7 +101,7 @@
     },
     "footerSlogan": "For everyone, everywhere. Join us:",
     "footerStats": "{{nodeCount}} {{nodeLabel}} | {{messageCount}} messages",
-    "title": "Mesh Client",
+    "title": "meshcord",
     "brandName": "Colorado Mesh",
     "queueBadge": "Q: {{used}}/{{max}}",
     "telemetryDisabled": "Telemetry is disabled on this device. Enabling device metrics helps the mesh and this app (diagnostics, battery, signal). Enable it in the Radio tab.",

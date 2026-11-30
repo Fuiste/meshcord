@@ -1,4 +1,11 @@
 {
+  "meshcord": {
+    "allTools": "모든 도구",
+    "conversations": "대화",
+    "jump": "이동…",
+    "boardDirectory": "게시판 목록",
+    "pinnedTools": "고정한 도구"
+  },
   "adminPanel": {
     "reticulumFactoryReset": {
       "title": "공장 초기화",
@@ -33,7 +40,7 @@
       "reconnecting": "다시 연결하는 중"
     },
     "takClientLost": "TAK 클라이언트 연결 끊김",
-    "title": "메시 클라이언트",
+    "title": "meshcord",
     "brandName": "Colorado Mesh",
     "queueBadge": "질문: {{used}}/{{max}}",
     "telemetryDisabled": "이 기기에서는 원격 측정이 비활성화되어 있습니다. 장치 측정항목을 활성화하면 메시와 이 앱(진단, 배터리, 신호)에 도움이 됩니다. 라디오 탭에서 활성화하세요.",

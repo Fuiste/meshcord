@@ -1,0 +1,169 @@
+.meshcord-bar,
+.meshcord-sidebar {
+  --workspace-line: var(--color-ink-800);
+  --workspace-accent: var(--color-bright-green);
+  color: var(--color-ink-200);
+  background: var(--color-deep-black);
+}
+.meshcord-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  border-bottom: 1px solid var(--workspace-line);
+  padding: 0 0.7rem;
+}
+.meshcord-wordmark {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.03rem;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  padding: 0.6rem 0.35rem;
+}
+.meshcord-wordmark svg {
+  color: var(--workspace-accent);
+}
+.meshcord-modes {
+  display: flex;
+  align-items: stretch;
+  gap: 0.125rem;
+  flex-wrap: wrap;
+}
+.meshcord-modes button,
+.meshcord-menu {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.65rem 0.7rem;
+  font-size: 0.84rem;
+  font-weight: 550;
+  border-block-end: 2px solid transparent;
+}
+.meshcord-modes button[aria-current='page'] {
+  color: var(--workspace-accent);
+  border-block-end-color: var(--workspace-accent);
+}
+.meshcord-modes button:hover,
+.meshcord-menu:hover,
+.meshcord-sidebar button:hover {
+  background: var(--color-sidebar-active-bg);
+}
+.meshcord-menu {
+  margin-inline-start: auto;
+}
+.meshcord-count {
+  border-radius: 999px;
+  background: var(--workspace-accent);
+  color: var(--color-app-bg);
+  padding: 0 0.3rem;
+  font-size: 0.73rem;
+  font-weight: 650;
+}
+.meshcord-sidebar {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: clamp(10.5rem, 17vw, 14rem);
+  border-inline-end: 1px solid var(--workspace-line);
+  padding: 0.65rem;
+  min-height: 0;
+  gap: 0.7rem;
+}
+.meshcord-sidebar button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  text-align: start;
+  padding: 0.36rem 0.5rem;
+  border-radius: 0.35rem;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.meshcord-sidebar button[aria-current='page'] {
+  background: var(--color-sidebar-active-bg);
+  color: var(--workspace-accent);
+  box-shadow: inset 2px 0 var(--workspace-accent);
+}
+.meshcord-sidebar button span {
+  overflow-wrap: anywhere;
+}
+.meshcord-sidebar svg {
+  flex: none;
+  color: var(--workspace-accent);
+}
+.meshcord-search {
+  background: var(--color-app-bg);
+  border: 1px solid var(--workspace-line);
+}
+.meshcord-list {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+}
+.meshcord-list section {
+  display: flex;
+  flex-direction: column;
+  padding-block: 0.25rem 0.65rem;
+}
+.meshcord-list h2 {
+  color: var(--color-muted);
+  font-size: 0.73rem;
+  font-weight: 600;
+  padding: 0.25rem 0.5rem;
+}
+.meshcord-footer {
+  display: flex;
+  flex-direction: column;
+  border-block-start: 1px solid var(--workspace-line);
+  padding-block-start: 0.4rem;
+}
+.meshcord-footer strong,
+.meshcord-footer small {
+  display: block;
+}
+.meshcord-footer small {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+.meshcord-body {
+  position: relative;
+}
+.meshcord-sidebar-compact {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  z-index: 30;
+  width: min(17rem, 82%);
+  box-shadow: 0 0.5rem 2rem #0005;
+}
+.meshcord-backdrop {
+  position: absolute;
+  inset: 0;
+  background: #0005;
+  z-index: 29;
+}
+@media (max-width: 600px) {
+  .meshcord-bar {
+    gap: 0;
+    padding: 0 0.25rem;
+  }
+  .meshcord-wordmark {
+    font-size: 0.89rem;
+  }
+  .meshcord-modes button {
+    padding: 0.55rem 0.4rem;
+    font-size: 0.78rem;
+  }
+  .meshcord-modes svg {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  .meshcord-wordmark svg {
+    display: none;
+  }
+}

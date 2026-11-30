@@ -1,4 +1,11 @@
 {
+  "meshcord": {
+    "allTools": "すべてのツール",
+    "conversations": "会話",
+    "jump": "移動…",
+    "boardDirectory": "掲示板一覧",
+    "pinnedTools": "固定したツール"
+  },
   "adminPanel": {
     "reticulumFactoryReset": {
       "title": "工場出荷時設定にリセット",
@@ -33,7 +40,7 @@
       "reconnecting": "再接続中"
     },
     "takClientLost": "TAKクライアントを失いました",
-    "title": "メッシュクライアント",
+    "title": "meshcord",
     "brandName": "Colorado Mesh",
     "queueBadge": "Q: {{used}}/{{max}}",
     "telemetryDisabled": "このデバイスではテレメトリが無効になっています。デバイス メトリクスを有効にすると、メッシュとこのアプリ (診断、バッテリー、信号) が向上します。 [ラジオ] タブで有効にします。",

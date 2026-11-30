@@ -1,4 +1,11 @@
 {
+  "meshcord": {
+    "allTools": "усі інструменти",
+    "conversations": "розмови",
+    "jump": "перейти до…",
+    "boardDirectory": "каталог форумів",
+    "pinnedTools": "закріплені інструменти"
+  },
   "adminPanel": {
     "reticulumFactoryReset": {
       "title": "Скидання до заводських налаштувань",
@@ -33,7 +40,7 @@
       "reconnecting": "Повторне під’єднання"
     },
     "takClientLost": "Клієнт TAK втрачений",
-    "title": "Меш-клієнт",
+    "title": "meshcord",
     "brandName": "Colorado Mesh",
     "queueBadge": "З: {{used}}/{{max}}",
     "telemetryDisabled": "Телеметрію на цьому пристрої вимкнено. Увімкнення показників пристрою допомагає сітці та цьому додатку (діагностика, акумулятор, сигнал). Увімкніть його на вкладці Радіо.",

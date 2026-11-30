@@ -1,4 +1,11 @@
 {
+  "meshcord": {
+    "allTools": "alle hulpmiddelen",
+    "conversations": "gesprekken",
+    "jump": "ga naar…",
+    "boardDirectory": "forumoverzicht",
+    "pinnedTools": "vastgezette hulpmiddelen"
+  },
   "adminPanel": {
     "reticulumFactoryReset": {
       "title": "Fabrieksreset",
@@ -33,7 +40,7 @@
       "reconnecting": "Opnieuw verbinding maken"
     },
     "takClientLost": "TAK client verloren",
-    "title": "Mesh-client",
+    "title": "meshcord",
     "brandName": "Colorado Mesh",
     "queueBadge": "Vraag: {{used}}/{{max}}",
     "telemetryDisabled": "Telemetrie is uitgeschakeld op dit apparaat. Het inschakelen van apparaatstatistieken helpt de mesh en deze app (diagnostiek, batterij, signaal). Schakel het in op het tabblad Radio.",

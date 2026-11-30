@@ -1,4 +1,11 @@
 {
+  "meshcord": {
+    "allTools": "semua alat",
+    "conversations": "percakapan",
+    "jump": "lompat ke…",
+    "boardDirectory": "direktori forum",
+    "pinnedTools": "alat tersemat"
+  },
   "adminPanel": {
     "reticulumFactoryReset": {
       "title": "Reset pabrik",
@@ -33,7 +40,7 @@
       "reconnecting": "Menghubungkan kembali"
     },
     "takClientLost": "Klien TAK HILANG",
-    "title": "Klien Jaring",
+    "title": "meshcord",
     "brandName": "Colorado Mesh",
     "queueBadge": "T: {{used}}/{{max}}",
     "telemetryDisabled": "Telemetri dinonaktifkan pada perangkat ini. Mengaktifkan metrik perangkat membantu mesh dan aplikasi ini (diagnostik, baterai, sinyal). Aktifkan di tab Radio.",

@@ -1,4 +1,11 @@
 {
+  "meshcord": {
+    "allTools": "všechny nástroje",
+    "conversations": "konverzace",
+    "jump": "přejít na…",
+    "boardDirectory": "adresář fór",
+    "pinnedTools": "připnuté nástroje"
+  },
   "adminPanel": {
     "reticulumFactoryReset": {
       "title": "Obnovení továrního nastavení",
@@ -33,7 +40,7 @@
       "reconnecting": "Opětovné připojení"
     },
     "takClientLost": "Ztráta klienta TAK",
-    "title": "Síťový klient",
+    "title": "meshcord",
     "brandName": "Colorado Mesh",
     "queueBadge": "Otázka: {{used}}/{{max}}",
     "telemetryDisabled": "Telemetrie je na tomto zařízení zakázána. Povolení metrik zařízení pomáhá síti a této aplikaci (diagnostika, baterie, signál). Povolte jej na kartě Rádio.",

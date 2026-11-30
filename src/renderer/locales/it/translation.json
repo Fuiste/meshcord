@@ -1,4 +1,11 @@
 {
+  "meshcord": {
+    "allTools": "tutti gli strumenti",
+    "conversations": "conversazioni",
+    "jump": "vai a…",
+    "boardDirectory": "elenco delle bacheche",
+    "pinnedTools": "strumenti fissati"
+  },
   "adminPanel": {
     "reticulumFactoryReset": {
       "title": "Ripristino delle impostazioni di fabbrica",
@@ -33,7 +40,7 @@
       "reconnecting": "La riconnessione"
     },
     "takClientLost": "Cliente TAK PERSO",
-    "title": "Cliente mesh",
+    "title": "meshcord",
     "brandName": "Colorado Mesh",
     "queueBadge": "D: {{used}}/{{max}}",
     "telemetryDisabled": "La telemetria è disabilitata su questo dispositivo. L'abilitazione delle metriche del dispositivo aiuta il mesh e questa app (diagnostica, batteria, segnale). Abilitalo nella scheda Radio.",
