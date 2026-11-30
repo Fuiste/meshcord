@@ -1,4 +1,4 @@
-app-id: org.coloradomesh.MeshClient
+app-id: com.fuiste.meshcord
 branch: stable
 runtime: org.freedesktop.Platform
 runtime-version: '24.08'
@@ -80,17 +80,17 @@ modules:
       # Icons
       - |
         install -Dm644 resources/icons/linux/256x256.png \
-          /app/share/icons/hicolor/256x256/apps/org.coloradomesh.MeshClient.png
+          /app/share/icons/hicolor/256x256/apps/com.fuiste.meshcord.png
         install -Dm644 resources/icons/linux/128x128.png \
-          /app/share/icons/hicolor/128x128/apps/org.coloradomesh.MeshClient.png
+          /app/share/icons/hicolor/128x128/apps/com.fuiste.meshcord.png
         install -Dm644 resources/icons/linux/64x64.png \
-          /app/share/icons/hicolor/64x64/apps/org.coloradomesh.MeshClient.png
+          /app/share/icons/hicolor/64x64/apps/com.fuiste.meshcord.png
       # Desktop entry and MetaInfo
       - |
-        install -Dm644 flatpak/org.coloradomesh.MeshClient.desktop \
-          /app/share/applications/org.coloradomesh.MeshClient.desktop
+        install -Dm644 flatpak/com.fuiste.meshcord.desktop \
+          /app/share/applications/com.fuiste.meshcord.desktop
         install -Dm644 flatpak/org.coloradomesh.MeshClient.metainfo.xml \
-          /app/share/metainfo/org.coloradomesh.MeshClient.metainfo.xml
+          /app/share/metainfo/com.fuiste.meshcord.metainfo.xml
     sources:
       - type: dir
         path: .

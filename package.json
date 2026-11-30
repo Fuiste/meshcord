@@ -1,7 +1,8 @@
 {
-  "name": "mesh-client",
-  "version": "6.11.0",
-  "description": "Cross-platform Electron desktop client for Meshtastic, MeshCore, Reticulum, and MeshCom on macOS, Linux, and Windows with BLE, USB serial, Wi-Fi/TCP, MQTT, local SQLite history, and routing diagnostics.",
+  "name": "meshcord",
+  "productName": "meshcord",
+  "version": "1.0.0",
+  "description": "Chat-first MeshCore desktop client with radio boards, offline maps, relay observations, and MediaMesh.",
   "keywords": [
     "meshtastic",
     "meshcom",
@@ -13,7 +14,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/Colorado-Mesh/mesh-client"
+    "url": "https://github.com/Fuiste/meshcord"
   },
   "license": "GPL-3.0-or-later",
   "author": {
