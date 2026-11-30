@@ -89,6 +89,8 @@ describe('shouldRenameInstaller', () => {
     expect(shouldRenameInstaller('Mesh-client-5.26.0.AppImage')).toBe(true);
     expect(shouldRenameInstaller('Mesh-client Setup 5.26.0.exe')).toBe(true);
     expect(shouldRenameInstaller('Mesh-client-Setup-5.26.0.exe')).toBe(true);
+    expect(shouldRenameInstaller('meshcord-Setup-1.0.0-arm64.exe')).toBe(true);
+    expect(shouldRenameInstaller('meshcord.exe')).toBe(false);
     expect(shouldRenameInstaller('org.coloradomesh.MeshClient.flatpak')).toBe(true);
     expect(shouldRenameInstaller('READ-ME-FIRST-test-build.md')).toBe(false);
     expect(shouldRenameInstaller('Mesh-client.exe')).toBe(false);

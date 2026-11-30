@@ -52,7 +52,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..');
 const releaseDir = joinUnderRoot(projectRoot, 'release');
 
-const APP_EXE = 'Mesh-client.exe';
+const APP_EXE = 'meshcord.exe';
 const MIN_EXE_BYTES = 50 * 1024 * 1024;
 
 /** @type {string | null} */
@@ -288,7 +288,7 @@ async function main(arch, probe7z, launch) {
   if (!localAppData) {
     fail('LOCALAPPDATA is not set');
   }
-  const instDir = joinUnderRoot(localAppData, 'Programs', 'Mesh-client');
+  const instDir = joinUnderRoot(localAppData, 'Programs', 'meshcord');
   const workDir = mkdtempSync(joinUnderRoot(tmpdir(), 'mesh-client-install-'));
   const installLogName = `mesh-client-install-${arch}.log`;
   try {

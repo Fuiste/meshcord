@@ -2,7 +2,22 @@
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// Windows junctions carry drive-qualified paths. Simulate the spelling read from
+// the macOS disk image while exercising actual directory entries on this host.
+vi.mock('fs', async (importOriginal) => {
+  const fs = await importOriginal();
+  if (process.platform !== 'win32') return fs;
+  return {
+    ...fs,
+    readlinkSync: (file) =>
+      fs
+        .readlinkSync(file)
+        .replace(/^[A-Za-z]:/, '')
+        .replaceAll('\\', '/'),
+  };
+});
 
 import {
   assertApplicationsSymlink,
@@ -198,7 +213,7 @@ describe('verify-mac-packaging helpers', () => {
   it('assertApplicationsSymlink accepts Applications → /Applications', () => {
     const dir = mkdtempSync(join(tmpdir(), 'verify-mac-apps-link-'));
     try {
-      symlinkSync('/Applications', join(dir, 'Applications'));
+      symlinkSync('/Applications', join(dir, 'Applications'), 'junction');
       expect(() => assertApplicationsSymlink(dir)).not.toThrow();
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -214,7 +229,7 @@ describe('verify-mac-packaging helpers', () => {
       expect(() => assertApplicationsSymlink(dir)).toThrow(/must be a symlink/);
 
       rmSync(join(dir, 'Applications'));
-      symlinkSync('/tmp', join(dir, 'Applications'));
+      symlinkSync('/tmp', join(dir, 'Applications'), 'junction');
       expect(() => assertApplicationsSymlink(dir)).toThrow(/must target \/Applications/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -281,7 +296,7 @@ describe('verify-mac-packaging helpers', () => {
       mkdirSync(join(fwRoot, 'Versions', 'A'), { recursive: true });
       writeFileSync(join(fwRoot, 'Versions', 'A', 'Squirrel'), 'x'.repeat(2048));
       writeFileSync(join(fwRoot, 'Squirrel'), 'not-a-symlink');
-      symlinkSync('A', join(fwRoot, 'Versions', 'Current'));
+      symlinkSync(join(fwRoot, 'Versions', 'A'), join(fwRoot, 'Versions', 'Current'), 'junction');
       expect(() =>
         assertSiblingFrameworkSymlinks(bundle, 'test', {
           dir: 'Squirrel.framework',

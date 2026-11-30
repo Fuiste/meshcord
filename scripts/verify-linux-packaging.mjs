@@ -73,8 +73,8 @@ function pickOne(arch, names, match) {
   return hits[0];
 }
 
-/** @param {string} label @param {string} debPath */
-function assertDebDescriptionAscii(label, debPath) {
+/** @param {string} label @param {string} debPath @param {string} expectedDescription */
+function assertDebDescriptionAscii(label, debPath, expectedDescription) {
   /** @type {string} */
   let description;
   try {
@@ -94,12 +94,13 @@ function assertDebDescriptionAscii(label, debPath) {
   if (description.includes('??')) {
     fail(`${label} Description contains mojibake "??": ${JSON.stringify(description)}`);
   }
-  if (!description.includes('Windows with BLE')) {
-    fail(`${label} Description missing expected wording: ${JSON.stringify(description)}`);
+  if (!description.replace(/\s+/g, ' ').includes(expectedDescription)) {
+    fail(`${label} Description does not match package.json: ${JSON.stringify(description)}`);
   }
 }
 
 function main() {
+  const manifest = JSON.parse(readFileSync(path.join(projectRoot, 'package.json'), 'utf-8'));
   if (!existsSync(releaseDir)) {
     fail(`Missing release directory: ${releaseDir}`);
   }
@@ -130,7 +131,7 @@ function main() {
   }
 
   for (const name of [x64Deb, arm64Deb]) {
-    assertDebDescriptionAscii(name, path.join(releaseDir, name));
+    assertDebDescriptionAscii(name, path.join(releaseDir, name), manifest.description);
   }
 
   for (const [label, dirName] of [
@@ -159,9 +160,8 @@ function main() {
     fail(e instanceof Error ? e.message : String(e));
   }
 
-  const version = JSON.parse(readFileSync(path.join(projectRoot, 'package.json'), 'utf-8')).version;
   console.debug(
-    `[verify-linux-packaging] OK — x64+arm64 AppImage/deb/rpm present (v${version}); AppImages: ${x64AppImage}, ${arm64AppImage}`,
+    `[verify-linux-packaging] OK — x64+arm64 AppImage/deb/rpm present (v${manifest.version}); AppImages: ${x64AppImage}, ${arm64AppImage}`,
   );
 }
 

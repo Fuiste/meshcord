@@ -22,6 +22,13 @@ afterEach(() => {
 });
 
 describe('matchWinSetupInstallerArch', () => {
+  it('resolves meshcord setup names on each architecture and normalizes GitHub assets', () => {
+    expect(matchWinSetupInstallerArch('1.0.0', 'meshcord Setup 1.0.0.exe')).toBe('x64');
+    expect(matchWinSetupInstallerArch('1.0.0', 'meshcord-Setup-1.0.0-arm64.exe')).toBe('arm64');
+    expect(hyphenatedWinSetupNameFromGithubDotted('meshcord.Setup.1.0.0-arm64.exe')).toBe(
+      'meshcord-Setup-1.0.0-arm64.exe',
+    );
+  });
   it('matches default and stamped names', () => {
     expect(matchWinSetupInstallerArch('5.26.0', 'Mesh-client Setup 5.26.0.exe')).toBe('x64');
     expect(matchWinSetupInstallerArch('5.26.0', 'Mesh-client Setup 5.26.0-arm64.exe')).toBe(

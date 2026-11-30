@@ -168,7 +168,7 @@ describe('packaging sidecar workflow gates', () => {
     expect(build).toContain('name: test-mesh-client-windows-meta-${{ github.sha }}');
     expect(build).toContain('archive: false');
     expect(build).toContain('artifact_mode: windows-split');
-    expect(build).toContain('pattern: Mesh-client-Setup-*');
+    expect(build).toContain('pattern: meshcord-Setup-*');
     expect(build).not.toContain('name: test-mesh-client-windows-${{ github.sha }}');
     expect(build).not.toContain('artifact: test-mesh-client-windows-${{ github.sha }}');
     for (const os of ['macos', 'linux']) {
@@ -179,7 +179,7 @@ describe('packaging sidecar workflow gates', () => {
     expect(release).toContain('name: mesh-client-windows-meta-${{ github.sha }}');
     expect(release).toContain('archive: false');
     expect(release).toContain('artifact_mode: windows-split');
-    expect(release).toContain('pattern: Mesh-client-Setup-*');
+    expect(release).toContain('pattern: meshcord-Setup-*');
     expect(release).not.toContain('name: mesh-client-windows-${{ github.sha }}');
     expect(release).not.toContain('artifact: mesh-client-windows-${{ github.sha }}');
     expect(build).toContain('name: Stage Reticulum');

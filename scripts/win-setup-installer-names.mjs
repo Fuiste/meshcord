@@ -21,7 +21,12 @@ import path from 'node:path';
  * @returns {string[]}
  */
 function winSetupPrefixes(version) {
-  return [`Mesh-client-Setup-${version}`, `Mesh-client Setup ${version}`];
+  return [
+    `meshcord-Setup-${version}`,
+    `meshcord Setup ${version}`,
+    `Mesh-client-Setup-${version}`,
+    `Mesh-client Setup ${version}`,
+  ];
 }
 
 /**
@@ -63,9 +68,9 @@ export function hyphenateWinSetupInstallerName(name) {
  */
 export function hyphenatedWinSetupNameFromGithubDotted(name) {
   if (typeof name !== 'string') return null;
-  const m = /^Mesh-client\.Setup\.(\d+\.\d+\.\d+)(-arm64|-x64)?\.exe$/.exec(name);
+  const m = /^(meshcord|Mesh-client)\.Setup\.(\d+\.\d+\.\d+)(-arm64|-x64)?\.exe$/.exec(name);
   if (!m) return null;
-  return `Mesh-client-Setup-${m[1]}${m[2] ?? ''}.exe`;
+  return `${m[1]}-Setup-${m[2]}${m[3] ?? ''}.exe`;
 }
 
 /**
@@ -126,7 +131,7 @@ export function normalizeWinSetupInstallerNames(rootDir, opts = {}) {
   const renamed = [];
   for (const name of names) {
     if (!name.includes(' ')) continue;
-    if (!name.startsWith('Mesh-client Setup ') || !name.endsWith('.exe')) continue;
+    if (!/^(?:meshcord|Mesh-client) Setup .+\.exe$/.test(name)) continue;
     if (name.includes('__uninstaller')) continue;
     const next = hyphenateWinSetupInstallerName(name);
     if (next === name) continue;

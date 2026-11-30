@@ -30,14 +30,21 @@ function expectSemverParts(
 }
 
 describe('Windows packaging (contract)', () => {
-  it('keeps the resolved Cascadia package and link handlers separate from stock', async () => {
-    const stock = await getConfig(REPO_ROOT, join(REPO_ROOT, 'electron-builder.yml'), null);
+  it('keeps the meshcord package identity separate from Cascadia and leaves stock link handlers available', async () => {
+    const meshcord = await getConfig(REPO_ROOT, join(REPO_ROOT, 'electron-builder.yml'), null);
     const fork = await getConfig(
       REPO_ROOT,
       join(REPO_ROOT, 'electron-builder.cascadia.json'),
       null,
     );
-    expect([stock.protocols].flat()).toContainEqual({ name: 'Mesh Client LXMF', schemes: ['lxm'] });
+    expect(meshcord.protocols).toEqual([]);
+    expect(meshcord.appId).toBe('com.fuiste.meshcord');
+    expect(meshcord.productName).toBe('meshcord');
+    expect(meshcord.publish).toMatchObject({
+      provider: 'github',
+      owner: 'Fuiste',
+      repo: 'meshcord',
+    });
     expect(fork.protocols).toEqual([]);
     expect(fork.appId).toBe('com.fuiste.meshclient.cascadia');
     expect(fork.productName).toBe('Mesh Client Cascadia');
@@ -130,10 +137,11 @@ describe('Windows packaging (contract)', () => {
     expect(beforeBuild).toMatch(/return true\s*;/);
   });
 
-  it('disables universal NSIS, includes post-install guard, and verifies split Windows installers', () => {
+  it('disables universal NSIS, includes post-install guard, and verifies split Windows installers', async () => {
     const yml = readFileSync(join(REPO_ROOT, 'electron-builder.yml'), 'utf-8');
     expect(yml).toMatch(/beforePack:\s*scripts\/electron-builder-before-pack\.mjs/);
-    expect(yml).toMatch(/nsis:\s*\n\s*buildUniversalInstaller:\s*false/);
+    const config = await getConfig(REPO_ROOT, join(REPO_ROOT, 'electron-builder.yml'), null);
+    expect(config.nsis?.buildUniversalInstaller).toBe(false);
     expect(yml).toMatch(/useZip:\s*true/);
     expect(yml).toMatch(/differentialPackage:\s*false/);
     expect(yml).toContain('include: resources/installer.nsh');
@@ -376,7 +384,7 @@ describe('Windows packaging (contract)', () => {
     expect(macVerify).toContain('.app');
     expect(macVerify).toContain("'Contents', 'MacOS'");
     expect(macVerify).toContain('Electron Framework.framework');
-    expect(macVerify).toContain('Mesh-client');
+    expect(macVerify).toContain("APP_NAME = 'meshcord'");
     expect(macVerify).toContain('ditto -xk');
     expect(macVerify).toContain('hdiutil attach');
     expect(macVerify).toContain('isSymbolicLink');
@@ -391,7 +399,7 @@ describe('Windows packaging (contract)', () => {
     expect(macVerify).toContain('Squirrel.framework');
     expect(macVerify).toContain('assertMacCodeSignature');
     expect(macVerify).toContain('isDeveloperIdApplicationAuthority');
-    expect(macVerify).toContain("codesign', ['--verify', '--deep', '--strict'");
+    expect(macVerify).toContain("codesign(['--verify', '--deep', '--strict'");
     expect(macVerify).toContain("stapler', 'validate'");
     expect(macVerify).toContain('/Applications');
     expect(macVerify).toMatch(

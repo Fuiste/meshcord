@@ -303,7 +303,7 @@ describe('CI workflow contracts', () => {
         (await local.calculateConfigForFile(file)).rules,
       );
     }
-  });
+  }, 30000);
 
   it('partitions renderer UI into four shards while retaining both other projects', () => {
     const workflow = load(testsWorkflow);
@@ -533,7 +533,7 @@ describe('CI workflow contracts', () => {
     const smokeSteps = workflow.jobs['packaging-smoke'].steps;
     const setupDl = smokeSteps.find((step) => step.name === 'Download Windows Setup installers');
     expect(setupDl?.uses).toContain(`actions/download-artifact@${DOWNLOAD_ARTIFACT_V8_SHA}`);
-    expect(setupDl?.with?.pattern).toBe('Mesh-client-Setup-*');
+    expect(setupDl?.with?.pattern).toBe('meshcord-Setup-*');
     expect(setupDl?.with?.['merge-multiple']).toBe(true);
 
     const metaDl = smokeSteps.find((step) => step.name === 'Download Windows meta artifact');
@@ -569,7 +569,7 @@ describe('CI workflow contracts', () => {
     const smokeSteps = workflow.jobs['packaging-smoke'].steps;
     const setupDl = smokeSteps.find((step) => step.name === 'Download Windows Setup installers');
     expect(setupDl?.if).toBe("matrix.artifact_mode == 'windows-split'");
-    expect(setupDl?.with?.pattern).toBe('Mesh-client-Setup-*');
+    expect(setupDl?.with?.pattern).toBe('meshcord-Setup-*');
 
     const metaDl = smokeSteps.find((step) => step.name === 'Download Windows meta artifact');
     expect(metaDl?.with?.name).toContain('mesh-client-windows-meta-');

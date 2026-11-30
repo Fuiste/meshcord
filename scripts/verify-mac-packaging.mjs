@@ -43,7 +43,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..');
 const releaseDir = joinUnderRoot(projectRoot, 'release');
 
-const APP_NAME = 'Mesh-client';
+const APP_NAME = 'meshcord';
 
 /** @param {string} bundleRoot */
 function macLauncherPath(bundleRoot) {
@@ -491,14 +491,17 @@ function resolveMacSignatureOptions(env = process.env) {
 }
 
 /**
- * @param {string} command
- * @param {string[]} args
+ * @param {import('node:child_process').SpawnSyncReturns<string>} result
  * @returns {{ status: number | null, text: string, error: Error | undefined }}
  */
-function captureCommand(command, args) {
-  const result = spawnSync(command, args, { encoding: 'utf8' });
+function capturedResult(result) {
   const text = `${result.stdout ?? ''}${result.stderr ?? ''}`;
   return { status: result.status, text, error: result.error };
+}
+
+/** @param {string[]} args */
+function codesign(args) {
+  return capturedResult(spawnSync('codesign', args, { encoding: 'utf8' }));
 }
 
 /**
@@ -548,19 +551,19 @@ function assertExpectedDeveloperId(display, label, options) {
  */
 function assertMacCodeSignature(bundleRoot, label, options, deps = {}) {
   const readDisplay =
-    deps.readDisplay ??
-    ((targetPath) => captureCommand('codesign', ['-dv', '--verbose=2', targetPath]));
+    deps.readDisplay ?? ((targetPath) => codesign(['-dv', '--verbose=2', targetPath]));
   const verifyDeepStrict =
     deps.verifyDeepStrict ??
-    ((targetPath) =>
-      captureCommand('codesign', ['--verify', '--deep', '--strict', '--verbose=2', targetPath]));
+    ((targetPath) => codesign(['--verify', '--deep', '--strict', '--verbose=2', targetPath]));
   const staplerValidate =
     deps.staplerValidate ??
-    ((targetPath) => captureCommand('xcrun', ['stapler', 'validate', targetPath]));
+    ((targetPath) =>
+      capturedResult(
+        spawnSync('xcrun', ['stapler', 'validate', targetPath], { encoding: 'utf8' }),
+      ));
   const verifyStrict =
     deps.verifyStrict ??
-    ((targetPath) =>
-      captureCommand('codesign', ['--verify', '--strict', '--verbose=2', targetPath]));
+    ((targetPath) => codesign(['--verify', '--strict', '--verbose=2', targetPath]));
   const resolveSidecar =
     deps.resolveSidecarPath ?? ((root) => resolveBundledSidecarPath('darwin', root));
 
@@ -659,20 +662,13 @@ function findCompleteAppBundle(searchRoot) {
   return bundles.find((bundle) => isCompleteAppBundle(bundle)) ?? null;
 }
 
-/** @param {string} command @param {string[]} args @param {string} failLabel */
-function runCommand(command, args, failLabel) {
-  const result = spawnSync(command, args, { stdio: 'inherit' });
-  if (result.error || result.status !== 0) {
-    fail(failLabel);
-  }
-}
-
 /** @param {string} zipPath @param {string} extractDir @returns {string} */
 function extractZipToTemp(zipPath, extractDir) {
   rmSync(extractDir, { recursive: true, force: true });
   mkdirSync(extractDir, { recursive: true });
   // ditto -xk preserves symlinks inside electron-builder zips.
-  runCommand('ditto', ['-xk', zipPath, extractDir], `Failed to extract zip with ditto: ${zipPath}`);
+  const result = spawnSync('ditto', ['-xk', zipPath, extractDir], { stdio: 'inherit' });
+  if (result.error || result.status !== 0) fail(`Failed to extract zip with ditto: ${zipPath}`);
 
   const bundle = findCompleteAppBundle(extractDir);
   if (!bundle) {

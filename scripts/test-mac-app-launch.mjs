@@ -14,7 +14,7 @@
  * arrive via actions/download-artifact, not a browser.
  *
  * Set MESH_CLIENT_KEEP_TEMP=1 to skip rmSync of extract/userData dirs (assertions
- * unchanged). MESH_CLIENT_APP_NAME overrides the productName (default Mesh-client).
+ * unchanged). MESH_CLIENT_APP_NAME overrides the productName from package.json.
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
@@ -41,7 +41,8 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..');
 const releaseDir = joinUnderRoot(projectRoot, 'release');
-const APP_NAME = process.env.MESH_CLIENT_APP_NAME || 'Mesh-client';
+const manifest = JSON.parse(readFileSync(joinUnderRoot(projectRoot, 'package.json'), 'utf8'));
+const APP_NAME = process.env.MESH_CLIENT_APP_NAME || manifest.productName;
 const KEEP_TEMP = process.env.MESH_CLIENT_KEEP_TEMP === '1';
 
 /** @param {string} msg */

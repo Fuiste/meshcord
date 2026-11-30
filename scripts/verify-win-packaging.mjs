@@ -19,7 +19,7 @@ const projectRoot = path.resolve(__dirname, '..');
 const releaseDir = path.join(projectRoot, 'release');
 
 const MIN_EXE_BYTES = 50 * 1024 * 1024;
-const APP_EXE = 'Mesh-client.exe';
+const APP_EXE = 'meshcord.exe';
 
 /** @param {string} label @param {string} filePath */
 function assertExe(label, filePath) {

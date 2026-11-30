@@ -20,16 +20,36 @@ describe('translation packaging boundary', () => {
       ['**/*.wasm', '**/model*.bin', '**/lex.*', '**/*vocab*.spm', '**/lid*.ftz'],
       { cwd: root, exclude: ['node_modules/**', '.git/**', '**/target/**'] },
     );
-    // MeshCore signatures and the AI inference runtime are independent of translation.
-    const signatureAssets = new Set([
+    // These deployed signatures and Codec2 binaries serve unrelated, independently tested features.
+    const nonTranslationAssets = new Set([
       'dist/renderer/orlp-ed25519.wasm',
       'dist/renderer/assets/orlp-ed25519.wasm',
     ]);
+    // Keep the exact upstream codec binaries in the allowlist at their source and built paths.
+    const codecDigests = {
+      'c2enc.wasm': '4cf5e44036256236b5f440bc6dfd338d9d049a242a3bb90756dac68a43b31efd',
+      'c2dec.wasm': '24f8611ba983641ee3582f1ad12163697b582134308bba2449eec1ae30935547',
+    };
+    for (const file of files.map((value) => value.replaceAll('\\', '/'))) {
+      for (const [name, hash] of Object.entries(codecDigests)) {
+        if (
+          file !== 'src/renderer/public/meshcord-codec/' + name &&
+          file !== 'dist/renderer/meshcord-codec/' + name
+        )
+          continue;
+        const bytes = readFileSync(path.join(root, file));
+        expect(createHash('sha256').update(bytes).digest('hex'), file).toBe(hash);
+        nonTranslationAssets.add(file);
+      }
+    }
     expect(
-      files.filter(
-        (file) =>
-          !signatureAssets.has(file) && !/^dist\/renderer\/assets\/wllama-[\w-]+\.wasm$/.test(file),
-      ),
+      files
+        .map((file) => file.replaceAll('\\', '/'))
+        .filter(
+          (file) =>
+            !nonTranslationAssets.has(file) &&
+            !/^dist\/renderer\/assets\/wllama-[\w-]+\.wasm$/.test(file),
+        ),
     ).toEqual([]);
   });
   it('adds no translation assets to electron-builder resources or ASAR unpack lists', () => {
