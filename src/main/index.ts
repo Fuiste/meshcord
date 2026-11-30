@@ -91,7 +91,7 @@ import {
   type BleScanOwner,
 } from './ble-coexistence-coordinator';
 import { ensureCameraAccess, isAllowedCameraPrivacySettingsUrl } from './cameraAccess';
-import { isCascadiaBuild } from './cascadiaBuild';
+import { isCascadiaBuild, isMeshcordBuild, usesIndependentRelease } from './cascadiaBuild';
 import {
   backfillChannelKeys,
   type ChannelKeyBackfillEntry,
@@ -358,13 +358,17 @@ if (!app.requestSingleInstanceLock()) {
 
 if (process.platform === 'win32') {
   app.setAppUserModelId(
-    isCascadiaBuild() ? 'com.fuiste.meshclient.cascadia' : 'com.meshclient.app',
+    isMeshcordBuild()
+      ? 'com.fuiste.meshcord'
+      : isCascadiaBuild()
+        ? 'com.fuiste.meshclient.cascadia'
+        : 'com.meshclient.app',
   );
 }
 
 /** Trusted Help menu / About credits URLs (static, not user-controlled). */
 const HELP_URL_WEBSITE = 'https://coloradomesh.org/';
-const HELP_URL_GITHUB = 'https://github.com/Colorado-Mesh/mesh-client';
+const HELP_URL_GITHUB = 'https://github.com/Fuiste/meshcord';
 const HELP_URL_DISCORD = 'https://discord.com/invite/McChKR5NpS';
 
 // ─── Window state persistence ───────────────────────────────────────
@@ -1880,7 +1884,7 @@ function createWindow() {
     y: center ? undefined : bounds.y,
     minWidth: 900,
     minHeight: 600,
-    title: isCascadiaBuild() ? app.name : 'Mesh Client',
+    title: usesIndependentRelease() ? app.name : 'Mesh Client',
     // Use the helper to select .ico, .icns, or .png automatically
     icon: getAppIconPath(),
     webPreferences: {
@@ -1899,7 +1903,7 @@ function createWindow() {
     },
   });
   mainWindow = win;
-  if (isCascadiaBuild()) {
+  if (usesIndependentRelease()) {
     win.on('page-title-updated', (event) => {
       event.preventDefault();
     });
@@ -6984,7 +6988,7 @@ void app
       }
 
       // Leave the user's lxm:// handler alone when running the side-by-side Cascadia build.
-      if (!isCascadiaBuild()) {
+      if (!usesIndependentRelease()) {
         if (process.defaultApp) {
           if (process.argv.length >= 2) {
             app.setAsDefaultProtocolClient('lxm', process.execPath, [

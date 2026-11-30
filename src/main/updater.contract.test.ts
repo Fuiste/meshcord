@@ -202,19 +202,19 @@ afterEach(() => {
 });
 
 describe('Cascadia manual updates', () => {
-  it('checks only the fork and opens its release page without fetching or installing an executable', async () => {
-    harness.productName = 'Mesh Client Cascadia';
+  it.each([
+    ['Mesh Client Cascadia', 'Fuiste/mesh-client'],
+    ['meshcord', 'Fuiste/meshcord'],
+  ])('checks the %s repository and opens its own release page', async (product, repository) => {
+    harness.productName = product;
     harness.appSettings.set('autoUpdateDownloadEnabled', '1');
     harness.fetchAllGithubReleases.mockResolvedValue([NEWER_RELEASE_ROW]);
     setup('win32');
 
     await handler('update:check')(trustedEvent);
-    const releases = 'https://github.com/Fuiste/mesh-client/releases';
+    const releases = 'https://github.com/' + repository + '/releases';
     const release = releases + '/tag/v9.9.9';
-    expect(harness.fetchAllGithubReleases).toHaveBeenCalledWith(
-      'Fuiste/mesh-client',
-      'mesh-client/5.32.0',
-    );
+    expect(harness.fetchAllGithubReleases).toHaveBeenCalledWith(repository, 'mesh-client/5.32.0');
     expect(harness.send).toHaveBeenCalledWith('update:available', {
       version: '9.9.9',
       releaseUrl: release,

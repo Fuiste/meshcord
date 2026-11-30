@@ -4,3 +4,11 @@ import { app } from 'electron';
 export function isCascadiaBuild(): boolean {
   return app.name === 'Mesh Client Cascadia';
 }
+
+export function isMeshcordBuild(): boolean {
+  return app.name.toLowerCase() === 'meshcord';
+}
+
+export function usesIndependentRelease(): boolean {
+  return isMeshcordBuild() || isCascadiaBuild();
+}

@@ -1,10 +1,6 @@
-appId: com.mesh-client.app
-productName: Mesh-client
-protocols:
-  # A singleton lets side-by-side builds override protocols with an empty array.
-  name: Mesh Client LXMF
-  schemes:
-    - lxm
+appId: com.fuiste.meshcord
+productName: meshcord
+protocols: []
 directories:
   buildResources: resources
   output: release
@@ -18,8 +14,8 @@ asarUnpack:
   # Native BLE moved to reticulum-sidecar (btleplug); @stoprocent/noble removed.
 publish:
   provider: github
-  owner: Colorado-Mesh
-  repo: mesh-client
+  owner: Fuiste
+  repo: meshcord
   # Keep GitHub Releases as drafts until a maintainer publishes manually.
   releaseType: draft
 # Strip Unix-only usocket before @electron/rebuild (allowBuilds only covers pnpm install).
@@ -57,11 +53,11 @@ mac:
   # Hardened runtime improves tamper resistance; required for notarized distribution.
   hardenedRuntime: true
   preAutoEntitlements: true
-  helperBundleId: com.mesh-client.app.helper
+  helperBundleId: com.fuiste.meshcord.helper
   extendInfo:
-    NSBluetoothAlwaysUsageDescription: 'Mesh-client needs Bluetooth to communicate with Meshtastic devices.'
-    NSMicrophoneUsageDescription: 'Mesh-client needs the microphone for Reticulum LXST voice calls.'
-    NSCameraUsageDescription: 'Mesh-client needs the camera to scan QR codes for channel and contact sharing.'
+    NSBluetoothAlwaysUsageDescription: 'Meshcord connects to MeshCore companion radios over Bluetooth.'
+    NSMicrophoneUsageDescription: 'Meshcord records voice clips for MediaMesh.'
+    NSCameraUsageDescription: 'Meshcord scans QR codes for channel and contact sharing.'
   target:
     - dmg
     - zip
@@ -106,11 +102,11 @@ linux:
   icon: resources/icons/linux/
   desktop:
     entry:
-      StartupWMClass: 'com.mesh-client.app'
+      StartupWMClass: 'com.fuiste.meshcord'
       Categories: 'Utility;Network;'
   extraResources:
     - from: ./copyright
-      to: usr/share/doc/mesh-client/copyright
+      to: usr/share/doc/meshcord/copyright
 deb:
 rpm:
 win:
@@ -121,6 +117,7 @@ win:
         - arm64
   icon: resources/icons/win/colorado-mesh.ico
 nsis:
+  uninstallUrlHelp: https://github.com/Fuiste/meshcord/issues
   buildUniversalInstaller: false
   # WoA: Nsis7z cannot reliably extract ARM64 LZMA app-arm64.7z (main exe missing).
   useZip: true

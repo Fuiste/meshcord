@@ -12,7 +12,7 @@ import {
 import { isNetworkClassFailure } from '@/shared/networkFailure';
 
 import { remapAppImageLauncherEnv } from './appImageLauncherEnv';
-import { isCascadiaBuild } from './cascadiaBuild';
+import { isCascadiaBuild, isMeshcordBuild, usesIndependentRelease } from './cascadiaBuild';
 import { getDatabase } from './database';
 import { sanitizeLogMessage } from './log-service';
 import { assertIpcSender } from './validate-ipc-sender';
@@ -34,6 +34,7 @@ export function getCheckNowFromMenu(): (() => void) | null {
 }
 
 function releaseRepo(): string {
+  if (isMeshcordBuild()) return 'Fuiste/meshcord';
   return isCascadiaBuild() ? 'Fuiste/mesh-client' : 'Colorado-Mesh/mesh-client';
 }
 
@@ -126,7 +127,7 @@ function registerGithubReleaseApiHandlers(send: SendFn, uiReportsPackaged: boole
       const latest = pickLatestPublishedRelease(releases);
       const localVersion = app.getVersion();
       if (latest && semverGt(latest.version, localVersion)) {
-        lastAppReleaseUrl = isCascadiaBuild()
+        lastAppReleaseUrl = usesIndependentRelease()
           ? releaseUrlForVersion(latest.version)
           : latest.releaseUrl;
         send('update:available', {
@@ -338,7 +339,7 @@ export function initUpdater(win: BrowserWindow): void {
   };
 
   lastAppReleaseUrl = null;
-  if (app.isPackaged && !isCascadiaBuild()) {
+  if (app.isPackaged && !usesIndependentRelease()) {
     const ok = registerElectronUpdaterHandlers(send);
     if (!ok) {
       console.warn('mcL0318 [updater] falling back to GitHub Releases API (packaged build)');
@@ -372,7 +373,7 @@ export function initUpdater(win: BrowserWindow): void {
       const target =
         parsedUrl?.hostname === 'github.com' &&
         parsedUrl.protocol === 'https:' &&
-        (!isCascadiaBuild() ||
+        (!usesIndependentRelease() ||
           parsedUrl.href === releasePage ||
           parsedUrl.href.startsWith(releasePage + '/'))
           ? url!

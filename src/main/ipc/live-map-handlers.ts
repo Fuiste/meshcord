@@ -215,7 +215,7 @@ export function registerLiveMapWindows(deps: LiveMapWindowDeps): void {
       y: bounds?.y,
       minWidth: 480,
       minHeight: 360,
-      title: 'Mesh Client',
+      title: 'meshcord · map',
       icon: deps.iconPath,
       show: false,
       autoHideMenuBar: true,
