@@ -30,6 +30,7 @@ describe('isolated Electron E2E bootstrap', () => {
     });
     const app = {
       isPackaged: false,
+      setName: vi.fn(),
       setPath: vi.fn(),
       setAppLogsPath: vi.fn(),
       setAsDefaultProtocolClient: originalSystemCall,
@@ -68,7 +69,8 @@ describe('isolated Electron E2E bootstrap', () => {
           if (id === 'node:os') return { tmpdir };
           if (id === 'node:path') return path;
           if (id === 'node:url') return { pathToFileURL };
-          if (id === path.join(root, 'package.json')) return { version: '1.0.0' };
+          if (id === path.join(root, 'package.json'))
+            return { name: 'meshcord', productName: 'meshcord', version: '1.0.0' };
           throw new Error(`Unexpected fixture module: ${id}`);
         },
       });
@@ -109,6 +111,7 @@ describe('isolated Electron E2E bootstrap', () => {
     h.run();
     expect(h.app.isPackaged).toBe(true);
     expect(h.loadMain).toHaveBeenCalledOnce();
+    expect(h.app.setName).toHaveBeenCalledWith('meshcord');
     expect(h.app.setPath.mock.calls).toEqual([
       ['userData', profile],
       ['sessionData', profile],

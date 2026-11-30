@@ -4,12 +4,14 @@ import { createServer, type Socket } from 'node:net';
 export async function startMeshcoreRadio(selfId = 171) {
   const sockets = new Set<Socket>();
   const commands: number[] = [];
+  const channelSends: { channel: number; timestamp: number; text: string }[] = [];
   const channelCapacity = 40;
   let channels = ['Zulu', 'Alpha', 'Beta'];
   let rooms = ['Zulu Room', 'Alpha Room'];
   let failChannelRead = false;
   let stallContacts = false;
   const roomKeys = new Map<string, number>();
+  const roomPositions = new Map<string, Buffer>();
   let failChannelSave = false;
   let holdChannelSaves = false;
   const pendingSaves: (() => void)[] = [];
@@ -82,12 +84,20 @@ export async function startMeshcoreRadio(selfId = 171) {
                 Buffer.alloc(64),
                 text(name, 32),
                 u32(Math.floor(Date.now() / 1000)),
-                Buffer.alloc(8),
+                roomPositions.get(name) ?? Buffer.alloc(8),
                 u32(Math.floor(Date.now() / 1000)),
               ]),
             );
           }
           send(Buffer.concat([Buffer.from([4]), u32(0)]));
+          break;
+        case 3:
+          channelSends.push({
+            channel: command[2],
+            timestamp: command.readUInt32LE(3),
+            text: command.subarray(7).toString('utf8'),
+          });
+          send(Buffer.from([0]));
           break;
         case 31: {
           const index = command[1];
@@ -187,6 +197,13 @@ export async function startMeshcoreRadio(selfId = 171) {
   return {
     port: address.port,
     commands,
+    channelSends,
+    setRoomPosition(name: string, lat: number, lon: number) {
+      const coords = Buffer.alloc(8);
+      coords.writeInt32LE(Math.round(lat * 1_000_000), 0);
+      coords.writeInt32LE(Math.round(lon * 1_000_000), 4);
+      roomPositions.set(name, coords);
+    },
     receiveChannel: (channel: number, body: string, timestamp = Math.floor(Date.now() / 1000)) => {
       const payload = Buffer.concat([
         Buffer.from([8, channel, 0xff, 0]),

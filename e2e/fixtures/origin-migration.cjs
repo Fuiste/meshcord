@@ -20,6 +20,9 @@ if (
   throw new Error('E2E bootstrap requires an explicitly owned temporary profile');
 }
 
+// Playwright launches this script directly rather than electron's package entrypoint.
+const manifest = require(path.join(root, 'package.json'));
+app.setName(manifest.productName ?? manifest.name);
 // Override Chromium and crash paths before any session or production main module exists.
 app.setPath('userData', profile);
 app.setPath('sessionData', profile);
@@ -69,7 +72,7 @@ if (process.env.MESH_E2E_SEED_LEGACY === '1') {
   }
   // Electron was launched with this fixture, so retain the repository as the app root.
   app.getAppPath = () => root;
-  app.getVersion = () => require(path.join(root, 'package.json')).version;
+  app.getVersion = () => manifest.version;
   // This modifies only the E2E process; production has no migration-test switch.
   if (process.env.MESH_E2E_PACKAGED !== '0') {
     Object.defineProperty(app, 'isPackaged', { value: true });
