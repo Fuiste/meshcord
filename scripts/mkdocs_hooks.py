@@ -1,4 +1,4 @@
-"""MkDocs hooks for the mesh-client docs site (wired via `hooks:` in mkdocs.yml).
+"""MkDocs hooks for the meshcord docs site (wired via `hooks:` in mkdocs.yml).
 
 Docs pages link to repository files outside `docs/` (e.g. `../package.json`,
 `../.github/workflows/tests.yaml`). Those links work on GitHub but not on the
@@ -8,14 +8,12 @@ published site, so rewrite them to GitHub URLs at build time instead of changing
 import posixpath
 import re
 
-REPO_BLOB_BASE = "https://github.com/Colorado-Mesh/mesh-client/blob/main/"
-
 _LINK_RE = re.compile(r"(\]\()([^)\s]+)((?:\s+\"[^\"]*\")?\))")
 _FENCE_RE = re.compile(r"^\s*(```|~~~)")
 _SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 
 
-def _rewrite_target(target: str, page_dir: str) -> str:
+def _rewrite_target(target: str, page_dir: str, repo_blob_base: str) -> str:
     if target.startswith("#") or _SCHEME_RE.match(target):
         return target
     path, sep, anchor = target.partition("#")
@@ -24,11 +22,12 @@ def _rewrite_target(target: str, page_dir: str) -> str:
     repo_path = posixpath.normpath(posixpath.join("docs", page_dir, path))
     if repo_path.startswith("docs/"):
         return target
-    return f"{REPO_BLOB_BASE}{repo_path}{sep}{anchor}"
+    return f"{repo_blob_base}{repo_path}{sep}{anchor}"
 
 
 def on_page_markdown(markdown, page, config, files):  # noqa: ARG001 - MkDocs hook signature
     page_dir = posixpath.dirname(page.file.src_uri)
+    repo_blob_base = f"{config.repo_url.rstrip('/')}/blob/main/"
     out = []
     in_fence = False
     for line in markdown.split("\n"):
@@ -36,7 +35,7 @@ def on_page_markdown(markdown, page, config, files):  # noqa: ARG001 - MkDocs ho
             in_fence = not in_fence
         if not in_fence:
             line = _LINK_RE.sub(
-                lambda m: f"{m.group(1)}{_rewrite_target(m.group(2), page_dir)}{m.group(3)}",
+                lambda m: f"{m.group(1)}{_rewrite_target(m.group(2), page_dir, repo_blob_base)}{m.group(3)}",
                 line,
             )
         out.append(line)

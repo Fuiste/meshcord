@@ -1,11 +1,11 @@
-site_name: Colorado Mesh Client
-site_url: https://colorado-mesh.github.io/mesh-client/
+site_name: meshcord
+site_url: https://fuiste.github.io/meshcord/
 site_description: >-
-  Cross-platform desktop client for Meshtastic, MeshCore, Reticulum (LXMF), and MeshCom mesh networks.
-repo_url: https://github.com/Colorado-Mesh/mesh-client
-repo_name: Colorado-Mesh/mesh-client
+  Chat-first MeshCore desktop client with radio boards, MediaMesh, network diagnostics and maps.
+repo_url: https://github.com/Fuiste/meshcord
+repo_name: Fuiste/meshcord
 edit_uri: edit/main/docs/
-copyright: Copyright &copy; Colorado Mesh volunteers. Mesh-Client is GPL-3.0-or-later.
+copyright: Copyright &copy; Colorado Mesh volunteers and meshcord contributors. meshcord is GPL-3.0-or-later.
 
 exclude_docs: |
   requirements.txt
@@ -56,7 +56,7 @@ extra_css:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/Colorado-Mesh/mesh-client
+      link: https://github.com/Fuiste/meshcord
       name: GitHub
     - icon: fontawesome/brands/discord
       link: https://discord.com/invite/McChKR5NpS
@@ -102,6 +102,9 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Install: install.md
+  - Build meshcord: meshcord-build.md
+  - Meshcord architecture: meshcord-architecture.md
+  - MeshCore feature parity: meshcord-parity.md
   - Features: features.md
   - Release notes:
       - Catch up (unreleased): release-notes/ai-catch-up.md
@@ -112,24 +115,25 @@ nav:
       - Maps and offline maps: maps.md
       - TAK gateway: tak.md
       - Firmware and device maintenance: firmware.md
-      - Meshtastic guide: meshtastic.md
       - MeshCore guide: meshcore.md
       - Settings and shortcuts: settings.md
       - Live Traffic Map: live-traffic-map.md
-      - Reticulum Setup Guide: reticulum-setup-guide.md
-      - Reticulum: reticulum.md
       - EMCOMM (MECP & Incident Command): emcomm.md
       - Key Backup & Crypto: key-backup-and-crypto.md
       - Database Encryption Decision: database-encryption-decision.md
-      - Meshtastic Telemetry: meshtastic-telemetry-local-client.md
       - Notification Sounds: notification-sounds.md
       - Localization: localization.md
       - Glossary: glossary.md
+  - Upstream protocol reference:
+      - Meshtastic guide: meshtastic.md
+      - Reticulum Setup Guide: reticulum-setup-guide.md
+      - Reticulum: reticulum.md
+      - Meshtastic Telemetry: meshtastic-telemetry-local-client.md
+      - Reticulum Troubleshooting: troubleshooting-reticulum.md
+      - MeshCom Troubleshooting: troubleshooting-meshcom.md
   - Support:
       - Troubleshooting: troubleshooting.md
       - MeshCore Troubleshooting: troubleshooting-meshcore.md
-      - Reticulum Troubleshooting: troubleshooting-reticulum.md
-      - MeshCom Troubleshooting: troubleshooting-meshcom.md
       - Diagnostics: diagnostics.md
       - Log Analysis: log-analysis.md
       - Community: https://coloradomesh.org/
