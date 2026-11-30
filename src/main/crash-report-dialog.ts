@@ -23,12 +23,11 @@
  */
 import { app, dialog, shell } from 'electron';
 
+import { name, repository } from '../../package.json';
 import { getDatabase } from './database';
 import { sanitizeLogMessage } from './log-service';
 import { resolveOsReleaseTag } from './osReleaseTag';
 
-const REPO_OWNER = 'Colorado-Mesh';
-const REPO_NAME = 'mesh-client';
 const ISSUE_TEMPLATE = 'crash_report.md';
 
 /**
@@ -228,7 +227,7 @@ export function buildCrashReportUrl(ctx: CrashContext): string {
   const title = formatErrorForTitle(ctx);
   let body = formatErrorForBody(ctx);
 
-  const baseUrl = `https://github.com/${REPO_OWNER}/${REPO_NAME}/issues/new`;
+  const baseUrl = `${repository.url}/issues/new`;
   const buildUrl = (b: string): string => {
     const params = new URLSearchParams({ template: ISSUE_TEMPLATE, title, body: b });
     return `${baseUrl}?${params.toString()}`;
@@ -274,7 +273,7 @@ function requestReportConsent(ctx: CrashContext): ConsentDecision {
   try {
     const response = dialog.showMessageBoxSync({
       type: 'question',
-      title: 'Mesh-Client — Send a crash report?',
+      title: `${name} — Send a crash report?`,
       message: 'Report this crash on GitHub?',
       detail: describeReportContents(ctx),
       buttons: ['Always allow', 'Allow once', 'Cancel'],
@@ -326,7 +325,7 @@ export function showCrashReportDialog(ctx: CrashContext): boolean {
   try {
     const response = dialog.showMessageBoxSync({
       type: 'error',
-      title: 'Mesh-Client — Unexpected Error',
+      title: `${name} — Unexpected Error`,
       message: 'An unexpected error occurred.',
       detail,
       buttons: ['Report on GitHub', 'Dismiss'],
