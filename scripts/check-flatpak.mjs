@@ -21,13 +21,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
 const METAINFO = path.join(ROOT, 'flatpak', 'org.coloradomesh.MeshClient.metainfo.xml');
-const DESKTOP = path.join(ROOT, 'flatpak', 'org.coloradomesh.MeshClient.desktop');
 const MANIFEST = path.join(ROOT, 'org.coloradomesh.MeshClient.yml');
 const FLATPAK_WORKFLOW = path.join(ROOT, '.github/workflows/flatpak.yaml');
 const CI_WORKFLOW = path.join(ROOT, '.github/workflows/ci.yaml');
 const WRAPPER = path.join(ROOT, 'flatpak', 'mesh-client-wrapper.sh');
 const PKG = path.join(ROOT, 'package.json');
-const EXPECTED_APP_ID = 'org.coloradomesh.MeshClient';
 const EXPECTED_MAIN = 'dist-electron/main/index.js';
 const EXPECTED_ELECTRON = '/app/lib/mesh-client/electron/electron';
 const SEMVER_PATTERN = /(\d+\.\d+\.\d+)/;
@@ -57,6 +55,9 @@ function loadPackageJson() {
 }
 
 const PKG_JSON = loadPackageJson();
+const EXPECTED_APP_ID =
+  PKG_JSON.name === 'meshcord' ? 'com.fuiste.meshcord' : 'org.coloradomesh.MeshClient';
+const DESKTOP = path.join(ROOT, 'flatpak', EXPECTED_APP_ID + '.desktop');
 
 function checkMetainfoVersionMatchesPackage(pkg) {
   const violations = [];
