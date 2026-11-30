@@ -4,8 +4,8 @@
   "version": "1.0.0",
   "description": "Chat-first MeshCore desktop client with radio boards, offline maps, relay observations, and MediaMesh.",
   "keywords": [
-    "meshtastic",
-    "meshcom",
+    "meshcore",
+    "mediamesh",
     "mesh-network",
     "bluetooth",
     "mqtt",
@@ -18,10 +18,11 @@
   },
   "license": "GPL-3.0-or-later",
   "author": {
-    "name": "Colorado Mesh",
-    "email": "nv0n@coloradomesh.org"
+    "name": "Fuiste",
+    "email": "Fuiste@users.noreply.github.com"
   },
   "contributors": [
+    "Colorado Mesh https://coloradomesh.org/",
     "Joey Stanford https://github.com/rinchen",
     "M3SHGH0ST https://github.com/cj-vana",
     "dude.eth https://github.com/defidude",
