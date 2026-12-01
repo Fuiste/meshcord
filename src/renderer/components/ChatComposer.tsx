@@ -13,7 +13,6 @@ import {
   Send,
   Smile,
   TriangleAlert,
-  Type,
 } from 'lucide-react-motion';
 import {
   type ReactNode,
@@ -1921,7 +1920,9 @@ export function ChatComposer({
               setTray(showTools ? null : 'tools');
             }}
           >
-            <Type aria-hidden size={18} />
+            <span aria-hidden className="text-base leading-none font-semibold tracking-tight">
+              Aa
+            </span>
           </button>
         )}
         <HelpTooltip text={t('chatPanel.insertEmoji')} nonFocusableWrapper={workspace}>
@@ -2299,12 +2300,16 @@ export function ChatComposer({
                 )}
                 {!workspace && packetCounter}
               </div>
-              {showMacros && (
+              {showMacros && !workspace && (
                 <ChatMacroBar placement="inline" onApply={applyMacro} onEdit={openMacroDialog} />
               )}
             </div>
             {showMacros && (
-              <ChatMacroBar placement="row" onApply={applyMacro} onEdit={openMacroDialog} />
+              <ChatMacroBar
+                placement={workspace ? 'workspace' : 'row'}
+                onApply={applyMacro}
+                onEdit={openMacroDialog}
+              />
             )}
           </>
         )}

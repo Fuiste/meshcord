@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 import type { ElectronAPI } from '../src/shared/electron-api.types';
 import {
@@ -193,6 +193,44 @@ test('stalled radio sync closes the old stream and reconnect recovers', async ()
   expect(launched.crashed).toBe(false);
 });
 
+async function checkCompactMacroShelf(page: Page) {
+  const disclosure = page.getByRole('button', { name: /Formatting.*Message macros/ });
+  await disclosure.click();
+  const macros = page.getByRole('toolbar', { name: 'Message macros' });
+  const keys = macros.getByRole('button', { name: /^F\d+:/ });
+  await expect(keys).toHaveCount(12);
+  const format = await page.getByTestId('chat-markdown-toolbar').boundingBox();
+  const strip = await macros.boundingBox();
+  expect(strip!.y).toBeGreaterThanOrEqual(format!.y + format!.height);
+  const fits = await macros.getByRole('button').evaluateAll((buttons) => {
+    const bounds = buttons.map((button) => button.getBoundingClientRect());
+    return buttons.every((button, i) => {
+      const box = bounds[i];
+      return (
+        button.scrollWidth <= button.clientWidth + 1 &&
+        box.left >= 0 &&
+        box.right <= innerWidth &&
+        bounds
+          .slice(i + 1)
+          .every(
+            (other) =>
+              other.left >= box.right ||
+              other.right <= box.left ||
+              other.top >= box.bottom ||
+              other.bottom <= box.top,
+          )
+      );
+    });
+  });
+  expect(fits).toBe(true);
+  await keys.last().click();
+  const editor = page.getByRole('dialog', { name: 'Edit macros' });
+  await expect(editor.locator('[data-macro-label-index="11"]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeHidden();
+  await disclosure.click();
+}
+
 test('workspace actions and every channel fit at desktop, narrow and phone widths', async () => {
   const testInfo = test.info();
   test.setTimeout(120_000);
@@ -256,6 +294,7 @@ test('workspace actions and every channel fit at desktop, narrow and phone width
       await expect(region.getByRole('button', { name: channel, exact: true })).toBeVisible();
     await region.getByRole('button', { name: 'Channel 24', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Channel 24', exact: true })).toBeVisible();
+    if (width < 400) await checkCompactMacroShelf(page);
     const tools = page.getByRole('button', { name: 'Conversation tools', exact: true });
     if ((await tools.getAttribute('aria-expanded')) !== 'true') await tools.click();
     await page.getByRole('combobox', { name: 'Summary range' }).selectOption('custom');

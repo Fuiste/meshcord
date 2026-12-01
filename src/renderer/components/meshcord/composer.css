@@ -56,12 +56,25 @@
 .meshcord-compose-tray:not([hidden]),
 .meshcord-compose-tools:not([hidden]) {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
   margin-block-start: 0.375rem;
   padding: 0.625rem 0.75rem;
   border: 1px solid var(--color-ink-700);
   border-radius: 0.5rem;
   background: var(--color-deep-black);
+}
+
+.meshcord-macro-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.meshcord-macro-strip > button {
+  flex: none;
+  max-width: min(100%, 8rem);
 }
 
 @container (max-width: 30rem) {
