@@ -3,6 +3,8 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ConfirmModal } from '@/renderer/components/ConfirmModal';
+import { mergeUnassociatedReadMarks } from '@/renderer/lib/meshcordReadMarks';
+import { applyWorkspaceAppearance } from '@/renderer/meshcord/useMeshcordStartup';
 
 import { importCascadiaProfile } from './importCascadiaProfile';
 
@@ -36,6 +38,7 @@ export function MeshcordOnboarding({ chooseRadio, openOffline, onImported }: Pro
         const result = yield* importCascadiaProfile(
           () => window.meshcord.profile.importCascadia(),
           window.localStorage,
+          mergeUnassociatedReadMarks,
         ).pipe(
           Effect.catch((error) =>
             Effect.sync(() => {
@@ -61,7 +64,10 @@ export function MeshcordOnboarding({ chooseRadio, openOffline, onImported }: Pro
           contacts: result.contacts,
         });
         setMessage(summary);
-        yield* Effect.tryPromise(onImported).pipe(
+        yield* Effect.tryPromise(async () => {
+          applyWorkspaceAppearance();
+          await onImported();
+        }).pipe(
           Effect.catch(() =>
             Effect.sync(() => {
               setMessage(summary + ' ' + t('meshcord.reopenHint'));

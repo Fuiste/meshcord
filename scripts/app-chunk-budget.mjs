@@ -22,7 +22,7 @@ function normalizePath(filePath) {
 }
 
 /**
- * The App chunk is the Rollup/Rolldown output for `src/renderer/App.tsx` (`assets/App-*.js`).
+ * The App chunk is the Rollup/Rolldown output for `src/renderer/meshcord/MeshcordApp.tsx` (`assets/MeshcordApp-*.js`).
  * Vite code-splits it out of the HTML entry. Vendor codeSplitting groups are not this budget.
  *
  * @param {{ type?: string, name?: string, facadeModuleId?: string | null }} output
@@ -31,10 +31,10 @@ function normalizePath(filePath) {
  */
 export function isAppEntryChunk(output, fileName = '') {
   if (!output || output.type !== 'chunk') return false;
-  if (output.name === 'App') return true;
-  if (/(?:^|\/)App-[^/]+\.js$/.test(fileName)) return true;
+  if (output.name === 'MeshcordApp') return true;
+  if (/(?:^|\/)MeshcordApp-[^/]+\.js$/.test(fileName)) return true;
   const facade = normalizePath(output.facadeModuleId ?? '');
-  return facade.endsWith('/src/renderer/App.tsx');
+  return facade.endsWith('/src/renderer/meshcord/MeshcordApp.tsx');
 }
 
 /**

@@ -8,7 +8,7 @@ import {
   IconWarning,
 } from '@/renderer/lib/icons/statusIcons';
 
-import type { UpdateState } from '../App';
+import type { UpdateState } from '../lib/desktopViewTypes';
 
 interface Props {
   updateState: UpdateState;

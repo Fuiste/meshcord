@@ -10,7 +10,11 @@ import ErrorBoundary from './components/ErrorBoundary';
 import { SecureSecretsStartup } from './components/SecureSecretsStartup';
 import { getAppSettingsRaw } from './lib/appSettingsStorage';
 import { installBundledEmojiData } from './lib/bundledEmojiData';
-import { convertSavedReadMarksOnce, observeSavedReadMarks } from './lib/chatPanelProtocolStorage';
+import {
+  convertSavedReadMarksOnce,
+  migrateMeshcordReadMarksAfterConversion,
+  observeSavedReadMarks,
+} from './lib/chatPanelProtocolStorage';
 import { installDevElectronApiStubIfNeeded } from './lib/devElectronApiStub';
 import { hydrateDurableRendererSettings } from './lib/hydrateDurableRendererSettings';
 import i18n from './lib/i18n';
@@ -30,12 +34,11 @@ import {
 import { installRendererUnhandledRejectionLogger } from './lib/rendererUnhandledRejection';
 import { resolveAppLocale } from './locales/languages';
 import { hydrateIncidentStore } from './stores/incidentStore';
-import { hydrateReticulumDismissedContacts } from './stores/reticulumPeerStore';
 import { hydrateScheduledBroadcastsStore } from './stores/scheduledBroadcastsStore';
 import { hydrateWeatherFilterPreferences } from './stores/weatherFilterStore';
 
 /** Shell-first: paint splash while App + protocol runtimes chunk loads in parallel. */
-const App = lazy(() => import('./App'));
+const App = lazy(() => import('./meshcord/MeshcordApp'));
 
 function AppBootSplash() {
   return (
@@ -64,7 +67,6 @@ async function prepareRendererStorage(): Promise<void> {
 async function finishRendererStorage(): Promise<void> {
   await finalizeRendererPreferences();
   hydrateWeatherFilterPreferences();
-  hydrateReticulumDismissedContacts();
   const language = resolveAppLocale(
     parseStoredJson<{ locale?: unknown }>(getAppSettingsRaw(), 'restored locale')?.locale,
   );
@@ -76,6 +78,7 @@ async function finishRendererStorage(): Promise<void> {
   stopPreferencePersistence ??= installRendererPreferencePersistence();
   // After the write-through (its flag must reach SQLite) and before App reads any read mark.
   convertSavedReadMarksOnce();
+  await migrateMeshcordReadMarksAfterConversion();
   // Every start: new receipts land above the saved marks, even while this clock is set back.
   observeSavedReadMarks();
   initReduceMotionDefaultIfAbsent();

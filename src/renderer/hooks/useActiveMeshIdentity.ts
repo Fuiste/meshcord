@@ -4,7 +4,7 @@ import {
   resolveIdentityIdForProtocol,
   resolvePrimaryIdentityIdForProtocol,
 } from '../lib/identityByProtocol';
-import { getOfflineIdentityIdForProtocol } from '../lib/offlineProtocolIdentities';
+import { getOfflineIdentityIdForProtocol } from '../lib/offlineIdentitySlots';
 import type { ProtocolCapabilities } from '../lib/radio/BaseRadioProvider';
 import { useRadioProvider } from '../lib/radio/providerFactory';
 import { type IdentityId, type MeshProtocol, REGISTERED_MESH_PROTOCOLS } from '../lib/types';
@@ -33,7 +33,7 @@ function useBucketCounts(primaryId: IdentityId | null, offlineId: IdentityId) {
   return { primaryMsgCount, offlineMsgCount, primaryNodeCount, offlineNodeCount };
 }
 
-function useResolvedIdentityId(protocol: MeshProtocol): IdentityId | null {
+export function useResolvedIdentityId(protocol: MeshProtocol): IdentityId | null {
   const identities = useIdentityStore((s) => s.identities);
   const activeIdentityId = useIdentityStore((s) => s.activeIdentityId);
   const offlineId = getOfflineIdentityIdForProtocol(protocol);

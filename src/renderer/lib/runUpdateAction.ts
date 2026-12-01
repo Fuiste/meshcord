@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 
-import type { UpdateState } from '@/renderer/App';
+import type { UpdateState } from '@/renderer/lib/desktopViewTypes';
 import { errLikeToLogString } from '@/renderer/lib/errLikeToLogString';
 
 export function updateStateWithActionError(prev: UpdateState, error: unknown): UpdateState {

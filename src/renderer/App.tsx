@@ -362,6 +362,7 @@ import {
 } from './lib/connectionHeaderStatus';
 import { statusBarTransportLabel, takStatusBarLabels } from './lib/connectionPanelLabels';
 import { DEFAULT_APP_SETTINGS_SHARED } from './lib/defaultAppSettings';
+import type { LocationFilter, UpdateState } from './lib/desktopViewTypes';
 import { resolveDetailModalProtocol } from './lib/detailModalProtocol';
 import { connectionDriver } from './lib/drivers/ConnectionDriver';
 import {
@@ -561,22 +562,7 @@ function deviceConnectionStatusLabel(
   }
 }
 
-export interface LocationFilter {
-  enabled: boolean;
-  maxDistance: number;
-  unit: 'miles' | 'km';
-  hideMqttOnly: boolean;
-}
-
-export interface UpdateState {
-  phase: 'idle' | 'available' | 'downloading' | 'ready' | 'error' | 'up-to-date' | 'offline';
-  version?: string;
-  releaseUrl?: string;
-  isPackaged?: boolean;
-  isMac?: boolean;
-  percent?: number;
-  errorMessage?: string;
-}
+export type { LocationFilter, UpdateState } from './lib/desktopViewTypes';
 
 /** Wide enough for the Nodes/Contacts list plus a 340-400px detail pane beside it. */
 const NODE_DETAIL_PANE_MEDIA_QUERY = '(min-width: 1280px)';

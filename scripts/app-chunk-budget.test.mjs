@@ -13,12 +13,12 @@ import {
   isAppEntryChunk,
 } from './app-chunk-budget.mjs';
 
-const APP = '/workspace/src/renderer/App.tsx';
+const APP = '/workspace/src/renderer/meshcord/MeshcordApp.tsx';
 
 function chunk(code, extra = {}) {
   return {
     type: 'chunk',
-    name: 'App',
+    name: 'MeshcordApp',
     facadeModuleId: APP,
     code,
     ...extra,
@@ -27,13 +27,20 @@ function chunk(code, extra = {}) {
 
 describe('isAppEntryChunk', () => {
   it('matches the App chunk and ignores the HTML entry and vendor chunks', () => {
-    expect(isAppEntryChunk(chunk('x'), 'assets/App-abc.js')).toBe(true);
-    expect(isAppEntryChunk({ type: 'chunk', name: 'App', code: 'x' }, 'assets/App-abc.js')).toBe(
-      true,
-    );
+    expect(isAppEntryChunk(chunk('x'), 'assets/MeshcordApp-abc.js')).toBe(true);
     expect(
       isAppEntryChunk(
-        { type: 'chunk', facadeModuleId: 'C:\\repo\\src\\renderer\\App.tsx', code: 'x' },
+        { type: 'chunk', name: 'MeshcordApp', code: 'x' },
+        'assets/MeshcordApp-abc.js',
+      ),
+    ).toBe(true);
+    expect(
+      isAppEntryChunk(
+        {
+          type: 'chunk',
+          facadeModuleId: 'C:\\repo\\src\\renderer\\meshcord\\MeshcordApp.tsx',
+          code: 'x',
+        },
         'assets/index-abc.js',
       ),
     ).toBe(true);
@@ -49,21 +56,23 @@ describe('isAppEntryChunk', () => {
         'assets/react-aaa.js',
       ),
     ).toBe(false);
-    expect(isAppEntryChunk({ type: 'asset', name: 'App' }, 'assets/App-abc.js')).toBe(false);
+    expect(
+      isAppEntryChunk({ type: 'asset', name: 'MeshcordApp' }, 'assets/MeshcordApp-abc.js'),
+    ).toBe(false);
   });
 });
 
 describe('appEntryChunkBudgetError', () => {
   it('passes an App entry at or under 1000 kB', () => {
     const under = 'x'.repeat(APP_ENTRY_CHUNK_BUDGET_KB * 1000);
-    expect(appEntryChunkBudgetError({ 'assets/App-abc.js': chunk(under) })).toBeNull();
-    expect(appEntryChunkBudgetError({ 'assets/App-abc.js': chunk('tiny') })).toBeNull();
+    expect(appEntryChunkBudgetError({ 'assets/MeshcordApp-abc.js': chunk(under) })).toBeNull();
+    expect(appEntryChunkBudgetError({ 'assets/MeshcordApp-abc.js': chunk('tiny') })).toBeNull();
   });
 
   it('fails when the App entry exceeds 1000 kB', () => {
     const over = 'x'.repeat(APP_ENTRY_CHUNK_BUDGET_KB * 1000 + 1);
-    const message = appEntryChunkBudgetError({ 'assets/App-abc.js': chunk(over) });
-    expect(message).toMatch(/assets\/App-abc\.js/);
+    const message = appEntryChunkBudgetError({ 'assets/MeshcordApp-abc.js': chunk(over) });
+    expect(message).toMatch(/assets\/MeshcordApp-abc\.js/);
     expect(message).toMatch(/over the 1000 kB budget/);
   });
 
@@ -84,14 +93,14 @@ describe('appEntryChunkBudgetErrorFromOutDir', () => {
   it('measures on-disk size so it matches the Vite chunk size reporter', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'app-chunk-budget-'));
     mkdirSync(path.join(dir, 'assets'));
-    const rel = 'assets/App-abc.js';
+    const rel = 'assets/MeshcordApp-abc.js';
     const over = 'x'.repeat(APP_ENTRY_CHUNK_BUDGET_KB * 1000 + 1);
     writeFileSync(path.join(dir, rel), over);
     const message = appEntryChunkBudgetErrorFromOutDir(
-      { [rel]: { type: 'chunk', name: 'App', facadeModuleId: APP } },
+      { [rel]: { type: 'chunk', name: 'MeshcordApp', facadeModuleId: APP } },
       dir,
     );
-    expect(message).toMatch(/assets\/App-abc\.js/);
+    expect(message).toMatch(/assets\/MeshcordApp-abc\.js/);
     expect(message).toMatch(/over the 1000 kB budget/);
   });
 });
@@ -101,7 +110,7 @@ describe('appChunkBudgetPlugin', () => {
     const plugin = appChunkBudgetPlugin();
     const dir = mkdtempSync(path.join(tmpdir(), 'app-chunk-budget-plugin-'));
     mkdirSync(path.join(dir, 'assets'));
-    const rel = 'assets/App-abc.js';
+    const rel = 'assets/MeshcordApp-abc.js';
     writeFileSync(path.join(dir, rel), 'x'.repeat(APP_ENTRY_CHUNK_BUDGET_KB * 1000 + 1));
 
     plugin.configResolved({ build: { outDir: dir } });
@@ -109,13 +118,17 @@ describe('appChunkBudgetPlugin', () => {
     plugin.writeBundle.call(
       bad,
       {},
-      { [rel]: { type: 'chunk', name: 'App', facadeModuleId: APP } },
+      { [rel]: { type: 'chunk', name: 'MeshcordApp', facadeModuleId: APP } },
     );
     expect(bad.error).toHaveBeenCalledOnce();
 
     writeFileSync(path.join(dir, rel), 'tiny');
     const ok = { error: vi.fn() };
-    plugin.writeBundle.call(ok, {}, { [rel]: { type: 'chunk', name: 'App', facadeModuleId: APP } });
+    plugin.writeBundle.call(
+      ok,
+      {},
+      { [rel]: { type: 'chunk', name: 'MeshcordApp', facadeModuleId: APP } },
+    );
     expect(ok.error).not.toHaveBeenCalled();
   });
 });

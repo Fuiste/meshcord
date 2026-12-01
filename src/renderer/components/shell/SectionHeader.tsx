@@ -49,7 +49,9 @@ export function SectionHeader({
     const target = tabs[next];
     if (!target) return;
     onTabSelect(target.tabIndex);
-    tablistRef.current?.querySelector<HTMLButtonElement>(`#tab-${target.tabIndex}`)?.focus();
+    const button = tablistRef.current?.querySelector<HTMLButtonElement>(`#tab-${target.tabIndex}`);
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
 
   return (

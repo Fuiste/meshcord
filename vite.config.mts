@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+import { meshcordRendererBoundary } from './scripts/meshcord-renderer-boundary.mjs';
 import { appChunkBudgetPlugin } from './scripts/app-chunk-budget.mjs';
 import { beaconPreviewPlugin } from './scripts/beacon-preview-plugin.mjs';
 
@@ -53,6 +54,7 @@ export default defineConfig({
     react(),
     meshcoreOrlpWasmPlugin(),
     appChunkBudgetPlugin(),
+    meshcordRendererBoundary(),
     beaconPreviewPlugin(),
   ],
   worker: {
