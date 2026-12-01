@@ -38,6 +38,31 @@ function releaseRepo(): string {
   return isCascadiaBuild() ? 'Fuiste/mesh-client' : 'Colorado-Mesh/mesh-client';
 }
 
+/** Meshcord publishes desktop previews under its own tag namespace. */
+function latestMeshcordRelease(releases: GithubReleaseRow[]) {
+  let latest = pickLatestPublishedRelease(releases);
+  let previewNumber = 0;
+  for (const row of releases) {
+    if (row.draft !== false || row.prerelease !== true || typeof row.tag_name !== 'string')
+      continue;
+    const match = /^meshcord-v(\d{1,8}\.\d{1,8}\.\d{1,8})-preview\.([1-9]\d{0,7})$/.exec(
+      row.tag_name,
+    );
+    if (!match) continue;
+    const version = match[1];
+    const revision = Number(match[2]);
+    if (
+      latest &&
+      !semverGt(version, latest.version) &&
+      !(version === latest.version && previewNumber > 0 && revision > previewNumber)
+    )
+      continue;
+    latest = { version, tag: row.tag_name, releaseUrl: releasesUrl() + '/tag/' + row.tag_name };
+    previewNumber = revision;
+  }
+  return latest;
+}
+
 function releasesUrl(): string {
   return `https://github.com/${releaseRepo()}/releases`;
 }
@@ -124,11 +149,13 @@ function registerGithubReleaseApiHandlers(send: SendFn, uiReportsPackaged: boole
     lastAppReleaseUrl = null;
     try {
       const releases = await fetchGithubReleases();
-      const latest = pickLatestPublishedRelease(releases);
+      const latest = isMeshcordBuild()
+        ? latestMeshcordRelease(releases)
+        : pickLatestPublishedRelease(releases);
       const localVersion = app.getVersion();
       if (latest && semverGt(latest.version, localVersion)) {
         lastAppReleaseUrl = usesIndependentRelease()
-          ? releaseUrlForVersion(latest.version)
+          ? releasesUrl() + '/tag/' + latest.tag
           : latest.releaseUrl;
         send('update:available', {
           version: latest.version,

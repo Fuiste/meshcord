@@ -202,6 +202,28 @@ afterEach(() => {
 });
 
 describe('Cascadia manual updates', () => {
+  it('opens the newest published meshcord preview in its own release repository', async () => {
+    harness.productName = 'meshcord';
+    const preview = { ...NEWER_RELEASE_ROW, prerelease: true };
+    harness.fetchAllGithubReleases.mockResolvedValue([
+      { ...preview, tag_name: 'meshcord-v6.2.0-preview.2' },
+      { ...preview, tag_name: 'meshcord-v6.2.0-preview.1' },
+      { ...preview, tag_name: 'meshcord-v7.0.0-preview.1', draft: true },
+      { ...preview, tag_name: 'v10.0.0-beta.1' },
+    ]);
+    setup('win32');
+    await handler('update:check')(trustedEvent);
+    const releaseUrl = 'https://github.com/Fuiste/meshcord/releases/tag/meshcord-v6.2.0-preview.2';
+    expect(harness.send).toHaveBeenCalledWith('update:available', {
+      version: '6.2.0',
+      releaseUrl,
+      isPackaged: false,
+      isMac: false,
+    });
+    await handler('update:open-releases')(trustedEvent, releaseUrl);
+    expect(harness.openExternal).toHaveBeenLastCalledWith(releaseUrl);
+  });
+
   it.each([
     ['Mesh Client Cascadia', 'Fuiste/mesh-client'],
     ['meshcord', 'Fuiste/meshcord'],
