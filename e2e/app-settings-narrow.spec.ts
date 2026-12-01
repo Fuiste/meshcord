@@ -1,12 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
-import {
-  launchApp,
-  type LaunchedApp,
-  openAppTab,
-  revealSettingInPage,
-  teardownApp,
-} from './electronApp';
+import { launchApp, type LaunchedApp, revealSettingInPage, teardownApp } from './electronApp';
+import { openTool } from './fixtures/meshcord-navigation';
 
 const COLOR_SCHEME_ANCHOR = 'app.appearance.colorScheme';
 
@@ -41,11 +36,12 @@ function measureColorScheme(page: Page): Promise<ColorSchemeLayout> {
       swatchRows: rows.map((row) => {
         // The swatches, not the group box: a group that does not wrap keeps its own box inside
         // the panel while its swatches run past it.
-        const swatches = [...row.querySelectorAll('button')].map((b) => b.getBoundingClientRect());
+        const swatches = [...row.querySelectorAll('button')];
         return {
           label: row.getAttribute('aria-labelledby'),
-          lines: new Set(swatches.map((r) => Math.round(r.top))).size,
-          right: Math.max(...swatches.map((r) => r.right)),
+          // Offset positions describe flex lines even when the pointer scales a hovered swatch.
+          lines: new Set(swatches.map((button) => button.offsetTop)).size,
+          right: Math.max(...swatches.map((button) => button.getBoundingClientRect().right)),
         };
       }),
       scrollContainers,
@@ -61,7 +57,22 @@ async function setWindowWidth(launched: LaunchedApp, width: number): Promise<voi
     win?.setMinimumSize(360, 600);
     win?.setContentSize(w, 700);
   }, width);
-  await expect.poll(() => launched.page.evaluate(() => window.innerWidth)).toBe(width);
+  const { page } = launched;
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+  await expect(page.getByRole('button', { name: 'conversations', exact: true })).toHaveCount(
+    width < 768 ? 1 : 0,
+  );
+  // Chromium can paint the new viewport a frame before the sidebar responds to matchMedia.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            resolve();
+          }),
+        ),
+      ),
+  );
 }
 
 /** Checks the measurement found the open Color scheme card, its rows and the panel scroller. */
@@ -83,11 +94,9 @@ function expectNoSidewaysScroll(layout: ColorSchemeLayout, width: number): void 
 }
 
 /**
- * App settings either side of the phone breakpoint (under 768px, SHELL_COMPACT_QUERY and
- * Tailwind md). Each colour row in Color scheme holds 27 preset swatches (about 750px), so on a
- * phone the row has to wrap; a scrolling strip is ruled out by issue #356. On desktop the row keeps
- * its single line. The AppPanel unit test can only pin the classes (jsdom has no layout); this
- * checks the laid-out result in the built app.
+ * Each colour row contains 27 preset swatches. The compact drawer and desktop sidebar
+ * leave different amounts of room for the panel, so verify actual swatch positions and
+ * scroll bounds in Chromium at both narrow and wide content sizes.
  */
 test.describe('App settings colour rows at phone and desktop widths', () => {
   let launched: LaunchedApp;
@@ -99,10 +108,10 @@ test.describe('App settings colour rows at phone and desktop widths', () => {
   test('Color scheme swatches wrap on phones and stay on one line on desktop', async () => {
     launched = await launchApp();
     const { page } = launched;
-    await openAppTab(page);
+    await openTool(page, 'App');
     await revealSettingInPage(page, COLOR_SCHEME_ANCHOR);
 
-    for (const width of [375, 767]) {
+    for (const width of [375, 768]) {
       await setWindowWidth(launched, width);
       const layout = await measureColorScheme(page);
       expectColorSchemeMeasured(layout, width);
@@ -118,16 +127,15 @@ test.describe('App settings colour rows at phone and desktop widths', () => {
       expectNoSidewaysScroll(layout, width);
     }
 
-    for (const width of [768, 1200]) {
+    for (const width of [1200, 1440]) {
       await setWindowWidth(launched, width);
       const layout = await measureColorScheme(page);
       expectColorSchemeMeasured(layout, width);
       for (const row of layout.swatchRows) {
         expect(row.lines, `${row.label} on one line at ${width}`).toBe(1);
       }
+      expectNoSidewaysScroll(layout, width);
     }
-    // At 1200 the single line fits, as it did before the phone layout existed.
-    expectNoSidewaysScroll(await measureColorScheme(page), 1200);
     expect(launched.crashed).toBe(false);
   });
 });

@@ -4,9 +4,9 @@ import {
   filterUnexpectedConsoleErrors,
   launchApp,
   type LaunchedApp,
-  openPanel,
   teardownApp,
 } from './electronApp';
+import { openTool } from './fixtures/meshcord-navigation';
 import { startMeshcoreRadio } from './fixtures/meshcore-radio';
 
 let launched: LaunchedApp | undefined;
@@ -51,16 +51,15 @@ test('pops the MeshCore live map into its own window and back', async () => {
   launched = await launchApp();
   const { page, app } = launched;
 
-  await page.getByRole('radio', { name: 'Switch to MeshCore' }).click();
-  await openPanel(page, 'Device', 'Connection');
+  await openTool(page, 'Connection');
   await page.getByRole('radio', { name: 'TCP/IP', exact: true }).click();
   await page.locator('#connection-meshcore-tcp-host').fill('127.0.0.1');
   await page.locator('#connection-meshcore-tcp-port').fill(String(radio.port));
   await page.locator('[data-setting-anchor="connection.radio.connect"]').click();
-  await openPanel(page, 'Chat');
+  await openTool(page, 'Chat');
   await expect(page.getByRole('button', { name: 'Zulu', exact: true })).toBeVisible();
 
-  await openPanel(page, 'Map');
+  await openTool(page, 'Map');
   await page.getByRole('button', { name: 'Live traffic', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
 

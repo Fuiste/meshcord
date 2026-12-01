@@ -4,10 +4,10 @@ import {
   closeApp,
   disposeUserData,
   launchApp,
-  openAppTab,
   revealSettingInPage,
   teardownApp,
 } from './electronApp';
+import { openTool } from './fixtures/meshcord-navigation';
 
 function asError(err: unknown): Error {
   return err instanceof Error ? err : new Error(String(err));
@@ -23,7 +23,7 @@ test.describe('settings relaunch', () => {
     let testError: unknown;
     let cleanupError: unknown;
     try {
-      await openAppTab(launched.page);
+      await openTool(launched.page, 'App');
       await revealSettingInPage(launched.page, 'app.appearance.reduceMotion');
       const reduceMotion = launched.page.getByRole('checkbox', { name: 'Reduce motion' });
       await expect(reduceMotion).toBeVisible();
@@ -35,7 +35,7 @@ test.describe('settings relaunch', () => {
       await closeApp(launched);
 
       launched = await launchApp({ userDataDir, retainUserData: true });
-      await openAppTab(launched.page);
+      await openTool(launched.page, 'App');
       await revealSettingInPage(launched.page, 'app.appearance.reduceMotion');
       const reduceMotionAgain = launched.page.getByRole('checkbox', { name: 'Reduce motion' });
       await expect(reduceMotionAgain).toBeChecked();

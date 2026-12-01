@@ -8,6 +8,7 @@ rules:
 ignore: |
   pnpm-lock.yaml
   node_modules/
+  release/
   .rsstack/
   .build/
   .github/rulesets/

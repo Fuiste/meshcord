@@ -6,7 +6,7 @@ import { load } from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 
 const WORKFLOW_PATH = '.github/workflows/e2e-panels.yaml';
-const SPEC_PATH = 'e2e/panelMatrix.spec.ts';
+const SPEC_PATH = 'e2e/meshcord-workspace.spec.ts';
 
 const workflow = load(readFileSync(WORKFLOW_PATH, 'utf8'));
 const dailyE2e = load(readFileSync('.github/workflows/e2e.yaml', 'utf8'));
@@ -64,7 +64,7 @@ describe('Panel matrix E2E PR workflow', () => {
   });
 
   it.each([
-    'src/renderer/App.tsx',
+    'src/renderer/meshcord/MeshcordApp.tsx',
     'src/renderer/lazyTabPanels.ts',
     'src/renderer/lazyAppPanels.ts',
     'src/renderer/components/ChatPanel.tsx',

@@ -5,6 +5,8 @@ export async function startMeshcoreRadio(selfId = 171) {
   const sockets = new Set<Socket>();
   const commands: number[] = [];
   const channelSends: { channel: number; timestamp: number; text: string }[] = [];
+  const directSends: { prefix: string; text: string }[] = [];
+  const chatContacts = new Map<number, string>();
   const channelCapacity = 40;
   let channels = ['Zulu', 'Alpha', 'Beta'];
   let rooms = ['Zulu Room', 'Alpha Room'];
@@ -73,7 +75,21 @@ export async function startMeshcoreRadio(selfId = 171) {
           break;
         case 4:
           if (stallContacts) break;
-          send(Buffer.concat([Buffer.from([2]), u32(rooms.length)]));
+          send(Buffer.concat([Buffer.from([2]), u32(rooms.length + chatContacts.size)]));
+          for (const [id, name] of chatContacts) {
+            send(
+              Buffer.concat([
+                Buffer.from([3]),
+                publicKey(id),
+                Buffer.from([1, 0, 0]),
+                Buffer.alloc(64),
+                text(name, 32),
+                u32(Math.floor(Date.now() / 1000)),
+                Buffer.alloc(8),
+                u32(0),
+              ]),
+            );
+          }
           for (const name of rooms) {
             if (!roomKeys.has(name)) roomKeys.set(name, 192 + roomKeys.size);
             send(
@@ -90,6 +106,13 @@ export async function startMeshcoreRadio(selfId = 171) {
             );
           }
           send(Buffer.concat([Buffer.from([4]), u32(0)]));
+          break;
+        case 2:
+          directSends.push({
+            prefix: command.subarray(7, 13).toString('hex'),
+            text: command.subarray(13).toString('utf8'),
+          });
+          send(Buffer.concat([Buffer.from([6, 0]), u32(directSends.length), u32(2000)]));
           break;
         case 3:
           channelSends.push({
@@ -198,6 +221,26 @@ export async function startMeshcoreRadio(selfId = 171) {
     port: address.port,
     commands,
     channelSends,
+    directSends,
+    addChatContact(id: number, name: string) {
+      chatContacts.set(id, name);
+      return publicKey(id).toString('hex');
+    },
+    receiveDirect(id: number, body: string, roomAuthor?: number) {
+      const payload = Buffer.concat([
+        Buffer.from([7]),
+        publicKey(id).subarray(0, 6),
+        Buffer.from([0xff, roomAuthor == null ? 0 : 2]),
+        u32(Math.floor(Date.now() / 1000)),
+        roomAuthor == null ? Buffer.alloc(0) : publicKey(roomAuthor).subarray(0, 4),
+        Buffer.from(body),
+      ]);
+      const frame = Buffer.concat([
+        Buffer.from([0x3e, payload.length & 255, payload.length >> 8]),
+        payload,
+      ]);
+      for (const socket of sockets) if (!socket.destroyed && socket.writable) socket.write(frame);
+    },
     setRoomPosition(name: string, lat: number, lon: number) {
       const coords = Buffer.alloc(8);
       coords.writeInt32LE(Math.round(lat * 1_000_000), 0);

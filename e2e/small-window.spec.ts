@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-import { launchApp, type LaunchedApp, openPanel, teardownApp } from './electronApp';
+import { launchApp, type LaunchedApp, teardownApp } from './electronApp';
 
 /**
- * Issue #1062: the v6 shell must fit 1024x768 (the tested minimum; 900x600 is best effort).
- * Checks that nothing forces a horizontal page scroll and the rail, section tabs and status bar
- * stay inside the window.
+ * The meshcord shell must fit 1024x768 (the tested minimum; 900x600 is best effort).
+ * Checks that nothing forces a horizontal page scroll and the top navigation and status bar
+ * stay inside the window. The scrollable subpanel strip brings each keyboard-selected tab into view.
  */
 test.describe('small window layout', () => {
   let launched: LaunchedApp;
@@ -32,11 +32,19 @@ test.describe('small window layout', () => {
     await expect(page.getByRole('contentinfo')).toBeInViewport();
     expect(await noHorizontalScroll()).toBe(true);
 
-    // Device and Monitor have the most sub-tabs (five each on Meshtastic).
-    for (const section of ['Device', 'Monitor']) {
-      await openPanel(page, section);
-      for (const tab of await page.getByRole('banner').getByRole('tab').all()) {
-        await expect(tab).toBeInViewport({ ratio: 1 });
+    for (const section of ['Network', 'Map', 'Chat']) {
+      await rail.getByRole('button', { name: section, exact: true }).click();
+      const tabs = page.getByRole('region', { name: section, exact: true }).getByRole('tab');
+      const count = await tabs.count();
+      if (count > 0) {
+        await tabs.first().press('Home');
+        for (let i = 0; i < count; i++) {
+          const tab = tabs.nth(i);
+          await expect(tab).toBeFocused();
+          await expect(tab).toHaveAttribute('aria-selected', 'true');
+          await expect(tab).toBeInViewport({ ratio: 1 });
+          await tab.press('ArrowRight');
+        }
       }
       expect(await noHorizontalScroll()).toBe(true);
     }

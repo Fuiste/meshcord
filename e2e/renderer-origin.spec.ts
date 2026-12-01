@@ -105,7 +105,7 @@ function defineRendererOriginMigrationTests(packaged: boolean): void {
       logs: path.join(userDataDir, 'logs'),
     });
     let page = await app!.firstWindow();
-    await expect(page.getByRole('radiogroup', { name: 'Protocol switcher' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'meshcord', level: 1 })).toBeVisible();
     expect(page.url()).toBe('mesh-client://renderer/index.html');
     expect(
       await page.evaluate(() => ({
@@ -213,7 +213,7 @@ function defineRendererOriginMigrationTests(packaged: boolean): void {
 
     await launch();
     page = await app!.firstWindow();
-    await expect(page.getByRole('radiogroup', { name: 'Protocol switcher' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'meshcord', level: 1 })).toBeVisible();
     expect(page.url()).toBe('mesh-client://renderer/index.html');
     expect(await page.evaluate(() => localStorage.getItem('mesh-client:origin-e2e-marker'))).toBe(
       'original profile',
@@ -223,7 +223,7 @@ function defineRendererOriginMigrationTests(packaged: boolean): void {
 
     await launch({ MESH_CLIENT_FORCE_FILE_ORIGIN: '1' });
     page = await app!.firstWindow();
-    await expect(page.getByRole('radiogroup', { name: 'Protocol switcher' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'meshcord', level: 1 })).toBeVisible();
     expect(page.url()).toMatch(/^file:/);
     expect(await page.evaluate(() => localStorage.getItem('mesh-client:origin-e2e-marker'))).toBe(
       'original profile',
@@ -233,13 +233,13 @@ function defineRendererOriginMigrationTests(packaged: boolean): void {
   test('starts a fresh isolated profile and keeps an explicit skip on the file origin', async () => {
     await launch({ MESH_CLIENT_SKIP_ORIGIN_MIGRATION: '1' });
     let page = await app!.firstWindow();
-    await expect(page.getByRole('radiogroup', { name: 'Protocol switcher' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'meshcord', level: 1 })).toBeVisible();
     expect(page.url()).toMatch(/^file:/);
     expect(existsSync(path.join(userDataDir, 'migration'))).toBe(false);
     await stop();
     await launch();
     page = await app!.firstWindow();
-    await expect(page.getByRole('radiogroup', { name: 'Protocol switcher' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'meshcord', level: 1 })).toBeVisible();
     expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
   });
 
@@ -257,7 +257,7 @@ function defineRendererOriginMigrationTests(packaged: boolean): void {
     await stop();
     await launch();
     let page = await app!.firstWindow();
-    await expect(page.getByRole('radiogroup', { name: 'Protocol switcher' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'meshcord', level: 1 })).toBeVisible();
     await page.evaluate(async (blocked) => {
       const api = (window as unknown as { electronAPI: ElectronAPI }).electronAPI;
       for (const key of [
@@ -299,7 +299,7 @@ function defineRendererOriginMigrationTests(packaged: boolean): void {
     await reloaded;
 
     async function expectCleared(): Promise<void> {
-      await expect(page.getByRole('radiogroup', { name: 'Protocol switcher' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'meshcord', level: 1 })).toBeVisible();
       const state = await page.evaluate(async () => {
         const api = (window as unknown as { electronAPI: ElectronAPI }).electronAPI;
         return {

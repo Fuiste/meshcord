@@ -7,14 +7,14 @@ env:
 permissions:
   contents: read
 
-# PR check for the per-protocol panel matrix (e2e/panelMatrix.spec.ts). The full 3-OS suite
+# PR check for the meshcord workspace (e2e/meshcord-workspace.spec.ts). The full 3-OS suite
 # stays in e2e.yaml (daily + manual). Path-filtered, so it is not a required check.
 # scripts/e2e-panels-workflow.test.mjs checks that every path below matches a file.
 on:
   pull_request:
     branches: [main]
     paths:
-      - 'src/renderer/App.tsx'
+      - 'src/renderer/meshcord/**'
       - 'src/renderer/lazyTabPanels.ts'
       - 'src/renderer/lazyAppPanels.ts'
       - 'src/renderer/components/**'
@@ -25,7 +25,7 @@ on:
       - 'src/renderer/lib/navSections.ts'
       - 'src/renderer/lib/panelLauncher.ts'
       - 'src/renderer/lib/tabSlotIds.ts'
-      - 'e2e/panelMatrix.spec.ts'
+      - 'e2e/meshcord-workspace.spec.ts'
       - 'e2e/panelAnchors.ts'
       - 'e2e/electronApp.ts'
       - 'e2e/fixtures/meshcore-radio.ts'
@@ -77,7 +77,7 @@ jobs:
         run: pnpm run build
 
       - name: Run panel matrix E2E
-        run: xvfb-run -a pnpm exec playwright test e2e/panelMatrix.spec.ts
+        run: xvfb-run -a pnpm exec playwright test e2e/meshcord-workspace.spec.ts
 
       - name: Upload Playwright artifacts on failure
         if: failure() && github.actor != 'nektos/act'

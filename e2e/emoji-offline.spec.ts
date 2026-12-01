@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { launchApp, type LaunchedApp, openPanel, teardownApp } from './electronApp';
+import { launchApp, type LaunchedApp, teardownApp } from './electronApp';
+import { openTool } from './fixtures/meshcord-navigation';
 
 /**
  * The Linux emoji picker (emoji-picker-element) must work with no internet: its data comes from
@@ -30,7 +31,7 @@ test.describe('emoji picker offline', () => {
     expect(count).toBeGreaterThan(1500);
 
     // The chat module registers <emoji-picker>.
-    await openPanel(page, 'Chat');
+    await openTool(page, 'Chat');
     await page.waitForFunction(() => customElements.get('emoji-picker') !== undefined);
     await page.evaluate(() => {
       const picker = document.createElement('emoji-picker');

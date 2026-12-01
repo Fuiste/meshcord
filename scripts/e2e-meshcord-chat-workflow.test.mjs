@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 
-const WORKFLOW_PATH = '.github/workflows/e2e-meshtastic-chat.yaml';
-const SPEC_PATH = 'e2e/meshtastic-chat.spec.ts';
+const WORKFLOW_PATH = '.github/workflows/e2e-meshcord-chat.yaml';
+const SPEC_PATH = 'e2e/meshcord-conversation.spec.ts';
 
 const workflow = load(readFileSync(WORKFLOW_PATH, 'utf8'));
 const dailyE2e = load(readFileSync('.github/workflows/e2e.yaml', 'utf8'));
@@ -52,7 +52,7 @@ const electronPackages = (steps) => {
   return words.slice(words.indexOf('-y') + 1).filter((word) => word && word !== '\\');
 };
 
-describe('Meshtastic chat E2E PR workflow', () => {
+describe('meshcord chat E2E PR workflow', () => {
   it('matches a tracked file with every path pattern', () => {
     const unmatched = [...included, ...excluded].filter(
       (pattern) => !trackedFiles.some((file) => globToRegExp(pattern).test(file)),
@@ -61,16 +61,16 @@ describe('Meshtastic chat E2E PR workflow', () => {
   });
 
   it.each([
-    'e2e/meshtastic-chat.spec.ts',
-    'e2e/fixtures/meshtastic-tcp-radio.ts',
+    'e2e/meshcord-conversation.spec.ts',
+    'e2e/fixtures/meshcore-radio.ts',
     'e2e/electronApp.ts',
     'playwright.config.ts',
   ])('triggers on %s', (file) => {
     expect(triggers(file)).toBe(true);
   });
 
-  it('does not trigger on Meshtastic unit tests alone', () => {
-    expect(triggers('src/renderer/lib/meshtastic/meshtasticAckProof.test.ts')).toBe(false);
+  it('does not trigger on meshcore unit tests alone', () => {
+    expect(triggers('src/renderer/meshcord/chatCommands.test.ts')).toBe(false);
   });
 
   it('uses contents: read permissions only', () => {
@@ -83,7 +83,7 @@ describe('Meshtastic chat E2E PR workflow', () => {
     expect(electronPackages(workflow.jobs.chat.steps)).toEqual(daily);
   });
 
-  it('builds the app and runs only the Meshtastic chat spec under xvfb on Linux', () => {
+  it('builds the app and runs only the meshcord chat spec under xvfb on Linux', () => {
     const job = workflow.jobs.chat;
     expect(job['runs-on']).toBe('ubuntu-24.04');
     const runs = job.steps.map((step) => step.run ?? '');

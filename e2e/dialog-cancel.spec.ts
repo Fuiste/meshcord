@@ -4,11 +4,11 @@ import {
   expectPanelOpen,
   launchApp,
   type LaunchedApp,
-  openAppTab,
   revealSettingInPage,
   stubSaveDialogCanceled,
   teardownApp,
 } from './electronApp';
+import { openTool } from './fixtures/meshcord-navigation';
 
 test.describe('dialog cancel', () => {
   let launched: LaunchedApp;
@@ -23,7 +23,7 @@ test.describe('dialog cancel', () => {
     const restore = await stubSaveDialogCanceled(launched.app);
 
     try {
-      await openAppTab(launched.page);
+      await openTool(launched.page, 'App');
       await revealSettingInPage(launched.page, 'app.support.exportForGitHub');
       // Accessible name is aria-label (appPanel.exportForGitHub), not the visible button text.
       const exportBtn = launched.page.getByRole('button', {

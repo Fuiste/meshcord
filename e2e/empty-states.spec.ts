@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { launchApp, type LaunchedApp, openPanel, teardownApp } from './electronApp';
+import { launchApp, type LaunchedApp, teardownApp } from './electronApp';
+import { openTool } from './fixtures/meshcord-navigation';
 
 test.describe('empty states', () => {
   let launched: LaunchedApp;
@@ -13,14 +14,14 @@ test.describe('empty states', () => {
     launched = await launchApp();
     const { page } = launched;
 
-    await openPanel(page, 'Device', 'Connection');
+    await openTool(page, 'Connection');
     await expect(page.locator('#root')).toBeVisible();
     // Fresh profile: no last-device auto-connect — Connect control remains available.
     await expect(page.getByRole('button', { name: /connect/i }).first()).toBeVisible({
       timeout: 15_000,
     });
 
-    await openPanel(page, 'Chat');
+    await openTool(page, 'Chat');
     await expect(
       page.getByText(/Connect to a device to start chatting|No messages yet/i).first(),
     ).toBeVisible({ timeout: 15_000 });

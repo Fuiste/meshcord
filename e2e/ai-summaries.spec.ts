@@ -3,7 +3,8 @@ import { createServer } from 'node:http';
 import { expect, test } from '@playwright/test';
 
 import type { ElectronAPI } from '../src/shared/electron-api.types';
-import { launchApp, type LaunchedApp, openAppTab, teardownApp } from './electronApp';
+import { launchApp, type LaunchedApp, revealSettingInPage, teardownApp } from './electronApp';
+import { openTool } from './fixtures/meshcord-navigation';
 
 async function seed(launched: LaunchedApp) {
   await launched.page.evaluate(async () => {
@@ -13,33 +14,35 @@ async function seed(launched: LaunchedApp) {
       [2, 'Bob will meet Alice at the north trailhead.'],
       [1, 'Please confirm who has the spare radio.'],
     ] as const)
-      await (window as unknown as { electronAPI: ElectronAPI }).electronAPI.db.saveMessage({
+      await (window as unknown as { electronAPI: ElectronAPI }).electronAPI.db.saveMeshcoreMessage({
         sender_id: sender,
         sender_name: sender === 1 ? 'Alice' : 'Bob',
         payload,
-        channel: 0,
+        channel_idx: 0,
         timestamp: now,
       });
-    await (window as unknown as { electronAPI: ElectronAPI }).electronAPI.db.saveMessage({
+    await (window as unknown as { electronAPI: ElectronAPI }).electronAPI.db.saveMeshcoreMessage({
       sender_id: 99,
       sender_name: 'Other peer',
       payload: 'PRIVATE UNRELATED DM',
-      channel: 0,
+      channel_idx: 0,
       timestamp: now,
-      to: 100,
+      to_node: 100,
     });
   });
 }
 async function openAiSettings(launched: LaunchedApp) {
-  await openAppTab(launched.page);
+  await openTool(launched.page, 'App');
   const section = launched.page.locator('[data-setting-anchor="app.aiProvider"]');
-  await section.locator('summary').click();
+  await revealSettingInPage(launched.page, 'app.aiProvider');
   await section.getByRole('checkbox', { name: 'Enable AI summaries', exact: true }).check();
   await expect(section.getByRole('combobox', { name: 'Engine', exact: true })).toBeVisible();
   return section;
 }
 async function openChat(launched: LaunchedApp) {
   await launched.page.getByRole('button', { name: 'Chat', exact: true }).first().click();
+  const tools = launched.page.getByRole('button', { name: 'Conversation tools', exact: true });
+  if ((await tools.getAttribute('aria-expanded')) !== 'true') await tools.click();
   await expect(launched.page.getByRole('button', { name: 'Catch up', exact: true })).toBeVisible();
 }
 
@@ -79,7 +82,7 @@ test.describe('AI conversation summaries', () => {
       );
       expect(initial.enabled).toBe(false);
       await seed(launched);
-      await openAppTab(launched.page);
+      await openTool(launched.page, 'App');
       await launched.page
         .locator('[data-setting-anchor="app.aiProvider"]')
         .scrollIntoViewIfNeeded();
@@ -105,7 +108,8 @@ test.describe('AI conversation summaries', () => {
       expect(bodies[0]).not.toContain('PRIVATE UNRELATED DM');
       await expect(card).toContainText('Sent to 127.0.0.1');
       await launched.page.screenshot({ path: 'test-results/ai-summary.png' });
-      await openAppTab(launched.page);
+      await openTool(launched.page, 'App');
+      await revealSettingInPage(launched.page, 'app.aiProvider');
       await section.getByRole('checkbox', { name: 'Enable AI summaries', exact: true }).uncheck();
       await launched.page.getByRole('button', { name: 'Chat', exact: true }).first().click();
       await expect(
@@ -135,7 +139,7 @@ test.describe('AI conversation summaries', () => {
       const api = (window as unknown as { electronAPI: ElectronAPI }).electronAPI;
       const now = Date.now();
       for (let index = 0; index < 98; index++) {
-        await api.db.saveMessage({
+        await api.db.saveMeshcoreMessage({
           sender_id: (index % 3) + 1,
           sender_name: ['Alice', 'Bob', 'Charlie'][index % 3],
           payload: [
@@ -143,7 +147,7 @@ test.describe('AI conversation summaries', () => {
             `Update ${index}: Bob will bring two spare radios. The south trailhead still needs a volunteer.`,
             `Question ${index}: Who can confirm the evening repeater coverage from the north trailhead?`,
           ][index % 3],
-          channel: 0,
+          channel_idx: 0,
           timestamp: now - (98 - index) * 1000,
         });
       }

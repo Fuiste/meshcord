@@ -1,7 +1,20 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
-import { closeApp, launchApp, type LaunchedApp, openPanel, teardownApp } from './electronApp';
+import { closeApp, launchApp, type LaunchedApp, teardownApp } from './electronApp';
+import { openTool } from './fixtures/meshcord-navigation';
 import { startMeshcoreRadio } from './fixtures/meshcore-radio';
+
+async function expectJoinedChannel(page: Page) {
+  const drawer = page.getByRole('button', { name: 'conversations', exact: true });
+  if (await drawer.isVisible()) await drawer.click();
+  const channel = page
+    .locator('#meshcord-conversations')
+    .getByRole('button', { name: 'three', exact: true });
+  await channel.click();
+  await expect(
+    page.locator('main').getByRole('heading', { name: 'three', exact: true }),
+  ).toBeVisible();
+}
 
 let launched: LaunchedApp;
 let radio: Awaited<ReturnType<typeof startMeshcoreRadio>>;
@@ -15,16 +28,14 @@ test('repeat add channels: opt-in, private/public, duplicates, retries, busy gua
   radio = await startMeshcoreRadio();
   launched = await launchApp({ retainUserData: true });
   let page = launched.page;
-  await page.getByRole('radio', { name: 'Switch to MeshCore' }).click();
-  await openPanel(page, 'Device', 'Connection');
+  await openTool(page, 'Connection');
   await page.getByRole('radio', { name: 'TCP/IP', exact: true }).click();
   await page.locator('#connection-meshcore-tcp-host').fill('127.0.0.1');
   await page.locator('#connection-meshcore-tcp-port').fill(String(radio.port));
   await page.locator('[data-setting-anchor="connection.radio.connect"]').click();
-  await openPanel(page, 'Chat');
+  await openTool(page, 'Chat');
   const add = page.getByRole('button', { name: '+ Add Channel', exact: true });
   await expect(add).toBeEnabled();
-  await page.getByRole('button', { name: 'Dismiss location prompt for this session' }).click();
   await add.click();
   const dialog = page.getByRole('dialog', { name: 'Add Channel' });
   const name = dialog.getByRole('textbox', { name: 'Name', exact: true });
@@ -165,14 +176,14 @@ test('repeat add channels: opt-in, private/public, duplicates, retries, busy gua
 
   // Added channels survive a renderer reload and an app restart in this test profile.
   await page.reload();
-  await openPanel(page, 'Chat');
-  await expect(page.getByRole('button', { name: '#three', exact: true })).toBeVisible();
+  await openTool(page, 'Chat');
+  await expectJoinedChannel(page);
   const profile = launched.userDataDir;
   await closeApp(launched);
   launched = await launchApp({ userDataDir: profile });
   page = launched.page;
-  await openPanel(page, 'Chat');
-  await expect(page.getByRole('button', { name: '#three', exact: true })).toBeVisible();
+  await openTool(page, 'Chat');
+  await expectJoinedChannel(page);
   expect(launched.crashed).toBe(false);
   expect(launched.didFailLoad).toBe(false);
 });

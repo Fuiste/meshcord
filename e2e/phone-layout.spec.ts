@@ -2,11 +2,6 @@ import { expect, test } from '@playwright/test';
 
 import { launchApp, type LaunchedApp, teardownApp } from './electronApp';
 
-/**
- * Phone-sized window (future iOS / Android builds): the rail becomes a bottom bar with Incident
- * always on it, and More opens the launcher sheet with the protocol switcher. The desktop minimum
- * window size stays 900x600; only this test lowers it.
- */
 test.describe('phone layout', () => {
   let launched: LaunchedApp;
 
@@ -14,7 +9,7 @@ test.describe('phone layout', () => {
     if (launched) await teardownApp(launched);
   });
 
-  test('bottom bar, More sheet and protocol switch at 390x844', async () => {
+  test('conversation drawer, chat, network and all tools fit a 390x844 window', async () => {
     launched = await launchApp();
     const { app, page } = launched;
     await app.evaluate(({ BrowserWindow }) => {
@@ -23,27 +18,23 @@ test.describe('phone layout', () => {
       win?.setContentSize(390, 844);
     });
     const nav = page.getByRole('navigation', { name: 'Application panels' });
-    await expect(nav.getByRole('button', { name: /^More/ })).toBeVisible();
-    await expect(nav.getByRole('button', { name: /^Incident/ })).toBeVisible();
-    await expect(page.getByRole('radiogroup', { name: 'Protocol switcher' })).toHaveCount(0);
-
+    const drawer = page.getByRole('button', { name: 'conversations', exact: true });
+    await expect(drawer).toBeInViewport();
+    await drawer.click();
+    const sidebar = page.locator('#meshcord-conversations');
+    await expect(sidebar).toBeVisible();
+    await sidebar.getByRole('button', { name: 'Contacts', exact: true }).click();
+    await expect(page.locator('[data-panel-anchor="Nodes"]')).toBeVisible();
+    await expect(sidebar).toBeHidden();
     await nav.getByRole('button', { name: /^Chat/ }).click();
-    await expect(nav.getByRole('button', { name: /^Chat/ })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-
-    await nav.getByRole('button', { name: /^More/ }).click();
-    const sheet = page.getByRole('dialog', { name: 'All panels' });
-    await expect(sheet).toBeVisible();
-    await sheet.getByRole('radio', { name: 'Switch to MeshCore' }).click();
-    await expect(sheet.getByRole('radio', { name: 'Switch to MeshCore' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
+    await expect(page.locator('[data-chat-scroll-root]')).toBeVisible();
+    await nav.getByRole('button', { name: 'all tools', exact: true }).click();
+    const sheet = page.locator('[data-panel-launcher]');
+    await expect(sheet).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(sheet.getByRole('textbox')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
-
     const overflowX = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );

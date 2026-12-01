@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { launchApp, type LaunchedApp, openPanel, teardownApp } from './electronApp';
+import { launchApp, type LaunchedApp, teardownApp } from './electronApp';
+import { openTool } from './fixtures/meshcord-navigation';
 
 test.describe('tabs', () => {
   let launched: LaunchedApp;
@@ -13,13 +14,8 @@ test.describe('tabs', () => {
     launched = await launchApp();
     const { page } = launched;
 
-    const panels: { section: string; tab?: string }[] = [
-      { section: 'App' },
-      { section: 'Chat' },
-      { section: 'Monitor', tab: 'Diagnostics' },
-    ];
-    for (const { section, tab } of panels) {
-      await openPanel(page, section, tab);
+    for (const slot of ['App', 'Chat', 'Diagnostics'] as const) {
+      await openTool(page, slot);
       await expect(page.locator('#root')).toBeVisible();
       expect(launched.crashed).toBe(false);
     }
@@ -38,10 +34,7 @@ test.describe('tabs', () => {
       .fill('sniff');
     await page.keyboard.press('Enter');
     await expect(launcher).toBeHidden();
-    await expect(page.getByRole('banner').getByRole('tab', { name: 'Sniffer' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    await expect(page.getByRole('tabpanel', { name: 'Sniffer', exact: true })).toBeVisible();
     expect(launched.crashed).toBe(false);
   });
 });

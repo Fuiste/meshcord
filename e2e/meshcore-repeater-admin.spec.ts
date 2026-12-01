@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
-import { launchApp, type LaunchedApp, openPanel, teardownApp } from './electronApp';
+import { launchApp, type LaunchedApp, teardownApp } from './electronApp';
+import { openTool } from './fixtures/meshcord-navigation';
 import {
   FAR_REPEATER_NAME,
   REPEATER_ADMIN_PASSWORD,
@@ -47,21 +48,13 @@ const trace = (events: RepeaterRadioEvent[]) =>
   );
 
 async function connect(page: Page, port: number) {
-  await page.getByRole('radio', { name: 'Switch to MeshCore' }).click();
-  await openPanel(page, 'Device', 'Connection');
+  await openTool(page, 'Connection');
   await page.getByRole('radio', { name: 'TCP/IP', exact: true }).click();
   await page.locator('#connection-meshcore-tcp-host').fill('127.0.0.1');
   await page.locator('#connection-meshcore-tcp-port').fill(String(port));
   await page.locator('[data-setting-anchor="connection.radio.connect"]').click();
-  await openPanel(page, 'Network', 'Repeaters');
+  await openTool(page, 'Modules');
   await page.getByRole('button', { name: `More actions for ${radio.repeaterName}` }).waitFor();
-  // Optional GPS prompt can cover the Repeaters table on hosts without a fix (seen on macOS CI).
-  await page
-    .getByRole('button', { name: 'Dismiss location prompt for this session' })
-    .click({ timeout: 2_000 })
-    .catch(() => {
-      // catch-no-log-ok location prompt is optional by host GPS state
-    });
 }
 
 /** Choose a row-menu request and answer the admin password dialog if it opens. */

@@ -46,7 +46,9 @@ test('an imported board receipt stays with its assigned physical radio after a d
     app = await launchApp({ userDataDir: profile, retainUserData: true });
     await app.page.locator('.meshcord-footer button').last().click();
     const disconnect = app.page.getByRole('button', { name: 'Disconnect', exact: true });
-    if (await disconnect.isVisible()) await disconnect.click();
+    // The remembered companion reconnects asynchronously while the device view loads.
+    await expect(disconnect).toBeVisible();
+    await disconnect.click();
     await connect(second.port);
     await expect(
       app.page.getByRole('heading', { name: 'No saved boards', exact: true }),

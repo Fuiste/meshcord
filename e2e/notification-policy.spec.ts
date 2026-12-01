@@ -4,11 +4,10 @@ import {
   closeApp,
   disposeUserData,
   launchApp,
-  openAppTab,
-  openPanel,
   revealSettingInPage,
   teardownApp,
 } from './electronApp';
+import { openTool } from './fixtures/meshcord-navigation';
 import { startMeshcoreRadio } from './fixtures/meshcore-radio';
 
 async function probe(page: Page) {
@@ -57,13 +56,12 @@ async function counts(page: Page) {
   );
 }
 async function connect(page: Page, port: number) {
-  await page.getByRole('radio', { name: 'Switch to MeshCore' }).click();
-  await openPanel(page, 'Device', 'Connection');
+  await openTool(page, 'Connection');
   await page.getByRole('radio', { name: 'TCP/IP', exact: true }).click();
   await page.locator('#connection-meshcore-tcp-host').fill('127.0.0.1');
   await page.locator('#connection-meshcore-tcp-port').fill(String(port));
   await page.locator('[data-setting-anchor="connection.radio.connect"]').click();
-  await openPanel(page, 'Chat');
+  await openTool(page, 'Chat');
   await expect(page.getByRole('button', { name: 'Zulu', exact: true })).toBeVisible();
 }
 
@@ -77,7 +75,7 @@ test('mentions, mute/unmute and previews through a synthetic TCP radio, with res
       for (const window of BrowserWindow.getAllWindows()) window.webContents.setAudioMuted(true);
     });
     let page = launched.page;
-    await openAppTab(page);
+    await openTool(page, 'App');
     await revealSettingInPage(page, 'app.notifications.mode');
     const mode = page.getByRole('combobox', { name: 'Chat notifications', exact: true });
     await expect(mode).toHaveValue('all');
@@ -98,6 +96,7 @@ test('mentions, mute/unmute and previews through a synthetic TCP radio, with res
     radio.receiveChannel(0, 'Other: @[Test Radio] check in', timestamp + 2);
     await expect.poll(async () => page.getByText('check in', { exact: false }).count()).toBe(1);
     expect((await counts(page)).previews).toHaveLength(1);
+    await page.getByRole('button', { name: 'Conversation tools' }).click();
     await page.getByRole('button', { name: 'Mute this conversation', exact: true }).last().click();
     await expect(
       page.getByRole('button', { name: 'Unmute this conversation', exact: true }).last(),
@@ -115,7 +114,7 @@ test('mentions, mute/unmute and previews through a synthetic TCP radio, with res
     await page.getByRole('button', { name: 'Mute this conversation', exact: true }).last().click();
     // A room that was never joined is opened from Network > Room servers, which lands on its
     // login card in Chat > Rooms.
-    await openPanel(page, 'Network', 'Room servers');
+    await openTool(page, 'RoomServers');
     await page.getByRole('button', { name: 'Open Alpha Room', exact: true }).click();
     await page.getByRole('button', { name: 'Continue read-only', exact: true }).click();
     await expect(
@@ -132,7 +131,7 @@ test('mentions, mute/unmute and previews through a synthetic TCP radio, with res
     await launched.app.evaluate(({ BrowserWindow }) => {
       for (const window of BrowserWindow.getAllWindows()) window.webContents.setAudioMuted(true);
     });
-    await openAppTab(page);
+    await openTool(page, 'App');
     await revealSettingInPage(page, 'app.notifications.mode');
     await expect(
       page.getByRole('combobox', { name: 'Chat notifications', exact: true }),
@@ -152,7 +151,8 @@ test('mentions, mute/unmute and previews through a synthetic TCP radio, with res
     await page
       .getByRole('combobox', { name: 'Chat notifications', exact: true })
       .selectOption('all');
-    await openPanel(page, 'Chat');
+    await openTool(page, 'Chat');
+    await page.getByRole('button', { name: 'Conversation tools' }).click();
     await expect(
       page.getByRole('button', { name: 'Unmute this conversation', exact: true }).last(),
     ).toBeVisible();

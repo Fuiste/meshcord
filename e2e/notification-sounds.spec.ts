@@ -8,13 +8,13 @@ import {
   closeApp,
   disposeUserData,
   launchApp,
-  openAppTab,
   revealSettingInPage,
   teardownApp,
 } from './electronApp';
+import { openTool } from './fixtures/meshcord-navigation';
 
 async function openNotificationTones(page: Page): Promise<void> {
-  await openAppTab(page);
+  await openTool(page, 'App');
   await revealSettingInPage(page, 'app.notifications.sounds');
 }
 

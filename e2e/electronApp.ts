@@ -15,7 +15,11 @@ import {
 } from '@playwright/test';
 
 /** Playwright is always invoked from the repository root (`pnpm run test:e2e`). */
-export const repoRoot = process.cwd();
+export const repoRoot = path.resolve(
+  process.env.MESH_E2E_USE_CASCADIA_REFERENCE === '1'
+    ? (process.env.MESH_CASCADIA_REFERENCE_ROOT ?? process.cwd())
+    : process.cwd(),
+);
 
 const MAIN_ENTRY = path.join(repoRoot, 'dist-electron', 'main', 'index.js');
 
@@ -469,4 +473,28 @@ export async function revealSettingInPage(page: Page, anchorId: string): Promise
 /** Visible tabpanel, named by its sub-tab (or by the section title for single-panel sections). */
 export async function expectPanelOpen(page: Page, name: string): Promise<void> {
   await expect(page.getByRole('tabpanel', { name: navName(name) })).toBeVisible();
+}
+
+export async function resizeChatWindow({ app, page }: LaunchedApp, width: number, height: number) {
+  await app.evaluate(
+    ({ BrowserWindow }, size) => {
+      const win = BrowserWindow.getAllWindows()[0];
+      if (!win) throw new Error('Missing app window');
+      win.setMinimumSize(320, 600);
+      win.setContentSize(size.width, size.height);
+    },
+    { width, height },
+  );
+  await expect
+    .poll(async () => {
+      const actual = await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].getContentSize(),
+      );
+      return page.evaluate(
+        ([width, height]) => innerWidth === width && innerHeight === height,
+        actual,
+      );
+    })
+    .toBe(true);
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
 }
