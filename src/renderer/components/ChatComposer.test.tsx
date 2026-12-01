@@ -1,8 +1,9 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 
+import { useChatMacroShortcuts } from '@/renderer/hooks/useChatMacroShortcuts';
 import { hydrateAxeThemeColors } from '@/renderer/lib/a11yTestHelpers';
 import { MESHTASTIC_PAYLOAD_LIMIT } from '@/renderer/lib/chatComposerLimits';
 import {
@@ -19,6 +20,10 @@ import { meshcoreChannelScopeKey } from '@/renderer/lib/meshcoreChannelScope';
 import { resetMeshcoreSendRateForTests } from '@/renderer/lib/meshcoreSendRateNotice';
 import { resetMeshtasticTextSendPacingForTests } from '@/renderer/lib/meshtasticTextSendPacing';
 import { MESHTASTIC_TEXT_CHUNK_SEND_INTERVAL_MS } from '@/renderer/lib/timeConstants';
+import {
+  resetChatMacrosStoreForTests,
+  useChatMacrosStore,
+} from '@/renderer/stores/chatMacrosStore';
 import { useReticulumVoiceMemoStore } from '@/renderer/stores/reticulumVoiceMemoStore';
 
 import { ChatComposer } from './ChatComposer';
@@ -37,6 +42,8 @@ vi.mock('react-i18next', () => ({
         'chatPanel.emojiButton': 'Emoji',
         'chatPanel.insertEmoji': 'Insert emoji',
         'chatPanel.markdownToolbar': 'Markdown formatting',
+        'chatMacros.toolbarAria': 'Message macros',
+        'chatPanel.attachment.attachAria': 'Attach file or photo',
         'chatPanel.markdownBold': 'Bold',
         'chatPanel.markdownItalic': 'Italic',
         'chatPanel.markdownStrike': 'Strikethrough',
@@ -153,6 +160,50 @@ describe('ChatComposer', () => {
     );
     hydrateAxeThemeColors(container);
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('keeps shortcuts, drafts and packet warnings usable with workspace tools closed', async () => {
+    const user = userEvent.setup();
+    resetChatMacrosStoreForTests();
+    useChatMacrosStore.getState().setSlotText(0, 'field check');
+    renderHook(useChatMacroShortcuts);
+    const { container } = render(
+      <ChatComposer
+        protocol="meshcore"
+        viewKey="ch:3"
+        isConnected
+        presentation="conversation"
+        placeholder="Message #field"
+        onSendChunk={vi.fn()}
+        mediaControls={<button type="button">Check radio2</button>}
+      />,
+    );
+    const input = screen.getByRole('textbox', { name: 'Message #field' });
+    Object.defineProperty(input, 'checkVisibility', { value: () => true });
+    const media = screen.getByRole('button', { name: 'Attach file or photo' });
+    const tools = screen.getByRole('button', { name: /Markdown formatting.*Message macros/ });
+    try {
+      expect(tools).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('button', { name: 'Bold' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Check radio2' })).toBeNull();
+      await user.click(input);
+      await user.keyboard('{F1}');
+      expect(input).toHaveValue('field check');
+      await user.click(media);
+      expect(screen.getByRole('button', { name: 'Check radio2' })).toBeVisible();
+      await user.click(tools);
+      expect(screen.getByRole('button', { name: 'Bold' })).toBeVisible();
+      expect(media).toHaveAttribute('aria-expanded', 'false');
+      expect(input).toHaveValue('field check');
+      await user.click(tools);
+      fireEvent.change(input, { target: { value: 'a'.repeat(200) } });
+      expect(await screen.findByRole('note')).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+      hydrateAxeThemeColors(container);
+      expect(await axe(container)).toHaveNoViolations();
+    } finally {
+      act(resetChatMacrosStoreForTests);
+    }
   });
 
   it('has no axe violations with the meshcore over-limit callout visible', async () => {
