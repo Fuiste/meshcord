@@ -808,12 +808,6 @@ describe('meshcoreConnSideEffects disconnected handler (regression)', () => {
 });
 
 describe('useMeshcoreRuntime prepareRfConnect driver teardown (regression)', () => {
-  it('awaits ConnectionDriver.disconnect before starting a new connect', () => {
-    expect(RUNTIME_SOURCE).toMatch(
-      /prepareRfConnect[\s\S]{0,2500}await connectionDriver\.disconnect\(driverIdentity\)/,
-    );
-  });
-
   it('clears explicit-disconnect and reconnect refs when starting a new connect (Meshtastic parity)', () => {
     const prepareBody = extractUseCallbackBody(RUNTIME_SOURCE, 'prepareRfConnect');
     expect(prepareBody).toContain('meshcoreExplicitDisconnectRef.current = false');

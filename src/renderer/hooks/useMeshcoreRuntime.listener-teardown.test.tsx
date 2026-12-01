@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { touch } from '@/shared/touch';
 
+import {
+  beginMeshcoreCliReplyHold,
+  meshcoreCliReplyHoldActive,
+} from '../lib/meshcoreRepeaterRpcInFlight';
+
 const getSelfInfoMock = vi.fn();
 const getContactsMock = vi.fn();
 const getChannelsMock = vi.fn();
@@ -24,6 +29,7 @@ const MESHCORE_PERSISTENT_CONN_EVENTS = [
 /** Narrow type for the vi.mock WebSerialConnection instance (class is not visible at module scope). */
 interface MeshSerialMockConn {
   persistentListenerCount(): number;
+  close(): Promise<void>;
   emit(event: string | number, ...args: unknown[]): undefined;
 }
 
@@ -251,7 +257,7 @@ describe('useMeshcoreRuntime connection listener teardown', () => {
     expect(conn!.persistentListenerCount()).toBe(0);
   });
 
-  it('tears down listeners on the previous connection when connect replaces it', async () => {
+  it('releases the old CLI hold and awaits the old transport close before opening its replacement', async () => {
     const port1 = makeMockSerialPort();
     const port2 = makeMockSerialPort();
     const requestPort = vi.fn().mockResolvedValueOnce(port1).mockResolvedValueOnce(port2);
@@ -272,15 +278,37 @@ describe('useMeshcoreRuntime connection listener teardown', () => {
     const firstConn = lastMeshSerialMock.current;
     expect(firstConn).not.toBeNull();
     expect(firstConn!.persistentListenerCount()).toBeGreaterThan(0);
+    beginMeshcoreCliReplyHold();
+    expect(meshcoreCliReplyHoldActive()).toBe(true);
+    let finishClose!: () => void;
+    const closed = new Promise<void>((resolve) => {
+      finishClose = resolve;
+    });
+    const previousClose = vi.spyOn(firstConn!, 'close').mockReturnValueOnce(closed);
+    const bridgeDisconnect = vi.mocked(window.electronAPI.meshcore.tcp.disconnect);
+    const disconnectsBeforeReplacement = bridgeDisconnect.mock.calls.length;
 
     await act(async () => {
-      await result.current.connect('serial');
+      const replacing = result.current.connect('serial');
+      try {
+        await waitFor(() => {
+          expect(previousClose).toHaveBeenCalledTimes(1);
+        });
+        expect(meshcoreCliReplyHoldActive()).toBe(false);
+        expect(firstConn!.persistentListenerCount()).toBe(0);
+        expect(bridgeDisconnect).toHaveBeenCalledTimes(disconnectsBeforeReplacement);
+        expect(requestPort).toHaveBeenCalledTimes(1);
+      } finally {
+        finishClose();
+        await replacing;
+      }
     });
     await waitFor(() => {
       expect(result.current.state.status).toBe('configured');
     });
 
-    expect(firstConn!.persistentListenerCount()).toBe(0);
+    expect(requestPort).toHaveBeenCalledTimes(2);
+    expect(bridgeDisconnect).toHaveBeenCalledTimes(disconnectsBeforeReplacement + 1);
     expect(lastMeshSerialMock.current).not.toBe(firstConn);
     expect(lastMeshSerialMock.current!.persistentListenerCount()).toBeGreaterThan(0);
   });

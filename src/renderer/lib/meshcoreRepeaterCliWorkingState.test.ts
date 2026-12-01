@@ -67,7 +67,7 @@ describe('meshcore repeater CLI working state', () => {
 
   it.each([
     ['handleMeshcoreConnectionLost', 'meshcoreRfReconnectRef.current.onLinkLost()'],
-    ['prepareRfConnect', 'await connectionDriver.disconnect'],
+    ['prepareRfConnect', 'connRef.current = null;'],
   ])('clears the superseded CLI session in %s before reconnecting', (callback, boundary) => {
     const body = extractUseCallbackBody(RUNTIME_SOURCE, callback);
     const generationIdx = body.indexOf('meshcoreSetupGenerationRef.current += 1;');
