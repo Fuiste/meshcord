@@ -40,7 +40,10 @@ function subscribe(protocol: MeshProtocol, listener: () => void) {
 }
 
 /** Mount once from App so background MQTT alerts use the same identity as the bells. */
-export function useConversationMuteMqttIdentity() {
+const mqttProtocols = ['meshtastic', 'meshcore'] as const;
+export function useConversationMuteMqttIdentity(
+  protocols: readonly ('meshtastic' | 'meshcore')[] = mqttProtocols,
+) {
   useEffect(() => {
     let disposed = false;
     const revisions = new Map<MeshProtocol, number>();
@@ -50,11 +53,11 @@ export function useConversationMuteMqttIdentity() {
       notifyMutedViewsChanged(protocol);
     };
     const unsubscribe = window.electronAPI.mqtt.onClientId(({ protocol, clientId }) => {
-      if (disposed) return;
+      if (disposed || !protocols.some((selected) => selected === protocol)) return;
       revisions.set(protocol, (revisions.get(protocol) ?? 0) + 1);
       update(protocol, clientId);
     });
-    for (const protocol of ['meshtastic', 'meshcore'] as const) {
+    for (const protocol of protocols) {
       const revision = revisions.get(protocol) ?? 0;
       void window.electronAPI.mqtt
         .getClientId(protocol)
@@ -69,7 +72,7 @@ export function useConversationMuteMqttIdentity() {
       disposed = true;
       unsubscribe();
     };
-  }, []);
+  }, [protocols]);
 }
 
 export function useConversationMutes(protocol: MeshProtocol) {

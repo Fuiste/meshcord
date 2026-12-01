@@ -22,13 +22,13 @@ import MarkerClusterGroup from 'react-leaflet-cluster';
 import { MAPS_DOCS_URL } from '@/shared/docsSite';
 import { MESHCOM_MESHMAP_URL } from '@/shared/meshcomConstants';
 
-import type { LocationFilter } from '../App';
 import { useMapBasemap } from '../hooks/useMapBasemap';
 import {
   formatCoordPair,
   latestPositionHistoryPoint,
   resolveNodeMapPosition,
 } from '../lib/coordUtils';
+import type { LocationFilter } from '../lib/desktopViewTypes';
 import {
   filterDiagnosticRowsForProtocol,
   getRoutingRowForNode,

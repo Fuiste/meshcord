@@ -168,6 +168,21 @@ describe('startAutoResend', () => {
     expect(hasMessage(identityId, '1')).toBe(true);
   });
 
+  it('keeps a failed DM on its original radio when a reusable transport slot changes owner', () => {
+    stop();
+    const slot = identityFor('meshcore');
+    let radio = 'radio-a';
+    stop = startAutoResend(send, protocolOf, () => radio);
+    addMessage(slot, dm('17'));
+    setStatus(slot, '17', 'failed');
+    expect(useAutoResendStore.getState().entries[autoResendKey('meshcore', '17')]).toBeDefined();
+    radio = 'radio-b';
+    vi.advanceTimersByTime(AUTO_RESEND_DELAYS_MS[0]);
+    expect(send).not.toHaveBeenCalled();
+    expect(hasMessage(slot, '17')).toBe(true);
+    expect(useAutoResendStore.getState().entries).toEqual({});
+  });
+
   it('advances attempt + backoff when send fails immediately inside sendFn (sending→failed)', () => {
     // Mirrors MeshCore DM auto-resend when companion send fails before ACK (e.g. missing key):
     // addMessage(sending) then updateMessageStatus(failed) run inside sendFn, before it returns.

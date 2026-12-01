@@ -336,9 +336,9 @@ async function processNewMessages(
  * audit log, severity-aware alerts, optional RF rebroadcast.
  */
 export function useMecpAlertWatcher(
-  meshtastic: MecpWatcherProtocolSlice,
-  meshcore: MecpWatcherProtocolSlice,
-  reticulum: MecpWatcherProtocolSlice,
+  first: MecpWatcherProtocolSlice,
+  second?: MecpWatcherProtocolSlice,
+  third?: MecpWatcherProtocolSlice,
 ): void {
   const seenRef = useRef<Set<string> | null>(null);
   const alertedRef = useRef<Set<string>>(new Set());
@@ -350,7 +350,8 @@ export function useMecpAlertWatcher(
   useEffect(() => {
     if (seededRef.current) return;
     const seed = new Set<string>();
-    for (const slice of [meshtastic, meshcore, reticulum]) {
+    for (const slice of [first, second, third]) {
+      if (!slice) continue;
       for (const msg of slice.messages) {
         seed.add(messageDedupKey(slice.protocol, msg.id));
         seedIncidentFromHistory(slice, msg);
@@ -358,7 +359,7 @@ export function useMecpAlertWatcher(
     }
     seenRef.current = seed;
     seededRef.current = true;
-  }, [meshtastic, meshcore, reticulum]);
+  }, [first, second, third]);
 
   useEffect(() => {
     const seen = seenRef.current;
@@ -366,9 +367,9 @@ export function useMecpAlertWatcher(
     const alerted = alertedRef.current;
     const inFlight = inFlightRef.current;
     void (async () => {
-      await processNewMessages(seen, alerted, inFlight, meshtastic);
-      await processNewMessages(seen, alerted, inFlight, meshcore);
-      await processNewMessages(seen, alerted, inFlight, reticulum);
+      for (const slice of [first, second, third]) {
+        if (slice) await processNewMessages(seen, alerted, inFlight, slice);
+      }
     })();
-  }, [meshtastic.messages, meshcore.messages, reticulum.messages, meshtastic, meshcore, reticulum]);
+  }, [first, second, third]);
 }

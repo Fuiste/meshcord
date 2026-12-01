@@ -67,6 +67,8 @@ export type AutoResendSendFn = (
 interface TrackedOutbound {
   identityId: IdentityId;
   protocol: MeshProtocol;
+  /** Live sender identity captured before the first transmission. */
+  senderScope: string;
   /** Automatic resends already spent on this message's lineage. */
   resendsUsed: number;
   /** Store id of the lineage's first send, before any re-key or resend. */
@@ -125,6 +127,7 @@ const tracked = new Map<string, TrackedOutbound>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 let sendFn: AutoResendSendFn | null = null;
 let resolveProtocol: (identityId: IdentityId) => MeshProtocol | null = () => null;
+let resolveSenderScope: (identityId: IdentityId) => string | undefined = (id) => id;
 /**
  * Lineage for the in-flight `sendFn` call from {@link fireResend}. The message-store
  * `sending` event runs inside `sendFn` (before it returns), and without this would seed
@@ -136,7 +139,10 @@ let pendingResendLineage: TrackedOutbound | null = null;
 function trackOutbound(key: string, value: TrackedOutbound): void {
   if (tracked.size >= MAX_TRACKED_OUTBOUND && !tracked.has(key)) {
     const oldest = tracked.keys().next();
-    if (!oldest.done) tracked.delete(oldest.value);
+    if (!oldest.done) {
+      tracked.delete(oldest.value);
+      clearEntry(oldest.value);
+    }
   }
   tracked.set(key, value);
 }
@@ -210,12 +216,15 @@ function fireResend(key: string): void {
   clearEntry(key);
   if (!entry || !sendFn) return;
   const record = recordFor(entry.identityId, entry.messageId);
-  const info: TrackedOutbound = tracked.get(key) ?? {
-    identityId: entry.identityId,
-    protocol: entry.protocol,
-    resendsUsed: entry.attempt - 1,
-    originId: entry.messageId,
-  };
+  const info = tracked.get(key);
+  if (!info) return;
+  if (
+    resolveProtocol(info.identityId) !== info.protocol ||
+    resolveSenderScope(info.identityId) !== info.senderScope
+  ) {
+    tracked.delete(key);
+    return;
+  }
   // Superseded meanwhile (manual Resend, Reticulum announce resend, late ACK).
   if (record?.status !== 'failed') {
     // Keep tracking while status is somehow `sending` again; drop missing/acked rows.
@@ -227,10 +236,8 @@ function fireResend(key: string): void {
   }
   tracked.delete(key);
   const nextLineage: TrackedOutbound = {
-    identityId: entry.identityId,
-    protocol: entry.protocol,
+    ...info,
     resendsUsed: entry.attempt,
-    originId: info.originId,
   };
   let newId: string | undefined;
   pendingResendLineage = nextLineage;
@@ -343,9 +350,11 @@ function onRenamed(identityId: IdentityId, fromId: string, toId: string): void {
 export function startAutoResend(
   send: AutoResendSendFn,
   protocolOf: (identityId: IdentityId) => MeshProtocol | null,
+  senderScopeOf: (identityId: IdentityId) => string | undefined = (id) => id,
 ): () => void {
   sendFn = send;
   resolveProtocol = protocolOf;
+  resolveSenderScope = senderScopeOf;
   const unsubEvents = subscribeMessageStoreEvents((event) => {
     if (event.type === 'renamed') {
       onRenamed(event.identityId, event.fromId, event.toId);
@@ -357,19 +366,21 @@ export function startAutoResend(
     if (protocol == null || !isAutoResendEligible(protocol, record)) return;
     const key = autoResendKey(protocol, record.id);
     if (!tracked.has(key)) {
+      const senderScope = senderScopeOf(event.identityId);
+      if (!senderScope) return;
       const lineage = pendingResendLineage;
+      const sameSender =
+        lineage?.protocol === protocol &&
+        lineage.identityId === event.identityId &&
+        lineage.senderScope === senderScope;
       trackOutbound(
         key,
-        lineage?.protocol === protocol
-          ? {
-              identityId: event.identityId,
-              protocol,
-              resendsUsed: lineage.resendsUsed,
-              originId: lineage.originId,
-            }
+        sameSender
+          ? lineage
           : {
               identityId: event.identityId,
               protocol,
+              senderScope,
               resendsUsed: 0,
               originId: record.id,
             },

@@ -19,7 +19,6 @@ import { SETTINGS_DOCS_URL } from '@/shared/docsSite';
 import { powerSaveModeFromStored } from '@/shared/powerSavePolicy';
 import type { SupportBundleMode } from '@/shared/support-bundle.types';
 
-import type { LocationFilter } from '../App';
 import {
   getAppSettingsRaw,
   getOperationalAlertSettings,
@@ -28,6 +27,7 @@ import {
 } from '../lib/appSettingsStorage';
 import { formatCoordPair } from '../lib/coordUtils';
 import { DEFAULT_APP_SETTINGS_SHARED } from '../lib/defaultAppSettings';
+import type { LocationFilter } from '../lib/desktopViewTypes';
 import {
   enabledProtocolsFrom,
   MESHCORD_PROTOCOLS,
@@ -288,7 +288,7 @@ interface Props {
   messageCount: number;
   channels: { index: number; name: string }[];
   myNodeNum: number | null;
-  onLocationFilterChange: (f: LocationFilter) => void;
+  onLocationFilterChange?: (f: LocationFilter) => void;
   ourPosition?: OurPosition | null;
   onRefreshGps?: () => void;
   /** Re-resolve our position in the active runtime after the saved location changes. */
@@ -589,7 +589,7 @@ export default function AppPanel({
   );
 
   useEffect(() => {
-    onLocationFilterChange({
+    onLocationFilterChange?.({
       enabled: settings.distanceFilterEnabled,
       maxDistance: settings.distanceFilterMax,
       unit: settings.distanceUnit,
@@ -2378,11 +2378,10 @@ export default function AppPanel({
                       {t(meta.descriptionKey)}
                     </div>
                   </div>
-                  {/* Phones (under md, SHELL_COMPACT_QUERY): wraps rather than scrolling on its
-                      own (no nested strips, #356), and the 18rem basis drops the swatches below
-                      the label. From md up the row stays on one line, as on desktop before. */}
+                  {/* Keep the palette together beside the label when space permits. A narrower panel
+                      moves it below the label, then wraps buttons at the panel's actual width. */}
                   <div
-                    className="flex max-w-full min-w-0 flex-[1_1_18rem] flex-wrap gap-1 py-0.5 md:flex-1 md:flex-nowrap"
+                    className="flex max-w-full min-w-0 flex-[1_1_52rem] flex-wrap gap-1 py-0.5"
                     role="group"
                     aria-labelledby={`theme-color-heading-${meta.key}`}
                   >

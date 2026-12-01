@@ -61,12 +61,31 @@ export function FirmwareUpdateNotifier({
   activeProtocol,
   onResult,
 }: FirmwareUpdateNotifierProps) {
+  return (
+    <DeviceFirmwareNotifier
+      activeProtocol={activeProtocol}
+      activeState={selectByProtocol(deviceStateByProtocol, activeProtocol)}
+      activeCapabilities={selectByProtocol(capabilitiesByProtocol, activeProtocol)}
+      onResult={onResult}
+    />
+  );
+}
+
+export function DeviceFirmwareNotifier({
+  activeProtocol,
+  activeState,
+  activeCapabilities,
+  onResult,
+}: {
+  activeProtocol: MeshProtocol;
+  activeState: DeviceState;
+  activeCapabilities: ProtocolCapabilities;
+  onResult: FirmwareUpdateNotifierProps['onResult'];
+}) {
   const { t } = useTranslation();
   const { addToast } = useToast();
   // One latch per protocol. A shared boolean let MeshCore's toast suppress Meshtastic's.
   const toastShownRef = useRef<Partial<Record<MeshProtocol, boolean>>>({});
-  const activeState = selectByProtocol(deviceStateByProtocol, activeProtocol);
-  const activeCapabilities = selectByProtocol(capabilitiesByProtocol, activeProtocol);
 
   useEffect(() => {
     const { status, firmwareVersion } = activeState;

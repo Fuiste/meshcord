@@ -379,7 +379,7 @@ describe('AppPanel: theme presets', () => {
   it('wraps the swatches of each colour row on phones and keeps one line on desktop', async () => {
     // A row of 27 swatches is about 750px, so under 768px (SHELL_COMPACT_QUERY, Tailwind md) it
     // must wrap; a nested overflow-x-auto strip is not an option (App.test.tsx, issue #356).
-    // From md up the row keeps the single-line layout desktop had before.
+    // Available space in the settings panel governs wrapping.
     render(
       <ToastProvider>
         <AppPanel {...defaultProps} />
@@ -394,8 +394,7 @@ describe('AppPanel: theme presets', () => {
       const classes = row.className.split(/\s+/);
       expect(classes).toContain('flex-wrap');
       expect(classes).not.toContain('flex-nowrap');
-      expect(classes).toContain('md:flex-nowrap');
-      expect(classes).toContain('md:flex-1');
+      expect(classes).not.toContain('md:flex-nowrap');
     }
   });
 
