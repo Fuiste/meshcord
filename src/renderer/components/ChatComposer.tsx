@@ -26,6 +26,7 @@ import {
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
+import { useChatDraftInput } from '@/renderer/hooks/useChatDraftInput';
 import { useFloodScopeOverride } from '@/renderer/hooks/useFloodScopeOverride';
 import { BUNDLED_EMOJI_DATA_SOURCE } from '@/renderer/lib/bundledEmojiData';
 import {
@@ -75,7 +76,6 @@ import {
   clearDraft,
   FLOOD_SCOPE_OVERRIDE_UNSCOPED,
   loadDraftsInitial,
-  saveDraft,
   saveFloodScopeOverride,
 } from '../lib/chatPanelProtocolStorage';
 import {
@@ -359,7 +359,7 @@ export function ChatComposer({
     (s) => showMacros && !s.collapsed && resolveChatMacroSize(s.size) === 'small',
   );
 
-  const [input, setInput] = useState('');
+  const [input, setInput] = useChatDraftInput(protocol, viewKey);
   const scopeKey = floodScopeStorageKey === undefined ? viewKey : floodScopeStorageKey;
   const floodScopeOverride = useFloodScopeOverride(
     protocol,
@@ -610,41 +610,9 @@ export function ChatComposer({
 
   const queueOutbox = queueOutboxProp ?? noopQueue;
 
-  // The effect below only saves on a view switch. The compact conversation layout unmounts the
-  // composer when the list is shown (Back to rooms, or narrowing the window), so save the current
-  // view's draft on unmount too.
   useEffect(() => {
-    const latest = { viewKey: prevViewKeyRef, input: inputValueRef };
-    return () => {
-      const key = latest.viewKey.current;
-      if (key === null) return;
-      const text = latest.input.current;
-      if (text.trim()) {
-        saveDraft(protocol, key, text);
-      } else {
-        clearDraft(protocol, key);
-      }
-    };
-  }, [protocol]);
-
-  // Draft persistence: save/restore when viewKey changes
-  useEffect(() => {
-    const prevKey = prevViewKeyRef.current;
-    if (prevKey !== null && prevKey !== viewKey) {
-      const currentInput = inputValueRef.current;
-      if (currentInput.trim()) {
-        saveDraft(protocol, prevKey, currentInput);
-      } else {
-        clearDraft(protocol, prevKey);
-      }
-    }
     prevViewKeyRef.current = viewKey;
-    const drafts = loadDraftsInitial(protocol);
-    const nextDraft = drafts[viewKey] ?? '';
     const heldSendError = takeHeldSendError(protocol, viewKey);
-    // Avoid a queued no-op restore overriding a reply seed applied by the next render.
-
-    if (inputValueRef.current !== nextDraft) setInput(nextDraft);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- restore per-view draft and mention UI on tab switch
     setMentionQuery(null);
     setChatActionError(heldSendError !== undefined ? { message: heldSendError, viewKey } : null);
@@ -670,7 +638,7 @@ export function ChatComposer({
         const message = takeHeldSendError(protocol, viewKey);
         if (message !== undefined) setChatActionError({ message, viewKey });
       }),
-    [protocol, viewKey],
+    [protocol, viewKey, setInput],
   );
 
   // Apply nicklist `/msg` seeds without an effect (avoids set-state-in-effect).
@@ -712,29 +680,20 @@ export function ChatComposer({
         textarea?.setSelectionRange(newCursor, newCursor);
       });
     },
-    [clearMentionCycle, maxInputLength, mentionAdapter, mentionTriggerPos, mentionQuery],
+    [clearMentionCycle, maxInputLength, mentionAdapter, mentionTriggerPos, mentionQuery, setInput],
   );
 
   const clearSentDraft = useCallback(
     (draftSnapshot: string) => {
-      // `viewKey` is the view the send started in. If the composer has left it since (an RRC /msg
-      // opens its DM before resolving; the compact layout unmounts the composer on Back to list),
-      // the switch or unmount already saved the sent text as that view's draft, so clear the
-      // stored copy and tell any composer now showing that view, which may have loaded it.
+      // A send may finish after switching or closing the view. Only remove the draft it sent.
       if (!mountedRef.current || prevViewKeyRef.current !== viewKey) {
         if (loadDraftsInitial(protocol)[viewKey] === draftSnapshot) clearDraft(protocol, viewKey);
         announceLateSend(protocol, viewKey, draftSnapshot);
         return;
       }
-      setInput((prev) => {
-        if (prev === draftSnapshot) {
-          clearDraft(protocol, viewKey);
-          return '';
-        }
-        return prev;
-      });
+      setInput((prev) => (prev === draftSnapshot ? '' : prev));
     },
-    [protocol, viewKey],
+    [protocol, viewKey, setInput],
   );
 
   const dismissMeshcoreFastSendWarn = useCallback(() => {
@@ -1091,7 +1050,7 @@ export function ChatComposer({
       });
       return true;
     },
-    [canTypeInComposer, maxInputLength, sending, suppressLimits],
+    [canTypeInComposer, maxInputLength, sending, suppressLimits, setInput],
   );
 
   const applyMacro = useCallback(
@@ -1174,7 +1133,7 @@ export function ChatComposer({
         el.setSelectionRange(wrapped.selectionStart, wrapped.selectionEnd);
       });
     },
-    [clearMentionCycle, disabled],
+    [clearMentionCycle, disabled, setInput],
   );
 
   useEffect(() => {
@@ -1434,6 +1393,7 @@ export function ChatComposer({
       mentionSelectedIdx,
       mentionTabCycleIndex,
       mentionTriggerPos,
+      setInput,
     ],
   );
 
@@ -1460,7 +1420,7 @@ export function ChatComposer({
     return () => {
       el.removeEventListener('emoji-click', handler);
     };
-  }, [maxInputLength, showComposePicker]);
+  }, [maxInputLength, showComposePicker, setInput]);
 
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
