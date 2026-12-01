@@ -17,6 +17,32 @@ const result = {
 };
 
 describe('cascadia profile transfer', () => {
+  it.each([
+    ['{}', { 'ch:0': 'upstream', 'dm:2': 'upstream dm' }],
+    ['{"ch:0":"local"}', { 'ch:0': 'local', 'dm:2': 'upstream dm' }],
+  ] as const)(
+    'imports each missing draft into %s and preserves local edits on retry',
+    async (existing, expected) => {
+      const key = 'mesh-client:drafts:meshcore';
+      const entries = new Map<string, string>([[key, existing]]);
+      const storage = {
+        getItem: (k: string) => entries.get(k) ?? null,
+        setItem: vi.fn((k: string, v: string) => {
+          entries.set(k, v);
+        }),
+      };
+      const read = () =>
+        Promise.resolve({
+          ...result,
+          boardEntries: [[key, '{"ch:0":"upstream","dm:2":"upstream dm"}'] as const],
+        });
+      await Effect.runPromise(importCascadiaProfile(read, storage));
+      await Effect.runPromise(importCascadiaProfile(read, storage));
+      expect(JSON.parse(entries.get(key)!)).toEqual(expected);
+      expect(storage.setItem).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('merges allowed entries without overwriting meshcord preferences', async () => {
     const entries = new Map([[directoryKey, 'meshcord boards']]);
     const storage = {
@@ -45,6 +71,30 @@ describe('cascadia profile transfer', () => {
     expect(failed.stage).toBe('read');
     expect(storage.setItem).not.toHaveBeenCalled();
   });
+  it.each(['mesh-client:lastRead:meshcore', 'mesh-client:roomsLastRead:meshcore'])(
+    'merges the latest per-view marks for %s',
+    async (key) => {
+      const entries = new Map([[key, '{"0":42,"3":3}']]);
+      const storage = {
+        getItem: (k: string) => entries.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          entries.set(k, v);
+        },
+      };
+      const read = () =>
+        Promise.resolve({
+          ...result,
+          boardEntries: [[key, '{"0":7,"3":10,"9":5,"invalid":"no"}'] as const],
+        });
+      const adopt = vi.fn();
+      await Effect.runPromise(importCascadiaProfile(read, storage, adopt));
+      expect(JSON.parse(entries.get(key)!)).toEqual({ 0: 42, 3: 10, 9: 5 });
+      expect(adopt).toHaveBeenCalledExactlyOnceWith(
+        key.includes('roomsLastRead') ? 'rooms' : 'chat',
+        { 0: 7, 3: 10, 9: 5 },
+      );
+    },
+  );
 
   it('identifies partial preference writes so the user can retry', async () => {
     const storage = {

@@ -100,16 +100,28 @@ describe('renderer origin protocol', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it('rejects a symlink to a file or directory outside the renderer root', async () => {
-    await writeFile(path.join(temporary, 'secret.txt'), 'private');
-    await symlink(path.join(temporary, 'secret.txt'), path.join(distRoot, 'secret.txt'), 'file');
-    await symlink(temporary, path.join(distRoot, 'outside'), 'junction');
-    const handler = createRendererOriginProtocolHandler({ distRoot, fetchImpl });
-    for (const asset of ['secret.txt', 'outside/secret.txt']) {
-      const response = await handler(new Request(`mesh-client://renderer/${asset}`));
-      expect(response.status).toBe(404);
-      expectIsolationHeaders(response);
+  it.for(['file', 'junction'] as const)('rejects an external %s link', async (link, context) => {
+    const file = path.join(temporary, 'secret.txt');
+    await writeFile(file, 'private');
+    const target = link === 'file' ? file : temporary;
+    try {
+      await symlink(target, path.join(distRoot, 'outside'), link);
+    } catch (error) {
+      if (
+        process.platform === 'win32' &&
+        link === 'file' &&
+        (error as NodeJS.ErrnoException).code === 'EPERM'
+      ) {
+        context.skip('the windows account lacks file symlink privileges');
+        return;
+      }
+      throw error;
     }
+    const asset = link === 'file' ? 'outside' : 'outside/secret.txt';
+    const handler = createRendererOriginProtocolHandler({ distRoot, fetchImpl });
+    const response = await handler(new Request(`mesh-client://renderer/${asset}`));
+    expect(response.status).toBe(404);
+    expectIsolationHeaders(response);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 

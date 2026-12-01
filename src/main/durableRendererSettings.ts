@@ -124,6 +124,7 @@ export function resetDurableRendererData(db: NodeSqliteDB): void {
     [keys.preferences, explicitResetPreferenceBaselineJson()],
     ...Object.values(keys.chatLastRead).map((key): [string, string] => [key, '{}']),
     [keys.roomsLastRead, '{}'],
+    [keys.meshcordReadMarks, '{}'],
     [keys.rrcLastRead, '{}'],
     [keys.mecpBlockedSenders, JSON.stringify({ state: { blocked: {} }, version: 1 })],
     [

@@ -252,6 +252,7 @@ describe('explicit durable renderer data reset', () => {
       [keys.chatLastRead.reticulum]: '{}',
       [keys.chatLastRead.meshcom]: '{}',
       [keys.roomsLastRead]: '{}',
+      [keys.meshcordReadMarks]: '{}',
       [keys.rrcLastRead]: '{}',
       [keys.mecpBlockedSenders]: JSON.stringify({ state: { blocked: {} }, version: 1 }),
       [keys.takRelayPrefs]: JSON.stringify({

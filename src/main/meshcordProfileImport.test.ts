@@ -43,7 +43,11 @@ describe('side-by-side profile import', () => {
   });
   it('keeps IDs, skips connection settings and is recoverable after an interrupted renderer import', async () => {
     const run = () => Effect.runPromise(importMeshcordProfile(sourceDir, ownDir, target));
-    await expect(run()).resolves.toMatchObject({ messages: 1, contacts: 1, boardEntries: [] });
+    await expect(run()).resolves.toMatchObject({
+      messages: 1,
+      contacts: 1,
+      boardEntries: [['mesh-client:lastRead:meshcore', '{"chan:0":9}']],
+    });
     await expect(run()).resolves.toMatchObject({ messages: 0, contacts: 0 });
     expect(target.prepare('SELECT payload FROM meshcore_messages WHERE id=9').get()).toMatchObject({
       payload: 'test message',
@@ -65,6 +69,35 @@ describe('side-by-side profile import', () => {
       n: 0,
     });
     expect(target.prepare('SELECT count(*) AS n FROM app_settings').get()).toMatchObject({ n: 0 });
+  });
+  it('unions durable and Chromium read marks on first import and repeated import', async () => {
+    const key = 'chatLastRead:meshcore';
+    target.prepare('INSERT INTO app_settings VALUES(?,?)').run(key, '{"dm:2":20,"chan:0":6}');
+    const location = path.join(sourceDir, 'Local Storage', 'leveldb');
+    await mkdir(location, { recursive: true });
+    const chromium = new ClassicLevel<Buffer, Buffer>(location, {
+      keyEncoding: 'buffer',
+      valueEncoding: 'buffer',
+    });
+    await chromium.put(
+      Buffer.from('_mesh-client://renderer\0\x01mesh-client:lastRead:meshcore', 'latin1'),
+      Buffer.from('\x01{"dm:2":10,"ch:5":15}', 'latin1'),
+    );
+    await chromium.close();
+    const run = () => Effect.runPromise(importMeshcordProfile(sourceDir, ownDir, target));
+    const stored = () =>
+      JSON.parse(
+        (target.prepare('SELECT value FROM app_settings WHERE key=?').get(key) as { value: string })
+          .value,
+      );
+    const imported = await run();
+    expect(
+      JSON.parse(new Map(imported.boardEntries).get('mesh-client:lastRead:meshcore')!),
+    ).toEqual({ 'chan:0': 9, 'dm:2': 10, 'ch:5': 15 });
+    expect(stored()).toEqual({ 'chan:0': 9, 'dm:2': 20, 'ch:5': 15 });
+    source.prepare('UPDATE app_settings SET value=? WHERE key=?').run('{"chan:0":11}', key);
+    await run();
+    expect(stored()).toEqual({ 'chan:0': 11, 'dm:2': 20, 'ch:5': 15 });
   });
   it('imports operator preferences without restoring automatic connections or overwriting a current theme', async () => {
     const key = 'rendererPreferences';

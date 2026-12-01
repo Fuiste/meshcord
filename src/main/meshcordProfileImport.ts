@@ -7,6 +7,8 @@ import { Effect } from 'effect';
 
 import {
   isMeshcordOperatorPreference,
+  mergeMeshcordReadMarks,
+  meshcordLegacyReadKeys,
   type MeshcordProfileResult,
 } from '../shared/meshcordProfile';
 import { joinUnderRoot } from '../shared/pathUnderRoot';
@@ -61,7 +63,12 @@ async function snapshotSqlite(profile: string, scratch: string) {
   return joinUnderRoot(scratch, 'mesh-client.db');
 }
 
-function copyHistory(source: DatabaseSync, target: NodeSqliteDB, sourceId: string) {
+function copyHistory(
+  source: DatabaseSync,
+  target: NodeSqliteDB,
+  sourceId: string,
+  incomingStorage: Map<string, string>,
+) {
   source.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN');
   try {
     const version = source.prepare('PRAGMA user_version').get()?.user_version;
@@ -70,11 +77,33 @@ function copyHistory(source: DatabaseSync, target: NodeSqliteDB, sourceId: strin
     return target.transaction(() => {
       const prior = target.prepare('SELECT value FROM app_settings WHERE key=?').get(markerKey) as
         { value: string } | undefined;
-      if (prior) {
-        if (prior.value !== sourceId)
-          throw new Error('this meshcord profile already imported a different cascadia profile');
-        return { messages: 0, contacts: 0 };
+      if (prior && prior.value !== sourceId)
+        throw new Error('this meshcord profile already imported a different cascadia profile');
+      const sourceSettings = source
+        .prepare(
+          "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='app_settings' AND sql LIKE 'CREATE TABLE %'",
+        )
+        .get();
+      const srcRead = sourceSettings
+        ? source.prepare('SELECT value FROM app_settings WHERE key=?')
+        : undefined;
+      const oldRead = target.prepare('SELECT value FROM app_settings WHERE key=?');
+      const saveRead = target.prepare(
+        'INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+      );
+      for (const [localKey, sqlKey] of meshcordLegacyReadKeys) {
+        const local = oldRead.get(sqlKey) as { value: string } | undefined;
+        const incoming = mergeMeshcordReadMarks(
+          null,
+          srcRead?.get(sqlKey)?.value,
+          incomingStorage.get(localKey),
+        );
+        if (incoming === null) continue;
+        incomingStorage.set(localKey, incoming);
+        const merged = mergeMeshcordReadMarks(local?.value ?? null, incoming);
+        if (merged !== null && merged !== local?.value) saveRead.run(sqlKey, merged);
       }
+      if (prior) return { messages: 0, contacts: 0 };
       const counts = { messages: 0, contacts: 0 };
       for (const table of tables) {
         const definition = source
@@ -121,13 +150,7 @@ function copyHistory(source: DatabaseSync, target: NodeSqliteDB, sourceId: strin
           if (table === 'meshcore_contacts') counts.contacts++;
         }
       }
-      if (
-        source
-          .prepare(
-            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='app_settings' AND sql LIKE 'CREATE TABLE %'",
-          )
-          .get()
-      ) {
+      if (sourceSettings) {
         const saved = source
           .prepare('SELECT value FROM app_settings WHERE key=?')
           .get('rendererPreferences');
@@ -152,12 +175,6 @@ function copyHistory(source: DatabaseSync, target: NodeSqliteDB, sourceId: strin
             )
             .run('rendererPreferences', merged);
         }
-        const reads = source.prepare('SELECT key,value FROM app_settings WHERE key IN (?,?)');
-        const save = target.prepare('INSERT OR IGNORE INTO app_settings(key,value) VALUES(?,?)');
-        for (const row of reads.iterate('chatLastRead:meshcore', 'roomsLastRead:meshcore')) {
-          if (typeof row.key === 'string' && typeof row.value === 'string')
-            save.run(row.key, row.value);
-        }
       }
       target.prepare('INSERT INTO app_settings(key,value) VALUES(?,?)').run(markerKey, sourceId);
       return counts;
@@ -176,7 +193,7 @@ export const importMeshcordProfile = Effect.fn('Profile.importCascadia')(functio
   const own = yield* Effect.tryPromise(() => realpath(ownFolder));
   if (source === own)
     return yield* Effect.fail(new Error('select the old cascadia profile folder'));
-  const boardEntries = yield* readMeshcordProfileStorage(source);
+  const incomingStorage = new Map(yield* readMeshcordProfileStorage(source));
   const sourceId = createHash('sha256').update(source).digest('hex');
   const counts = yield* Effect.scoped(
     Effect.gen(function* () {
@@ -196,11 +213,15 @@ export const importMeshcordProfile = Effect.fn('Profile.importCascadia')(functio
           }),
       );
       return yield* Effect.try({
-        try: () => copyHistory(database, target, sourceId),
+        try: () => copyHistory(database, target, sourceId, incomingStorage),
         catch: (cause) =>
           cause instanceof Error ? cause : new Error('unable to import cascadia history'),
       });
     }),
   );
-  return { cancelled: false, ...counts, boardEntries } satisfies MeshcordProfileResult;
+  return {
+    cancelled: false,
+    ...counts,
+    boardEntries: Array.from(incomingStorage),
+  } satisfies MeshcordProfileResult;
 });

@@ -188,6 +188,8 @@ describe('chatPanelProtocolStorage — drafts', () => {
   });
 
   it('clearDraft is a no-op when key does not exist', () => {
+    clearDraft('meshtastic', 'ch:99');
+    expect(localStorage.getItem(draftsStorageKey('meshtastic'))).toBeNull();
     saveDraft('meshtastic', 'ch:1', 'ch1 draft');
     clearDraft('meshtastic', 'ch:99');
     expect(loadDraftsInitial('meshtastic')).toEqual({ 'ch:1': 'ch1 draft' });

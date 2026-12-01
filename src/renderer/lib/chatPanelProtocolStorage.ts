@@ -13,6 +13,13 @@ import {
 import { observeSavedChatReceivedAt } from './chatReceiveOrder';
 import { projectConversationMutes } from './conversationMuteStorage';
 import { createDurableRendererSetting } from './durableRendererSetting';
+import {
+  hydrateMeshcordReadMarks,
+  loadMeshcordReadMarks,
+  migrateMeshcordReadMarks,
+  observeMeshcordReadMarks,
+  saveMeshcordReadMarks,
+} from './meshcordReadMarks';
 import { loadPersistedMeshcoreSelfNodeId } from './meshcoreLastSelfNodeId';
 import { parseStoredJson } from './parseStoredJson';
 import { type MeshProtocol, REGISTERED_MESH_PROTOCOLS } from './types';
@@ -70,10 +77,26 @@ export async function hydrateChatLastRead(
       'Last-read hydration failed',
     );
   }
+  await hydrateMeshcordReadMarks(settings);
+}
+
+export function migrateMeshcordReadMarksAfterConversion() {
+  return migrateMeshcordReadMarks({
+    chat: loadPersistedLastReadInitial('meshcore'),
+    rooms: loadPersistedRoomsLastRead(),
+  });
 }
 
 /** Keep the origin-local recovery copy and serialize SQLite writes. */
-export function savePersistedLastRead(protocol: MeshProtocol, value: Record<string, number>): void {
+export function savePersistedLastRead(
+  protocol: MeshProtocol,
+  value: Record<string, number>,
+  scope?: string,
+): void {
+  if (scope && protocol === 'meshcore') {
+    saveMeshcordReadMarks(scope, 'chat', value, () => loadPersistedLastReadInitial(protocol));
+    return;
+  }
   chatLastReadPersistence[protocol].write(JSON.stringify(value));
 }
 
@@ -235,10 +258,8 @@ export function draftsStorageKey(protocol: MeshProtocol): string {
   return `mesh-client:drafts:${protocol}`;
 }
 
-/** Load persisted drafts (viewKey → text) for this protocol. */
-export function loadDraftsInitial(protocol: MeshProtocol): Record<string, string> {
-  const raw = localStorage.getItem(draftsStorageKey(protocol));
-  if (raw == null) return {};
+/** Decode the shared Cascadia / Meshcord per-conversation draft format. */
+export function parseChatDrafts(raw: string | null): Record<string, string> | null {
   const parsed = parseStoredJson<unknown>(raw, 'ChatPanel drafts');
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
     const result: Record<string, string> = {};
@@ -247,7 +268,11 @@ export function loadDraftsInitial(protocol: MeshProtocol): Record<string, string
     }
     return result;
   }
-  return {};
+  return null;
+}
+
+export function loadDraftsInitial(protocol: MeshProtocol): Record<string, string> {
+  return parseChatDrafts(localStorage.getItem(draftsStorageKey(protocol))) ?? {};
 }
 
 /** Save a draft for a specific view key. */
@@ -267,6 +292,7 @@ export function clearDraft(protocol: MeshProtocol, viewKey: string): void {
   try {
     const key = draftsStorageKey(protocol);
     const current = loadDraftsInitial(protocol);
+    if (!Object.hasOwn(current, viewKey)) return;
     const rest = Object.fromEntries(Object.entries(current).filter(([k]) => k !== viewKey));
     localStorage.setItem(key, JSON.stringify(rest));
   } catch (e) {
@@ -553,7 +579,12 @@ export function saveStarred(protocol: MeshProtocol, items: StarredMessage[]): vo
  * Load persisted last-read map for this protocol.
  * Legacy unsuffixed keys predate dual-protocol storage — migrate into Meshtastic only.
  */
-export function loadPersistedLastReadInitial(protocol: MeshProtocol): Record<string, number> {
+export function loadPersistedLastReadInitial(
+  protocol: MeshProtocol,
+  scope?: string,
+): Record<string, number> {
+  if (scope && protocol === 'meshcore')
+    return loadMeshcordReadMarks(scope, 'chat', () => loadPersistedLastReadInitial(protocol));
   const key = lastReadStorageKey(protocol);
   const specificRaw = chatLastReadPersistence[protocol].read();
   let specific: Record<string, number> | null = null;
@@ -657,7 +688,8 @@ export function roomsLastReadStorageKey(): string {
 }
 
 /** Load persisted last-seen post timestamp per room server node id. */
-export function loadPersistedRoomsLastRead(): Record<number, number> {
+export function loadPersistedRoomsLastRead(scope?: string): Record<number, number> {
+  if (scope) return loadMeshcordReadMarks(scope, 'rooms', () => loadPersistedRoomsLastRead());
   try {
     const raw = roomsLastReadPersistence.read();
     if (!raw) return {};
@@ -679,7 +711,11 @@ export function loadPersistedRoomsLastRead(): Record<number, number> {
   return {};
 }
 
-export function savePersistedRoomsLastRead(lastRead: Record<number, number>): void {
+export function savePersistedRoomsLastRead(lastRead: Record<number, number>, scope?: string): void {
+  if (scope) {
+    saveMeshcordReadMarks(scope, 'rooms', lastRead, () => loadPersistedRoomsLastRead());
+    return;
+  }
   try {
     const serialized: Record<string, number> = {};
     for (const [nodeId, ts] of Object.entries(lastRead)) {
@@ -758,8 +794,9 @@ export function getSanitizedMeshtasticChatLastRead(
 /** Ongoing sanitize for MeshCore chat lastRead (sidebar/tray badges). */
 export function getSanitizedMeshcoreChatLastRead(
   messages: readonly ChatLastReadSanitizeMessage[],
+  scope?: string,
 ): Record<string, number> {
-  return sanitizeMeshcoreChatLastRead(loadPersistedLastReadInitial('meshcore'), messages);
+  return sanitizeMeshcoreChatLastRead(loadPersistedLastReadInitial('meshcore', scope), messages);
 }
 
 /** Clamp Reticulum LXMF chat last-read watermarks that exceed message times or client clock. */
@@ -787,12 +824,13 @@ export function getSanitizedReticulumChatLastRead(
 /** Persist MeshCore chat lastRead when sanitize adjusts watermarks (e.g. after upgrade). */
 export function ensureMeshcoreChatLastReadSanitized(
   messages: readonly ChatLastReadSanitizeMessage[],
+  scope?: string,
 ): Record<string, number> {
-  const loaded = loadPersistedLastReadInitial('meshcore');
+  const loaded = loadPersistedLastReadInitial('meshcore', scope);
   const sanitized = sanitizeMeshcoreChatLastRead(loaded, messages);
   if (sanitized !== loaded) {
     try {
-      savePersistedLastRead('meshcore', sanitized);
+      savePersistedLastRead('meshcore', sanitized, scope);
     } catch (e) {
       console.debug(
         '[chatPanelProtocolStorage] persist sanitized meshcore lastRead failed ' +
@@ -910,6 +948,7 @@ export function convertSavedReadMarksOnce(nowMs = Date.now()): boolean {
  * are stamped times and stay out. Call after durable hydration, before panels read marks.
  */
 export function observeSavedReadMarks(nowMs = Date.now()): void {
+  observeMeshcordReadMarks(nowMs);
   for (const protocol of REGISTERED_MESH_PROTOCOLS) {
     if (!chatLastReadPersistence[protocol].isHydrated()) continue;
     for (const [key, mark] of Object.entries(loadPersistedLastReadInitial(protocol))) {
@@ -933,13 +972,14 @@ export function sanitizeMeshcoreRoomsLastRead(
 
 export function getSanitizedMeshcoreRoomsLastRead(
   messages: readonly { roomServerId?: number; timestamp: number; receivedAt?: number }[],
+  scope?: string,
 ): Record<number, number> {
-  return sanitizeMeshcoreRoomsLastRead(loadPersistedRoomsLastRead(), messages);
+  return sanitizeMeshcoreRoomsLastRead(loadPersistedRoomsLastRead(scope), messages);
 }
 
-export function clearPersistedLastReadForProtocol(protocol: MeshProtocol): void {
+export function clearPersistedLastReadForProtocol(protocol: MeshProtocol, scope?: string): void {
   try {
-    savePersistedLastRead(protocol, {});
+    savePersistedLastRead(protocol, {}, scope);
     notifyPersistedLastReadChanged(protocol);
   } catch (e) {
     console.debug(
@@ -950,14 +990,18 @@ export function clearPersistedLastReadForProtocol(protocol: MeshProtocol): void 
 }
 
 /** Remove last-read watermarks for a cleared channel (DM channel `-1` clears all `dm:` keys). */
-export function removePersistedLastReadForChannel(protocol: MeshProtocol, channel: number): void {
-  const loaded = loadPersistedLastReadInitial(protocol);
+export function removePersistedLastReadForChannel(
+  protocol: MeshProtocol,
+  channel: number,
+  scope?: string,
+): void {
+  const loaded = loadPersistedLastReadInitial(protocol, scope);
   const next =
     channel === -1
       ? Object.fromEntries(Object.entries(loaded).filter(([key]) => !key.startsWith('dm:')))
       : Object.fromEntries(Object.entries(loaded).filter(([key]) => key !== `ch:${channel}`));
   try {
-    savePersistedLastRead(protocol, next);
+    savePersistedLastRead(protocol, next, scope);
     notifyPersistedLastReadChanged(protocol);
   } catch (e) {
     console.debug(
@@ -967,16 +1011,16 @@ export function removePersistedLastReadForChannel(protocol: MeshProtocol, channe
   }
 }
 
-export function clearPersistedRoomsLastRead(): void {
-  savePersistedRoomsLastRead({});
+export function clearPersistedRoomsLastRead(scope?: string): void {
+  savePersistedRoomsLastRead({}, scope);
   notifyPersistedRoomsLastReadChanged();
 }
 
 /** Drop the last-read watermark for one MeshCore room server (Chat Rooms dismiss). */
-export function removePersistedRoomsLastReadForRoom(nodeId: number): void {
+export function removePersistedRoomsLastReadForRoom(nodeId: number, scope?: string): void {
   if (!Number.isInteger(nodeId) || nodeId <= 0) return;
   const drop = nodeId >>> 0;
-  const loaded = loadPersistedRoomsLastRead();
+  const loaded = loadPersistedRoomsLastRead(scope);
   if (!(drop in loaded)) return;
   const next: Record<number, number> = {};
   for (const [id, ts] of Object.entries(loaded)) {
@@ -984,7 +1028,7 @@ export function removePersistedRoomsLastReadForRoom(nodeId: number): void {
     if (n !== drop) next[n] = ts;
   }
   try {
-    savePersistedRoomsLastRead(next);
+    savePersistedRoomsLastRead(next, scope);
     notifyPersistedRoomsLastReadChanged();
   } catch (e) {
     console.debug(
