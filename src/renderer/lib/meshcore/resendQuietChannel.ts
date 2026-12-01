@@ -4,6 +4,7 @@ import { Effect } from 'effect';
 import { getIdentity } from '@/renderer/stores/identityStore';
 import type { FloodKey } from '@/shared/meshcordFlood';
 
+import { loadConversationPrefs } from '../conversationPinStorage';
 import { connectionDriver } from '../drivers/ConnectionDriver';
 import { applyMeshcoreFloodScope } from '../meshcoreFloodScope';
 import { withMeshcoreFloodScopeOverride } from '../meshcoreFloodScopeSend';
@@ -28,6 +29,10 @@ export const resendQuietChannel = Effect.fn('meshcord.resendQuietChannel')(funct
   messageId: string,
   radioScope: string,
 ) {
+  const archived = () =>
+    loadConversationPrefs('meshcore', identity).archived.includes(`ch:${key.channel}`);
+  if (archived())
+    return yield* new FloodRetryError({ message: 'unarchive this conversation before sending' });
   const session = tryGetMeshcoreSession();
   const self = getIdentity(identity)?.selfNodeNum;
   const name = self != null ? session?.getSelfName?.(self) : undefined;
@@ -50,6 +55,7 @@ export const resendQuietChannel = Effect.fn('meshcord.resendQuietChannel')(funct
 
   yield* retryQuietFlood(key, originalChannel, async (route, token) => {
     const validate = () => {
+      if (archived()) throw new Error('unarchive this conversation before sending');
       if (
         meshcordRadioKey(identity) !== route.radio ||
         connectionDriver.getHandle(identity) !== handle ||

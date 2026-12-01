@@ -219,6 +219,27 @@ describe('search hit focus', () => {
     expect(inbound.to).toBe(10);
   });
 
+  it('focuses a live MeshCore store row when SQLite gives the saved message another id', () => {
+    const live = {
+      storeId: 'received:9',
+      timestamp: 50,
+      channel: 2,
+      sender_id: 5,
+      sender_name: 'Cedar',
+      payload: 'copy',
+      status: 'acked' as const,
+    };
+    const focus = {
+      protocol: 'meshcore' as const,
+      timestamp: 50,
+      dbId: 9,
+      focusRow: { ...live, id: 9 },
+    };
+    expect(withFocusRowLoaded([live], focus)).toEqual([live]);
+    expect(withFocusRowLoaded([{ ...live, channel: 3 }], focus)).toHaveLength(2);
+    expect(withFocusRowLoaded([{ ...live, payload: 'other' }], focus)).toHaveLength(2);
+  });
+
   it('does not treat another row with the same timestamp as the selected id', () => {
     const other = { id: 1, timestamp: 50, packetId: 1 };
     expect(findMessageIndexForFocus([other], { timestamp: 50, dbId: 9, packetId: 77 })).toBe(-1);

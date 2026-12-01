@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/incompatible-library -- TanStack Virtual useVirtualizer; same as NodeListPanel */
 import 'emoji-picker-element';
 
-import { useAtom } from '@effect/atom-react';
+import { useAtom, useAtomValue } from '@effect/atom-react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { TFunction } from 'i18next';
 import {
@@ -16,6 +16,7 @@ import {
   Copy,
   CornerUpLeft,
   Download,
+  Ellipsis,
   ExternalLink,
   FunnelX,
   ListFilter,
@@ -31,6 +32,7 @@ import {
   Smile,
   Star,
   Trash2,
+  UserRound,
   X,
 } from 'lucide-react-motion';
 import {
@@ -50,7 +52,11 @@ import { useTranslation } from 'react-i18next';
 
 import { MessageTranslateButton } from '@/renderer/components/chat/MessageTranslateButton';
 import { TranslatedMessageBlock } from '@/renderer/components/chat/TranslatedMessageBlock';
-import { conversationSelection } from '@/renderer/components/meshcord/conversationSelection';
+import {
+  conversationSelection,
+  showArchivedConversations as workspaceArchives,
+} from '@/renderer/components/meshcord/conversationSelection';
+import { MeshcordConversationHeader } from '@/renderer/components/meshcord/MeshcordConversationHeader';
 import { moveChatOrderId, useChatOrder } from '@/renderer/hooks/useChatOrder';
 import { useChipDragReorder } from '@/renderer/hooks/useChipDragReorder';
 import { useConversationSummary } from '@/renderer/hooks/useConversationSummary';
@@ -107,6 +113,7 @@ import { formatShortRelativeAgo } from '@/renderer/lib/formatShortRelativeAgo';
 import { useIconTrigger, useParentIconTrigger } from '@/renderer/lib/icons/iconMotionContext';
 import { meshcomCallForNodeId } from '@/renderer/lib/meshcom/meshcomCallRegistry';
 import { meshcomBodyBudgetForChat } from '@/renderer/lib/meshcom/meshcomWireLimits';
+import { subscribeMeshcordReadMarks } from '@/renderer/lib/meshcordReadMarks';
 import { channelFingerprint } from '@/renderer/lib/meshcore/floodAttempts';
 import {
   hasMeshcoreDestinationPubKey,
@@ -400,11 +407,13 @@ function ChipUnreadBadge({ count }: { count: number }) {
 function ChatToolbarTooltipButton({
   tooltip,
   children,
+  labelVisible = false,
   className,
   ...buttonProps
 }: {
   tooltip: string;
   children: ReactNode;
+  labelVisible?: boolean;
   className?: string;
 } & Omit<ComponentProps<'button'>, 'children'>) {
   return (
@@ -412,10 +421,14 @@ function ChatToolbarTooltipButton({
       <button
         type="button"
         {...{ [PARENT_HOVER_ATTR]: '' }}
-        className={className ?? chatToolbarButtonClass()}
+        className={
+          (className ?? chatToolbarButtonClass()) +
+          (labelVisible ? ' w-auto! gap-1.5 px-2 text-xs' : '')
+        }
         {...buttonProps}
       >
         {children}
+        {labelVisible && <span>{buttonProps['aria-label'] ?? tooltip}</span>}
       </button>
     </HelpTooltip>
   );
@@ -819,6 +832,8 @@ function mergeReadWatermarks(
 }
 
 export interface ChatPanelProps {
+  /** The workspace owns navigation while this panel displays one conversation. */
+  presentation?: 'tabs' | 'conversation';
   messages: ChatMessage[];
   /** Resolve extra per-message RF measurements from local packet captures, on demand. */
   getReceptionStats?: (message: ChatMessage) => MessageReceptionStats | undefined;
@@ -887,6 +902,7 @@ export interface ChatPanelProps {
   onMessageFocusConsumed?: () => void;
   /** Open the cross-conversation FTS dialog (Ctrl/Cmd+Shift+F). */
   onOpenGlobalMessageSearch?: () => void;
+  readScope?: string;
   isActive?: boolean;
   /** When `meshcore`, show full names, hide redundant RF-only transport badge. */
   protocol?: MeshProtocol;
@@ -952,6 +968,7 @@ export interface ChatPanelProps {
 
 /** Protocol chat UI: conversation switcher, message stream, composer, and outbox. */
 function ChatPanel({
+  presentation = 'tabs',
   messages,
   getReceptionStats,
   getMessageRoute,
@@ -988,6 +1005,7 @@ function ChatPanel({
   initialMessageFocus,
   onMessageFocusConsumed,
   onOpenGlobalMessageSearch,
+  readScope,
   isActive = true,
   protocol = 'meshtastic',
   identityId = null,
@@ -1526,7 +1544,10 @@ function ChatPanel({
 
   // Feature: per-conversation pin / archive (separate from message starring)
   const conversationPins = useConversationPins(protocol, identityId);
-  const [showArchivedConversations, setShowArchivedConversations] = useState(false);
+  const [legacyShowArchived, setShowArchivedConversations] = useState(false);
+  const archivedInWorkspace = useAtomValue(workspaceArchives(identityId));
+  const showArchivedConversations =
+    presentation === 'conversation' ? archivedInWorkspace : legacyShowArchived;
 
   // Feature: message starring
   // Shared with the Rooms panel and the inbox: every change applies to the stored list.
@@ -1714,10 +1735,16 @@ function ChatPanel({
 
   // Persisted lastRead: { "ch:0": timestamp, "ch:2": ..., "dm:12345678": ... }
   const [persistedLastRead, setPersistedLastRead] = useState<Record<string, number>>(() =>
-    loadPersistedLastReadInitial(protocol),
+    loadPersistedLastReadInitial(protocol, readScope),
   );
   // Ref mirror — lets view-switch effect read latest value without adding it to deps
   const persistedLastReadRef = useRef(persistedLastRead);
+  useEffect(() => {
+    if (!readScope) return;
+    return subscribeMeshcordReadMarks((owner, feed, marks) => {
+      if (owner === readScope && feed === 'chat') setPersistedLastRead(marks);
+    });
+  }, [readScope]);
   persistedLastReadRef.current = persistedLastRead;
 
   // Snapshot of lastRead taken at the moment of view switch (for divider calculation)
@@ -1736,12 +1763,12 @@ function ChatPanel({
   // SQLite-backed watermarks keep an origin-local recovery copy.
   useEffect(() => {
     try {
-      savePersistedLastRead(protocol, persistedLastRead);
+      savePersistedLastRead(protocol, persistedLastRead, readScope);
       notifyPersistedLastReadChanged(protocol);
     } catch (e) {
       console.warn('mcL0391 [ChatPanel] persist lastRead failed ' + errLikeToLogString(e));
     }
-  }, [persistedLastRead, protocol]);
+  }, [persistedLastRead, protocol, readScope]);
 
   const unreadSourceMessages = messagesForUnread ?? messages;
   const prevUnreadSourceLengthRef = useRef(unreadSourceMessages.length);
@@ -1798,27 +1825,31 @@ function ChatPanel({
 
   const [messageFocusFlashIndex, setMessageFocusFlashIndex] = useState<number | null>(null);
   const focusFilterReleasedRef = useRef(false);
-  const [keptFocus, setKeptFocus] = useState<{ protocol: MeshProtocol; row: ChatMessage } | null>(
-    null,
-  );
+  const [keptFocus, setKeptFocus] = useState<{
+    protocol: MeshProtocol;
+    identity: IdentityId | null | undefined;
+    row: ChatMessage;
+  } | null>(null);
   const incomingFocusRow =
     initialMessageFocus?.protocol === protocol ? (initialMessageFocus.focusRow ?? null) : null;
   if (incomingFocusRow && incomingFocusRow !== keptFocus?.row) {
-    setKeptFocus({ protocol, row: incomingFocusRow });
+    setKeptFocus({ protocol, identity: identityId, row: incomingFocusRow });
   }
-  const keptFocusRow = keptFocus?.protocol === protocol ? keptFocus.row : null;
+  const keptFocusRow =
+    keptFocus?.protocol === protocol && keptFocus.identity === identityId ? keptFocus.row : null;
 
   const messagesWithFocus = useMemo(() => {
     const withPending = withFocusRowLoaded(messages, initialMessageFocus);
     if (!keptFocusRow) return withPending;
     return withFocusRowLoaded(withPending, {
+      protocol,
       timestamp: keptFocusRow.timestamp,
       packetId: keptFocusRow.packetId ?? null,
       reticulumMessageHash: keptFocusRow.reticulum_message_hash ?? null,
       dbId: keptFocusRow.id ?? null,
       focusRow: keptFocusRow,
     });
-  }, [initialMessageFocus, keptFocusRow, messages]);
+  }, [initialMessageFocus, keptFocusRow, messages, protocol]);
 
   const displayMessages = useMemo(
     () =>
@@ -2451,13 +2482,13 @@ function ChatPanel({
 
   const markCurrentViewRead = useCallback(() => {
     // Starred is not a conversation, so opening it must not stamp a watermark.
-    if (viewMode === 'starred') return;
+    if (!isActive || isAppWindowInactive() || viewMode === 'starred') return;
     if (viewMode === 'dm' && activeDmNode == null) return;
 
     const latest = latestChatReadMs(viewMessages);
     if (latest === 0) return;
     setPersistedLastRead((prev) => mergeReadWatermarks(prev, [[readKey, latest]]));
-  }, [activeDmNode, readKey, viewMessages, viewMode]);
+  }, [activeDmNode, isActive, readKey, viewMessages, viewMode]);
 
   // On view switch: snapshot lastRead for divider + arm scroll trigger
   useEffect(() => {
@@ -2581,13 +2612,13 @@ function ChatPanel({
 
   const applyNearBottomReadState = useCallback(
     (distFromBottom: number) => {
-      if (isAppWindowInactive()) return;
+      if (!isActive || isAppWindowInactive()) return;
       if (distFromBottom < 50) {
         markCurrentViewRead();
         setUnreadDividerTimestamp(0); // hide divider once user has read to bottom
       }
     },
-    [markCurrentViewRead],
+    [isActive, markCurrentViewRead],
   );
 
   // Mark active view read when new inbound traffic arrives for the open conversation.
@@ -3737,521 +3768,639 @@ function ChatPanel({
     </>
   );
 
+  const previousConversationMode = useRef<'dm' | 'channels'>('channels');
+  useEffect(() => {
+    if (viewMode === 'dm' || viewMode === 'channels') previousConversationMode.current = viewMode;
+  }, [viewMode]);
+  const workspace = presentation === 'conversation';
+  const activeChannel = channels.find((entry) => entry.index === channel);
+  const channelManager =
+    meshcoreChannelSources && onSetMeshcoreChannel ? (
+      <MeshcoreChatChannelManager
+        channels={meshcoreChannelSources}
+        disabled={meshcoreChannelManagementDisabled}
+        onSetChannel={onSetMeshcoreChannel}
+        onSelectChannel={(index) => {
+          selectChannel(index);
+          setViewMode('channels');
+        }}
+        onRemoveChannel={onDeleteMeshcoreChannel ? askToRemoveChannel : undefined}
+        onImportContactFromQr={onImportContactFromQr}
+      />
+    ) : null;
+  const conversationTools = (
+    <div
+      className={
+        workspace
+          ? 'flex flex-wrap items-center gap-2'
+          : 'flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2 justify-self-end'
+      }
+    >
+      <DocsSiteLink href={CHAT_DOCS_URL} />
+      <div
+        role="group"
+        aria-label={t('chatPanel.toolbarLabel')}
+        className="border-secondary-dark bg-deep-black flex max-w-full shrink-0 flex-wrap items-center justify-end gap-0.5 rounded-lg border p-0.5"
+      >
+        {workspace && (
+          <ChatOrderButton
+            items={channelOrderItems}
+            ids={channelOrder.ids}
+            onSave={channelOrder.save}
+            orderingEnabled={channelOrder.orderingEnabled}
+            title={t('chatPanel.channels') + ' · ' + t('chatOrder.title')}
+          />
+        )}
+        <div role="group" aria-label={t('chatPanel.dms')} className="flex shrink-0">
+          <ChatOrderButton
+            items={dmOrderItems}
+            ids={dmOrder.ids}
+            onSave={dmOrder.save}
+            orderingEnabled={dmOrder.orderingEnabled}
+            title={`${t('chatOrder.title')}: ${t('chatPanel.dms')}`}
+          />
+        </div>
+        <CatchUpButton summary={summary} />
+        <ChatToolbarTooltipButton
+          labelVisible={workspace}
+          tooltip={t('chatPanel.jumpToDate')}
+          aria-pressed={showDatePicker}
+          aria-label={t('chatPanel.jumpToDate')}
+          className={chatToolbarButtonClass(showDatePicker ? 'active' : 'idle')}
+          onClick={() => {
+            setShowDatePicker((v) => !v);
+          }}
+        >
+          <Calendar aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
+        </ChatToolbarTooltipButton>
+
+        {protocol === 'meshtastic' && isConnected && !isMqttOnly && onFetchStoreForwardHistory && (
+          <ChatToolbarTooltipButton
+            labelVisible={workspace}
+            tooltip={t('chatPanel.fetchStoreForwardHistoryHint')}
+            aria-label={t('chatPanel.fetchStoreForwardHistory')}
+            onClick={() => {
+              void (async () => {
+                setChatActionError(null);
+                const result = await onFetchStoreForwardHistory();
+                if (!result.ok) {
+                  setChatActionError({
+                    message: t(`chatPanel.fetchStoreForwardHistoryError.${result.code}`),
+                    viewKey,
+                  });
+                  return;
+                }
+                addToast(t('chatPanel.fetchStoreForwardHistorySent'), 'success');
+              })();
+            }}
+          >
+            <Clock aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
+          </ChatToolbarTooltipButton>
+        )}
+
+        <ChatToolbarTooltipButton
+          labelVisible={workspace}
+          tooltip={t('chatPanel.exportChat')}
+          aria-label={t('chatPanel.exportChat')}
+          onClick={() => {
+            void (async () => {
+              try {
+                const msgs: ChatExportMessage[] = filteredMessages.map((m) => ({
+                  timestamp: m.timestamp,
+                  sender_name: m.sender_name,
+                  payload: m.payload,
+                  channel: m.channel,
+                  to: m.to,
+                }));
+                const result = await window.electronAPI.chat.export(msgs);
+                if (!result.success) {
+                  setChatActionError({ message: t('chatPanel.exportChatFailed'), viewKey });
+                }
+              } catch (e: unknown) {
+                console.warn('mcL0395 [ChatPanel] export failed ' + errLikeToLogString(e));
+                setChatActionError({ message: t('chatPanel.exportChatFailed'), viewKey });
+              }
+            })();
+          }}
+        >
+          <Download aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
+        </ChatToolbarTooltipButton>
+
+        {!workspace && (
+          <ChatToolbarTooltipButton
+            labelVisible={workspace}
+            tooltip={t('chatPanel.searchMessages')}
+            aria-pressed={showSearch}
+            aria-label={t('chatPanel.searchMessages')}
+            className={chatToolbarButtonClass(showSearch ? 'active' : 'idle')}
+            onClick={() => {
+              toggleSearch();
+            }}
+          >
+            <Search aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
+          </ChatToolbarTooltipButton>
+        )}
+
+        <ChatToolbarTooltipButton
+          labelVisible={workspace}
+          tooltip={t('wordFilter.toolbar')}
+          aria-pressed={showWordFilter}
+          aria-label={t('wordFilter.toolbar')}
+          className={chatToolbarButtonClass(showWordFilter ? 'active' : 'idle')}
+          onClick={() => {
+            toggleWordFilter();
+          }}
+        >
+          <FunnelX aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
+        </ChatToolbarTooltipButton>
+
+        {onOpenGlobalMessageSearch ? (
+          <ChatToolbarTooltipButton
+            labelVisible={workspace}
+            tooltip={t('globalMessageSearch.openFromChat')}
+            aria-label={t('globalMessageSearch.openFromChat')}
+            onClick={() => {
+              onOpenGlobalMessageSearch();
+            }}
+          >
+            <ListFilter aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
+          </ChatToolbarTooltipButton>
+        ) : null}
+
+        {(viewMode === 'channels' || (viewMode === 'dm' && activeDmNode != null)) && (
+          <>
+            <ChatToolbarTooltipButton
+              labelVisible={workspace}
+              tooltip={t('chatPanel.markUnread')}
+              aria-label={t('chatPanel.markUnread')}
+              onClick={() => {
+                // Set watermark just before the newest inbound arrival so it and newer stay
+                // unread. Watermark changes alone do not fire notification beeps.
+                const newestInbound = latestChatReadMs(
+                  viewMessages.filter((m) => !isOwnNode(m.sender_id)),
+                );
+                if (newestInbound <= 0) return;
+                const before = newestInbound - 1;
+                // Replace (do not merge-up): mark-unread must lower an existing watermark.
+                setPersistedLastRead((prev) => {
+                  if (prev[readKey] === before) return prev;
+                  return { ...prev, [readKey]: before };
+                });
+              }}
+            >
+              <Mail aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
+            </ChatToolbarTooltipButton>
+            <ChatToolbarTooltipButton
+              labelVisible={workspace}
+              tooltip={
+                conversationPins.pinned.has(viewKey)
+                  ? t('chatPanel.unpinConversation')
+                  : t('chatPanel.pinConversation')
+              }
+              aria-pressed={conversationPins.pinned.has(viewKey)}
+              aria-label={
+                conversationPins.pinned.has(viewKey)
+                  ? t('chatPanel.unpinConversation')
+                  : t('chatPanel.pinConversation')
+              }
+              className={chatToolbarButtonClass(
+                conversationPins.pinned.has(viewKey) ? 'active' : 'idle',
+              )}
+              onClick={() => {
+                if (!conversationPins.togglePin(viewKey)) {
+                  setChatActionError({
+                    message: t('chatPanel.pinConversationFailed'),
+                    viewKey,
+                  });
+                }
+              }}
+            >
+              {conversationPins.pinned.has(viewKey) ? (
+                <PinOff aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
+              ) : (
+                <Pin aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
+              )}
+            </ChatToolbarTooltipButton>
+            <ChatToolbarTooltipButton
+              labelVisible={workspace}
+              tooltip={
+                conversationPins.archived.has(viewKey)
+                  ? t('chatPanel.unarchiveConversation')
+                  : t('chatPanel.archiveConversation')
+              }
+              aria-pressed={conversationPins.archived.has(viewKey)}
+              aria-label={
+                conversationPins.archived.has(viewKey)
+                  ? t('chatPanel.unarchiveConversation')
+                  : t('chatPanel.archiveConversation')
+              }
+              className={chatToolbarButtonClass(
+                conversationPins.archived.has(viewKey) ? 'active' : 'idle',
+              )}
+              onClick={() => {
+                if (!conversationPins.toggleArchive(viewKey)) {
+                  setChatActionError({
+                    message: t('chatPanel.archiveConversationFailed'),
+                    viewKey,
+                  });
+                }
+              }}
+            >
+              {conversationPins.archived.has(viewKey) ? (
+                <ArchiveRestore
+                  aria-hidden
+                  className="h-4 w-4"
+                  trigger={parentIconTrigger}
+                  size={16}
+                />
+              ) : (
+                <Archive aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
+              )}
+            </ChatToolbarTooltipButton>
+          </>
+        )}
+        {!workspace && conversationPins.archived.size > 0 && (
+          <ChatToolbarTooltipButton
+            labelVisible={workspace}
+            tooltip={
+              showArchivedConversations
+                ? t('chatPanel.hideArchivedConversations')
+                : t('chatPanel.showArchivedConversations', {
+                    count: conversationPins.archived.size,
+                  })
+            }
+            aria-pressed={showArchivedConversations}
+            aria-label={
+              showArchivedConversations
+                ? t('chatPanel.hideArchivedConversations')
+                : t('chatPanel.showArchivedConversations', {
+                    count: conversationPins.archived.size,
+                  })
+            }
+            className={chatToolbarButtonClass(showArchivedConversations ? 'active' : 'idle')}
+            onClick={() => {
+              setShowArchivedConversations((v) => !v);
+            }}
+          >
+            <Archive aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
+            <span className="text-2xs tabular-nums" aria-hidden="true">
+              {conversationPins.archived.size}
+            </span>
+          </ChatToolbarTooltipButton>
+        )}
+
+        {viewMode !== 'starred' && (
+          <ChatToolbarTooltipButton
+            labelVisible={workspace}
+            tooltip={
+              mutedViews.has(viewKey)
+                ? t('chatPanel.unmuteConversation')
+                : t('chatPanel.muteConversation')
+            }
+            aria-pressed={mutedViews.has(viewKey)}
+            aria-label={
+              mutedViews.has(viewKey)
+                ? t('chatPanel.unmuteConversation')
+                : t('chatPanel.muteConversation')
+            }
+            className={chatToolbarButtonClass(mutedViews.has(viewKey) ? 'warn' : 'idle')}
+            onClick={() => {
+              toggleMuteView(viewKey);
+            }}
+          >
+            {mutedViews.has(viewKey) ? (
+              <BellOff aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
+            ) : (
+              <Bell aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
+            )}
+          </ChatToolbarTooltipButton>
+        )}
+
+        {!dmOnlyChat && (
+          <ChatToolbarTooltipButton
+            labelVisible={workspace}
+            tooltip={t('weatherFilter.viewTooltip')}
+            aria-pressed={viewMode === 'weather'}
+            aria-label={t('weatherFilter.viewAria', { posts: channelWeatherCount })}
+            className={chatToolbarButtonClass(
+              viewMode === 'weather' ? 'active' : 'idle',
+              channelWeatherCount > 0,
+            )}
+            onClick={() => {
+              setViewMode((v) =>
+                v === 'weather'
+                  ? workspace
+                    ? previousConversationMode.current
+                    : 'channels'
+                  : 'weather',
+              );
+            }}
+          >
+            <CloudSun aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
+            {channelWeatherCount > 0 ? (
+              <span
+                className="text-2xs tabular-nums"
+                data-testid="weather-count-chip"
+                aria-hidden="true"
+              >
+                {channelWeatherCount}
+              </span>
+            ) : null}
+          </ChatToolbarTooltipButton>
+        )}
+
+        <ChatToolbarTooltipButton
+          labelVisible={workspace}
+          tooltip={t('chatPanel.starredMessages')}
+          aria-pressed={viewMode === 'starred'}
+          aria-label={t('chatPanel.starredMessages')}
+          className={chatToolbarButtonClass(viewMode === 'starred' ? 'starred' : 'idle')}
+          onClick={() => {
+            setViewMode((v) =>
+              v === 'starred'
+                ? workspace
+                  ? previousConversationMode.current
+                  : dmOnlyChat
+                    ? 'dm'
+                    : 'channels'
+                : 'starred',
+            );
+          }}
+        >
+          <Star
+            aria-hidden
+            className={`h-4 w-4 ${viewMode === 'starred' ? 'fill-current' : ''}`}
+            trigger={parentIconTrigger}
+            size={16}
+          />
+        </ChatToolbarTooltipButton>
+      </div>
+    </div>
+  );
+
   return (
     <div
       data-panel-anchor="Chat"
       className={`flex h-full min-h-0 min-w-0 flex-col ${dmOnlyChat ? 'overflow-y-auto' : ''}`}
     >
-      {/* Row 1 — Wrapping channels (or Reticulum DMs) + toolbar utilities */}
-      <div
-        className={`mb-2 grid min-w-0 shrink-0 grid-cols-1 items-start gap-x-3 gap-y-2 lg:grid-cols-[minmax(0,1fr)_auto] ${
-          dmOnlyChat
-            ? 'min-h-[7.5rem] grid-rows-[minmax(5rem,1fr)_auto] lg:min-h-[5rem] lg:grid-rows-[minmax(5rem,1fr)]'
-            : 'min-h-0 grid-rows-[minmax(0,1fr)_auto] lg:grid-rows-[minmax(0,1fr)]'
-        } ${!dmOnlyChat && viewMode === 'dm' ? 'opacity-60' : ''}`}
-      >
-        <div
-          className="flex h-full min-h-0 min-w-0 items-start gap-2"
-          data-testid="chat-conversation-row"
-        >
-          {dmOnlyChat ? (
-            dmTabPills
-          ) : (
+      {workspace ? (
+        <MeshcordConversationHeader
+          title={
+            viewMode === 'starred'
+              ? t('chatPanel.starredMessages')
+              : viewMode === 'dm' && activeDmNode !== null
+                ? getDmLabel(activeDmNode)
+                : activeChannel?.name.replace(/^#/, '') || t('tabs.chat')
+          }
+          kind={
+            viewMode === 'starred'
+              ? 'starred'
+              : viewMode === 'dm'
+                ? 'dm'
+                : viewMode === 'weather'
+                  ? 'weather'
+                  : activeChannel
+                    ? 'channel'
+                    : 'empty'
+          }
+          searchOpen={showSearch}
+          onSearch={toggleSearch}
+          tools={conversationTools}
+          actions={
             <>
-              <ChatOrderButton
-                items={channelOrderItems}
-                ids={channelOrder.ids}
-                onSave={channelOrder.save}
-                orderingEnabled={channelOrder.orderingEnabled}
-              />
-              <WrappingChannelList activeKey={channelViewActive ? channel : null}>
-                {orderedChannels.map((ch) => {
-                  const isActiveChannel = channelViewActive && channel === ch.index;
-                  // Selection alone does not advance the read watermark.
-                  const unread = unreadCounts.get(ch.index) ?? 0;
-                  const chMecpSeverity =
-                    unread > 0 ? unreadMecpSeverity.channels.get(ch.index) : undefined;
-                  const chLabel = channelButtonLabel(ch.name, unread);
-                  const chSecurity = channelSecurityByIndex?.get(ch.index);
-                  const chSecurityLevel = chSecurity ? channelSecurityLevel(chSecurity) : null;
-                  const chSecurityLabel =
-                    chSecurityLevel && chSecurityLevel !== 'encrypted'
-                      ? t(`channelSecurityBadges.${channelSecurityLevelI18nKey(chSecurityLevel)}`, {
-                          channel: ch.name,
-                        })
-                      : null;
-                  const chAriaLabel = [
-                    chLabel,
-                    chSecurityLabel,
-                    chMecpSeverity !== undefined ? mecpUnreadLabel(chMecpSeverity) : null,
-                  ]
-                    .filter((part): part is string => part != null && part.length > 0)
-                    .join(', ');
-                  return (
-                    <button
-                      type="button"
-                      // Keyed by channel, not position: a reorder moves chips instead of
-                      // remounting them.
-                      key={`ch-${ch.index}-${ch.name}`}
-                      aria-label={chAriaLabel}
-                      aria-pressed={isActiveChannel}
-                      data-strip-active={isActiveChannel ? 'true' : undefined}
-                      data-channel-unread={unread}
-                      {...channelDrag(String(ch.index))}
-                      onClick={() => {
-                        selectChannel(ch.index);
-                        setViewMode((v) => (v === 'weather' ? 'weather' : 'channels'));
-                      }}
-                      onContextMenu={
-                        hasChannelMenu(ch.index)
-                          ? (event) => {
-                              event.preventDefault();
-                              openChannelMenu(event.currentTarget, ch);
-                            }
-                          : undefined
-                      }
-                      onKeyDown={
-                        hasChannelMenu(ch.index)
-                          ? (event) => {
-                              if (
-                                event.key === 'ContextMenu' ||
-                                (event.key === 'F10' && event.shiftKey)
-                              ) {
+              {viewMode === 'dm' && activeDmNode !== null ? (
+                <>
+                  <ChatToolbarTooltipButton
+                    tooltip={t('chatPanel.openPeerDetails')}
+                    aria-label={t('chatPanel.openPeerDetailsAria', {
+                      name: getDmLabel(activeDmNode),
+                    })}
+                    onClick={() => {
+                      onNodeClick(activeDmNode);
+                    }}
+                  >
+                    <UserRound size={16} aria-hidden />
+                  </ChatToolbarTooltipButton>
+                  <ChatToolbarTooltipButton
+                    tooltip={t('chatPanel.closeDm')}
+                    aria-label={t('chatPanel.closeDm')}
+                    onClick={() => {
+                      closeDmTab(activeDmNode);
+                    }}
+                  >
+                    <X size={16} aria-hidden />
+                  </ChatToolbarTooltipButton>
+                </>
+              ) : null}
+              {channelManager}
+              {channelViewActive && activeChannel && hasChannelMenu(channel) && (
+                <ChatToolbarTooltipButton
+                  tooltip={t('chatPanel.channelMenuAria', { name: activeChannel.name })}
+                  aria-label={t('chatPanel.channelMenuAria', { name: activeChannel.name })}
+                  aria-haspopup="menu"
+                  aria-expanded={channelMenu !== null}
+                  onClick={(event) => {
+                    openChannelMenu(event.currentTarget, activeChannel);
+                  }}
+                >
+                  <Ellipsis size={16} aria-hidden />
+                </ChatToolbarTooltipButton>
+              )}
+            </>
+          }
+        />
+      ) : (
+        <div
+          className={`mb-2 grid min-w-0 shrink-0 grid-cols-1 items-start gap-x-3 gap-y-2 lg:grid-cols-[minmax(0,1fr)_auto] ${
+            dmOnlyChat
+              ? 'min-h-[7.5rem] grid-rows-[minmax(5rem,1fr)_auto] lg:min-h-[5rem] lg:grid-rows-[minmax(5rem,1fr)]'
+              : 'min-h-0 grid-rows-[minmax(0,1fr)_auto] lg:grid-rows-[minmax(0,1fr)]'
+          } ${!dmOnlyChat && viewMode === 'dm' ? 'opacity-60' : ''}`}
+        >
+          <div
+            className="flex h-full min-h-0 min-w-0 items-start gap-2"
+            data-testid="chat-conversation-row"
+          >
+            {dmOnlyChat ? (
+              dmTabPills
+            ) : (
+              <>
+                <ChatOrderButton
+                  items={channelOrderItems}
+                  ids={channelOrder.ids}
+                  onSave={channelOrder.save}
+                  orderingEnabled={channelOrder.orderingEnabled}
+                />
+                <WrappingChannelList activeKey={channelViewActive ? channel : null}>
+                  {orderedChannels.map((ch) => {
+                    const isActiveChannel = channelViewActive && channel === ch.index;
+                    // Selection alone does not advance the read watermark.
+                    const unread = unreadCounts.get(ch.index) ?? 0;
+                    const chMecpSeverity =
+                      unread > 0 ? unreadMecpSeverity.channels.get(ch.index) : undefined;
+                    const chLabel = channelButtonLabel(ch.name, unread);
+                    const chSecurity = channelSecurityByIndex?.get(ch.index);
+                    const chSecurityLevel = chSecurity ? channelSecurityLevel(chSecurity) : null;
+                    const chSecurityLabel =
+                      chSecurityLevel && chSecurityLevel !== 'encrypted'
+                        ? t(
+                            `channelSecurityBadges.${channelSecurityLevelI18nKey(chSecurityLevel)}`,
+                            {
+                              channel: ch.name,
+                            },
+                          )
+                        : null;
+                    const chAriaLabel = [
+                      chLabel,
+                      chSecurityLabel,
+                      chMecpSeverity !== undefined ? mecpUnreadLabel(chMecpSeverity) : null,
+                    ]
+                      .filter((part): part is string => part != null && part.length > 0)
+                      .join(', ');
+                    return (
+                      <button
+                        type="button"
+                        // Keyed by channel, not position: a reorder moves chips instead of
+                        // remounting them.
+                        key={`ch-${ch.index}-${ch.name}`}
+                        aria-label={chAriaLabel}
+                        aria-pressed={isActiveChannel}
+                        data-strip-active={isActiveChannel ? 'true' : undefined}
+                        data-channel-unread={unread}
+                        {...channelDrag(String(ch.index))}
+                        onClick={() => {
+                          selectChannel(ch.index);
+                          setViewMode((v) => (v === 'weather' ? 'weather' : 'channels'));
+                        }}
+                        onContextMenu={
+                          hasChannelMenu(ch.index)
+                            ? (event) => {
                                 event.preventDefault();
                                 openChannelMenu(event.currentTarget, ch);
                               }
-                            }
-                          : undefined
-                      }
-                      className={`${chipClass(isActiveChannel)} ${CHIP_DRAG_CLASS} inline-flex h-auto min-h-7 max-w-full items-center gap-1 rounded-full! px-2! py-0.5 text-left`}
-                    >
-                      {!ch.name.startsWith('#') && (
-                        <span aria-hidden="true" className="text-muted shrink-0 font-mono">
-                          #
+                            : undefined
+                        }
+                        onKeyDown={
+                          hasChannelMenu(ch.index)
+                            ? (event) => {
+                                if (
+                                  event.key === 'ContextMenu' ||
+                                  (event.key === 'F10' && event.shiftKey)
+                                ) {
+                                  event.preventDefault();
+                                  openChannelMenu(event.currentTarget, ch);
+                                }
+                              }
+                            : undefined
+                        }
+                        className={`${chipClass(isActiveChannel)} ${CHIP_DRAG_CLASS} inline-flex h-auto min-h-7 max-w-full items-center gap-1 rounded-full! px-2! py-0.5 text-left`}
+                      >
+                        {!ch.name.startsWith('#') && (
+                          <span aria-hidden="true" className="text-muted shrink-0 font-mono">
+                            #
+                          </span>
+                        )}
+                        <span className="min-w-0 [overflow-wrap:anywhere] whitespace-normal">
+                          {ch.name}
                         </span>
-                      )}
-                      <span className="min-w-0 [overflow-wrap:anywhere] whitespace-normal">
-                        {ch.name}
-                      </span>
-                      {chSecurity && chSecurityLevel ? (
-                        <ChannelSecurityBadges
-                          channel={chSecurity}
-                          label={t(
-                            `channelSecurityBadges.${channelSecurityLevelI18nKey(chSecurityLevel)}`,
-                            { channel: ch.name },
-                          )}
-                        />
-                      ) : null}
-                      {conversationPins.pinned.has(`ch:${ch.index}`) && (
-                        <Pin
-                          aria-hidden
-                          className="text-brand-green h-3 w-3 shrink-0"
-                          trigger={parentIconTrigger}
-                          size={12}
-                          data-testid="conversation-pinned-indicator"
-                        />
-                      )}
-                      {conversationPins.archived.has(`ch:${ch.index}`) && (
-                        <Archive
-                          aria-hidden
-                          className="text-muted h-3 w-3 shrink-0"
-                          trigger={parentIconTrigger}
-                          size={12}
-                        />
-                      )}
-                      {unread > 0 && <ChipUnreadBadge count={unread} />}
-                      {chMecpSeverity !== undefined && <MecpUnreadIcon severity={chMecpSeverity} />}
-                    </button>
-                  );
-                })}
-              </WrappingChannelList>
-              {meshcoreChannelSources && onSetMeshcoreChannel ? (
-                <MeshcoreChatChannelManager
-                  channels={meshcoreChannelSources}
-                  disabled={meshcoreChannelManagementDisabled}
-                  onSetChannel={onSetMeshcoreChannel}
-                  onSelectChannel={(index) => {
-                    selectChannel(index);
-                    setViewMode('channels');
-                  }}
-                  onRemoveChannel={onDeleteMeshcoreChannel ? askToRemoveChannel : undefined}
-                  onImportContactFromQr={onImportContactFromQr}
-                />
-              ) : null}
-              {meshcomGrcListenIds != null ? (
-                <MeshComGrcChatManager
-                  listenGroupIds={meshcomGrcListenIds}
-                  canApplyToDevice={meshcomGrcCanApplyToDevice}
-                  disabled={composerDisabled}
-                  onSelectChannel={(index) => {
-                    selectChannel(index);
-                    setViewMode('channels');
-                  }}
-                  onBookOnDevice={onMeshcomBookGrc}
-                />
-              ) : null}
-              <Menu
-                open={channelMenu != null}
-                onClose={() => {
-                  setChannelMenu(null);
-                }}
-                anchorRef={channelMenuAnchorRef}
-                aria-label={t('chatPanel.channelMenuAria', { name: channelMenu?.name ?? '' })}
-                align="start"
-                entries={[
-                  ...(onClearChannelMessages
-                    ? [
-                        {
-                          id: 'clear-messages',
-                          label: t('chatPanel.clearChannelMessages'),
-                          tone: 'danger' as const,
-                          onSelect: () => {
-                            if (channelMenu) {
-                              setChannelToClear({
-                                ...channelMenu,
-                                channelKey: getLiveChannelKey('meshcore', channelMenu.index),
-                              });
-                            }
-                          },
-                        },
-                      ]
-                    : []),
-                  ...(channelMenu && canRemoveChannel(channelMenu.index)
-                    ? [
-                        {
-                          id: 'remove-channel',
-                          label: t('chatPanel.removeChannel'),
-                          tone: 'danger' as const,
-                          disabled: meshcoreChannelManagementDisabled,
-                          description: meshcoreChannelManagementDisabled
-                            ? t('chatPanel.removeChannelNeedsRadio')
-                            : undefined,
-                          onSelect: () => {
-                            askToRemoveChannel(channelMenu);
-                          },
-                        },
-                      ]
-                    : []),
-                ]}
-              />
-            </>
-          )}
-        </div>
-
-        <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2 justify-self-end">
-          <DocsSiteLink href={CHAT_DOCS_URL} />
-          <div
-            role="group"
-            aria-label={t('chatPanel.toolbarLabel')}
-            className="border-secondary-dark bg-deep-black flex max-w-full shrink-0 flex-wrap items-center justify-end gap-0.5 rounded-lg border p-0.5"
-          >
-            <div role="group" aria-label={t('chatPanel.dms')} className="flex shrink-0">
-              <ChatOrderButton
-                items={dmOrderItems}
-                ids={dmOrder.ids}
-                onSave={dmOrder.save}
-                orderingEnabled={dmOrder.orderingEnabled}
-                title={`${t('chatOrder.title')}: ${t('chatPanel.dms')}`}
-              />
-            </div>
-            <CatchUpButton summary={summary} />
-            <ChatToolbarTooltipButton
-              tooltip={t('chatPanel.jumpToDate')}
-              aria-pressed={showDatePicker}
-              aria-label={t('chatPanel.jumpToDate')}
-              className={chatToolbarButtonClass(showDatePicker ? 'active' : 'idle')}
-              onClick={() => {
-                setShowDatePicker((v) => !v);
-              }}
-            >
-              <Calendar aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
-            </ChatToolbarTooltipButton>
-
-            {protocol === 'meshtastic' &&
-              isConnected &&
-              !isMqttOnly &&
-              onFetchStoreForwardHistory && (
-                <ChatToolbarTooltipButton
-                  tooltip={t('chatPanel.fetchStoreForwardHistoryHint')}
-                  aria-label={t('chatPanel.fetchStoreForwardHistory')}
-                  onClick={() => {
-                    void (async () => {
-                      setChatActionError(null);
-                      const result = await onFetchStoreForwardHistory();
-                      if (!result.ok) {
-                        setChatActionError({
-                          message: t(`chatPanel.fetchStoreForwardHistoryError.${result.code}`),
-                          viewKey,
-                        });
-                        return;
-                      }
-                      addToast(t('chatPanel.fetchStoreForwardHistorySent'), 'success');
-                    })();
-                  }}
-                >
-                  <Clock aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
-                </ChatToolbarTooltipButton>
-              )}
-
-            <ChatToolbarTooltipButton
-              tooltip={t('chatPanel.exportChat')}
-              aria-label={t('chatPanel.exportChat')}
-              onClick={() => {
-                void (async () => {
-                  try {
-                    const msgs: ChatExportMessage[] = filteredMessages.map((m) => ({
-                      timestamp: m.timestamp,
-                      sender_name: m.sender_name,
-                      payload: m.payload,
-                      channel: m.channel,
-                      to: m.to,
-                    }));
-                    const result = await window.electronAPI.chat.export(msgs);
-                    if (!result.success) {
-                      setChatActionError({ message: t('chatPanel.exportChatFailed'), viewKey });
-                    }
-                  } catch (e: unknown) {
-                    console.warn('mcL0395 [ChatPanel] export failed ' + errLikeToLogString(e));
-                    setChatActionError({ message: t('chatPanel.exportChatFailed'), viewKey });
-                  }
-                })();
-              }}
-            >
-              <Download aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
-            </ChatToolbarTooltipButton>
-
-            <ChatToolbarTooltipButton
-              tooltip={t('chatPanel.searchMessages')}
-              aria-pressed={showSearch}
-              aria-label={t('chatPanel.searchMessages')}
-              className={chatToolbarButtonClass(showSearch ? 'active' : 'idle')}
-              onClick={() => {
-                toggleSearch();
-              }}
-            >
-              <Search aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
-            </ChatToolbarTooltipButton>
-
-            <ChatToolbarTooltipButton
-              tooltip={t('wordFilter.toolbar')}
-              aria-pressed={showWordFilter}
-              aria-label={t('wordFilter.toolbar')}
-              className={chatToolbarButtonClass(showWordFilter ? 'active' : 'idle')}
-              onClick={() => {
-                toggleWordFilter();
-              }}
-            >
-              <FunnelX aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
-            </ChatToolbarTooltipButton>
-
-            {onOpenGlobalMessageSearch ? (
-              <ChatToolbarTooltipButton
-                tooltip={t('globalMessageSearch.openFromChat')}
-                aria-label={t('globalMessageSearch.openFromChat')}
-                onClick={() => {
-                  onOpenGlobalMessageSearch();
-                }}
-              >
-                <ListFilter aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
-              </ChatToolbarTooltipButton>
-            ) : null}
-
-            {(viewMode === 'channels' || (viewMode === 'dm' && activeDmNode != null)) && (
-              <>
-                <ChatToolbarTooltipButton
-                  tooltip={t('chatPanel.markUnread')}
-                  aria-label={t('chatPanel.markUnread')}
-                  onClick={() => {
-                    // Set watermark just before the newest inbound arrival so it and newer stay
-                    // unread. Watermark changes alone do not fire notification beeps.
-                    const newestInbound = latestChatReadMs(
-                      viewMessages.filter((m) => !isOwnNode(m.sender_id)),
+                        {chSecurity && chSecurityLevel ? (
+                          <ChannelSecurityBadges
+                            channel={chSecurity}
+                            label={t(
+                              `channelSecurityBadges.${channelSecurityLevelI18nKey(chSecurityLevel)}`,
+                              { channel: ch.name },
+                            )}
+                          />
+                        ) : null}
+                        {conversationPins.pinned.has(`ch:${ch.index}`) && (
+                          <Pin
+                            aria-hidden
+                            className="text-brand-green h-3 w-3 shrink-0"
+                            trigger={parentIconTrigger}
+                            size={12}
+                            data-testid="conversation-pinned-indicator"
+                          />
+                        )}
+                        {conversationPins.archived.has(`ch:${ch.index}`) && (
+                          <Archive
+                            aria-hidden
+                            className="text-muted h-3 w-3 shrink-0"
+                            trigger={parentIconTrigger}
+                            size={12}
+                          />
+                        )}
+                        {unread > 0 && <ChipUnreadBadge count={unread} />}
+                        {chMecpSeverity !== undefined && (
+                          <MecpUnreadIcon severity={chMecpSeverity} />
+                        )}
+                      </button>
                     );
-                    if (newestInbound <= 0) return;
-                    const before = newestInbound - 1;
-                    // Replace (do not merge-up): mark-unread must lower an existing watermark.
-                    setPersistedLastRead((prev) => {
-                      if (prev[readKey] === before) return prev;
-                      return { ...prev, [readKey]: before };
-                    });
-                  }}
-                >
-                  <Mail aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
-                </ChatToolbarTooltipButton>
-                <ChatToolbarTooltipButton
-                  tooltip={
-                    conversationPins.pinned.has(viewKey)
-                      ? t('chatPanel.unpinConversation')
-                      : t('chatPanel.pinConversation')
-                  }
-                  aria-pressed={conversationPins.pinned.has(viewKey)}
-                  aria-label={
-                    conversationPins.pinned.has(viewKey)
-                      ? t('chatPanel.unpinConversation')
-                      : t('chatPanel.pinConversation')
-                  }
-                  className={chatToolbarButtonClass(
-                    conversationPins.pinned.has(viewKey) ? 'active' : 'idle',
-                  )}
-                  onClick={() => {
-                    if (!conversationPins.togglePin(viewKey)) {
-                      setChatActionError({
-                        message: t('chatPanel.pinConversationFailed'),
-                        viewKey,
-                      });
-                    }
-                  }}
-                >
-                  {conversationPins.pinned.has(viewKey) ? (
-                    <PinOff aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
-                  ) : (
-                    <Pin aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
-                  )}
-                </ChatToolbarTooltipButton>
-                <ChatToolbarTooltipButton
-                  tooltip={
-                    conversationPins.archived.has(viewKey)
-                      ? t('chatPanel.unarchiveConversation')
-                      : t('chatPanel.archiveConversation')
-                  }
-                  aria-pressed={conversationPins.archived.has(viewKey)}
-                  aria-label={
-                    conversationPins.archived.has(viewKey)
-                      ? t('chatPanel.unarchiveConversation')
-                      : t('chatPanel.archiveConversation')
-                  }
-                  className={chatToolbarButtonClass(
-                    conversationPins.archived.has(viewKey) ? 'active' : 'idle',
-                  )}
-                  onClick={() => {
-                    if (!conversationPins.toggleArchive(viewKey)) {
-                      setChatActionError({
-                        message: t('chatPanel.archiveConversationFailed'),
-                        viewKey,
-                      });
-                    }
-                  }}
-                >
-                  {conversationPins.archived.has(viewKey) ? (
-                    <ArchiveRestore
-                      aria-hidden
-                      className="h-4 w-4"
-                      trigger={parentIconTrigger}
-                      size={16}
-                    />
-                  ) : (
-                    <Archive
-                      aria-hidden
-                      className="h-4 w-4"
-                      trigger={parentIconTrigger}
-                      size={16}
-                    />
-                  )}
-                </ChatToolbarTooltipButton>
+                  })}
+                </WrappingChannelList>
+                {channelManager}
+                {meshcomGrcListenIds != null ? (
+                  <MeshComGrcChatManager
+                    listenGroupIds={meshcomGrcListenIds}
+                    canApplyToDevice={meshcomGrcCanApplyToDevice}
+                    disabled={composerDisabled}
+                    onSelectChannel={(index) => {
+                      selectChannel(index);
+                      setViewMode('channels');
+                    }}
+                    onBookOnDevice={onMeshcomBookGrc}
+                  />
+                ) : null}
               </>
             )}
-            {conversationPins.archived.size > 0 && (
-              <ChatToolbarTooltipButton
-                tooltip={
-                  showArchivedConversations
-                    ? t('chatPanel.hideArchivedConversations')
-                    : t('chatPanel.showArchivedConversations', {
-                        count: conversationPins.archived.size,
-                      })
-                }
-                aria-pressed={showArchivedConversations}
-                aria-label={
-                  showArchivedConversations
-                    ? t('chatPanel.hideArchivedConversations')
-                    : t('chatPanel.showArchivedConversations', {
-                        count: conversationPins.archived.size,
-                      })
-                }
-                className={chatToolbarButtonClass(showArchivedConversations ? 'active' : 'idle')}
-                onClick={() => {
-                  setShowArchivedConversations((v) => !v);
-                }}
-              >
-                <Archive aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
-                <span className="text-2xs tabular-nums" aria-hidden="true">
-                  {conversationPins.archived.size}
-                </span>
-              </ChatToolbarTooltipButton>
-            )}
-
-            {viewMode !== 'starred' && (
-              <ChatToolbarTooltipButton
-                tooltip={
-                  mutedViews.has(viewKey)
-                    ? t('chatPanel.unmuteConversation')
-                    : t('chatPanel.muteConversation')
-                }
-                aria-pressed={mutedViews.has(viewKey)}
-                aria-label={
-                  mutedViews.has(viewKey)
-                    ? t('chatPanel.unmuteConversation')
-                    : t('chatPanel.muteConversation')
-                }
-                className={chatToolbarButtonClass(mutedViews.has(viewKey) ? 'warn' : 'idle')}
-                onClick={() => {
-                  toggleMuteView(viewKey);
-                }}
-              >
-                {mutedViews.has(viewKey) ? (
-                  <BellOff aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
-                ) : (
-                  <Bell aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
-                )}
-              </ChatToolbarTooltipButton>
-            )}
-
-            {!dmOnlyChat && (
-              <ChatToolbarTooltipButton
-                tooltip={t('weatherFilter.viewTooltip')}
-                aria-pressed={viewMode === 'weather'}
-                aria-label={t('weatherFilter.viewAria', { posts: channelWeatherCount })}
-                className={chatToolbarButtonClass(
-                  viewMode === 'weather' ? 'active' : 'idle',
-                  channelWeatherCount > 0,
-                )}
-                onClick={() => {
-                  setViewMode((v) => (v === 'weather' ? 'channels' : 'weather'));
-                }}
-              >
-                <CloudSun aria-hidden className="h-4 w-4" trigger={parentIconTrigger} size={16} />
-                {channelWeatherCount > 0 ? (
-                  <span
-                    className="text-2xs tabular-nums"
-                    data-testid="weather-count-chip"
-                    aria-hidden="true"
-                  >
-                    {channelWeatherCount}
-                  </span>
-                ) : null}
-              </ChatToolbarTooltipButton>
-            )}
-
-            <ChatToolbarTooltipButton
-              tooltip={t('chatPanel.starredMessages')}
-              aria-pressed={viewMode === 'starred'}
-              aria-label={t('chatPanel.starredMessages')}
-              className={chatToolbarButtonClass(viewMode === 'starred' ? 'starred' : 'idle')}
-              onClick={() => {
-                setViewMode((v) =>
-                  v === 'starred' ? (dmOnlyChat ? 'dm' : 'channels') : 'starred',
-                );
-              }}
-            >
-              <Star
-                aria-hidden
-                className={`h-4 w-4 ${viewMode === 'starred' ? 'fill-current' : ''}`}
-                trigger={parentIconTrigger}
-                size={16}
-              />
-            </ChatToolbarTooltipButton>
           </div>
+
+          {conversationTools}
         </div>
-      </div>
+      )}
+      <Menu
+        open={channelMenu != null}
+        onClose={() => {
+          setChannelMenu(null);
+        }}
+        anchorRef={channelMenuAnchorRef}
+        aria-label={t('chatPanel.channelMenuAria', { name: channelMenu?.name ?? '' })}
+        align="start"
+        entries={[
+          ...(onClearChannelMessages
+            ? [
+                {
+                  id: 'clear-messages',
+                  label: t('chatPanel.clearChannelMessages'),
+                  tone: 'danger' as const,
+                  onSelect: () => {
+                    if (channelMenu) {
+                      setChannelToClear({
+                        ...channelMenu,
+                        channelKey: getLiveChannelKey('meshcore', channelMenu.index),
+                      });
+                    }
+                  },
+                },
+              ]
+            : []),
+          ...(channelMenu && canRemoveChannel(channelMenu.index)
+            ? [
+                {
+                  id: 'remove-channel',
+                  label: t('chatPanel.removeChannel'),
+                  tone: 'danger' as const,
+                  disabled: meshcoreChannelManagementDisabled,
+                  description: meshcoreChannelManagementDisabled
+                    ? t('chatPanel.removeChannelNeedsRadio')
+                    : undefined,
+                  onSelect: () => {
+                    askToRemoveChannel(channelMenu);
+                  },
+                },
+              ]
+            : []),
+        ]}
+      />
 
       {/* Outside the row above: it is faded while a DM is open, and a faded parent would fade
           these dialogs and let the message list paint over them. */}
@@ -4296,7 +4445,7 @@ function ChatPanel({
       ) : null}
 
       {/* Row 2 — DM tabs (Meshtastic/MeshCore; Reticulum promotes DMs into Row 1) */}
-      {!dmOnlyChat && visibleDmTabs.length > 0 ? (
+      {!workspace && !dmOnlyChat && visibleDmTabs.length > 0 ? (
         <div
           className={`mb-2 flex min-h-7 min-w-0 items-center gap-2 ${channelViewActive ? 'opacity-60' : ''}`}
         >

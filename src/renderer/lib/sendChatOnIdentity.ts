@@ -227,6 +227,8 @@ export interface ChatSendRequest {
   replyTo?: string;
   /** Store id of the failed message this send retries (Reticulum re-keys it). */
   retryOfStoreId?: string;
+  /** Recheck a captured MeshCore route before asynchronous contact restoration or SDK writes. */
+  beforeTransportWrite?: (handle: unknown) => void;
 }
 
 /** Problems the caller may want to show; the Chat hook turns them into toasts. */
@@ -401,6 +403,20 @@ export function sendChatOnIdentity(
     abandonMeshcoreHeardRepeat();
   };
 
+  const writeWire: typeof identity.protocol.sendMessage = (wireHandle, opts) => {
+    if (request.beforeTransportWrite) {
+      try {
+        request.beforeTransportWrite(wireHandle);
+      } catch (cause) {
+        // catch-no-log-ok The receipt handler records this routing failure on the optimistic message.
+        return Promise.reject(
+          cause instanceof Error ? cause : new Error(errLikeToLogString(cause)),
+        );
+      }
+    }
+    return identity.protocol.sendMessage(wireHandle, opts);
+  };
+
   /** Companion SendTxtMsg needs the contact on-radio; restore once on ERR_NOT_FOUND. */
   const sendMeshcoreProtocolMessage = async (
     sendHandle: unknown,
@@ -414,7 +430,7 @@ export function sendChatOnIdentity(
       replyTo,
     };
     try {
-      return await identity.protocol.sendMessage(sendHandle, opts);
+      return await writeWire(sendHandle, opts);
     } catch (e: unknown) {
       if (!isMeshcoreNotFoundError(e) || destination == null) {
         if (isMeshcoreTableFullError(e)) {
@@ -433,6 +449,7 @@ export function sendChatOnIdentity(
             longitude: null as number | null,
           };
       try {
+        request.beforeTransportWrite?.(sendHandle);
         await addMeshcoreNodeContactToRadio(
           sendHandle as MeshcoreRoomLoginPathSyncConn,
           key,
@@ -445,7 +462,7 @@ export function sendChatOnIdentity(
         throw restoreErr;
       }
       upsertNodeRecord(identityId, { nodeId: destination, onRadio: true });
-      return await identity.protocol.sendMessage(sendHandle, opts);
+      return await writeWire(sendHandle, opts);
     }
   };
 
@@ -488,7 +505,7 @@ export function sendChatOnIdentity(
             const sendPromise =
               isMeshcoreDm && dmKey
                 ? sendMeshcoreProtocolMessage(liveHandle, dmKey)
-                : identity.protocol.sendMessage(liveHandle, {
+                : writeWire(liveHandle, {
                     text: wireText,
                     channelIndex,
                     destination,
@@ -507,7 +524,7 @@ export function sendChatOnIdentity(
             if (isMeshcoreDm && dmKey) {
               return sendMeshcoreProtocolMessage(liveHandle, dmKey);
             }
-            return identity.protocol.sendMessage(liveHandle, {
+            return writeWire(liveHandle, {
               text: wireText,
               channelIndex,
               destination,
@@ -546,7 +563,7 @@ export function sendChatOnIdentity(
     const sendPromise =
       isMeshcoreDm && dmKey
         ? sendMeshcoreProtocolMessage(sendHandle, dmKey)
-        : identity.protocol.sendMessage(sendHandle, {
+        : writeWire(sendHandle, {
             text: wireText,
             // MeshCom DM: match the store row (-1). Chat may still pass the last GRC pill.
             channelIndex: isMeshcomDm ? -1 : channelIndex,

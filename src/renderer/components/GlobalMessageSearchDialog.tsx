@@ -19,6 +19,7 @@ export interface GlobalMessageSearchDialogProps {
   onClose: () => void;
   enabledProtocols: readonly MeshProtocol[];
   reticulumIdentityId?: string | null;
+  meshcoreRadioNodeId?: number;
   ownNodeIdsByProtocol?: Partial<Record<MeshProtocol, ReadonlySet<number>>>;
   ownReticulumHashes?: ReadonlySet<string>;
   onSelectHit: (hit: GlobalMessageSearchHit, query: string) => void;
@@ -57,6 +58,7 @@ export function GlobalMessageSearchDialog({
   onClose,
   enabledProtocols,
   reticulumIdentityId,
+  meshcoreRadioNodeId,
   ownNodeIdsByProtocol,
   ownReticulumHashes,
   onSelectHit,
@@ -73,6 +75,10 @@ export function GlobalMessageSearchDialog({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const searchLabel =
+    enabledProtocols.length === 1
+      ? t('chatPanel.searchMessagesPlaceholder')
+      : t('globalMessageSearch.placeholder');
   const searchGen = useRef(0);
 
   useEffect(() => {
@@ -131,7 +137,10 @@ export function GlobalMessageSearchDialog({
           },
           api: {
             searchMessages: api.searchMessages.bind(api),
-            searchMeshcoreMessages: api.searchMeshcoreMessages.bind(api),
+            searchMeshcoreMessages:
+              meshcoreRadioNodeId === undefined
+                ? api.searchMeshcoreMessages.bind(api)
+                : (text, limit) => api.searchMeshcoreMessages(text, limit, meshcoreRadioNodeId),
             searchReticulumMessages: api.searchReticulumMessages.bind(api),
           },
           reticulumIdentityId,
@@ -152,6 +161,7 @@ export function GlobalMessageSearchDialog({
     },
     [
       direction,
+      meshcoreRadioNodeId,
       enabledProtocols,
       ownNodeIdsByProtocol,
       ownReticulumHashes,
@@ -219,8 +229,8 @@ export function GlobalMessageSearchDialog({
                 openHit(hits[activeIndex]);
               }
             }}
-            placeholder={t('globalMessageSearch.placeholder')}
-            aria-label={t('globalMessageSearch.placeholder')}
+            placeholder={searchLabel}
+            aria-label={searchLabel}
             className="text-body text-ink-100 placeholder:text-muted min-w-0 flex-1 bg-transparent outline-none"
           />
           {onOpenInbox ? (
@@ -245,24 +255,26 @@ export function GlobalMessageSearchDialog({
         </div>
 
         <div className="border-ink-800 flex flex-wrap gap-2 border-b px-3 py-2">
-          <label className="text-label text-ink-400 flex items-center gap-1.5">
-            <span>{t('globalMessageSearch.protocol')}</span>
-            <select
-              className="border-ink-700 bg-ink-950 text-ink-100 rounded-control border px-2 py-1"
-              value={protocol}
-              onChange={(e) => {
-                setProtocol(e.target.value as GlobalMessageSearchProtocolFilter);
-              }}
-              aria-label={t('globalMessageSearch.protocol')}
-            >
-              <option value="all">{t('globalMessageSearch.protocolAll')}</option>
-              {enabledProtocols.map((p) => (
-                <option key={p} value={p}>
-                  {t(protocolLabelKey(p))}
-                </option>
-              ))}
-            </select>
-          </label>
+          {enabledProtocols.length > 1 && (
+            <label className="text-label text-ink-400 flex items-center gap-1.5">
+              <span>{t('globalMessageSearch.protocol')}</span>
+              <select
+                className="border-ink-700 bg-ink-950 text-ink-100 rounded-control border px-2 py-1"
+                value={protocol}
+                onChange={(e) => {
+                  setProtocol(e.target.value as GlobalMessageSearchProtocolFilter);
+                }}
+                aria-label={t('globalMessageSearch.protocol')}
+              >
+                <option value="all">{t('globalMessageSearch.protocolAll')}</option>
+                {enabledProtocols.map((p) => (
+                  <option key={p} value={p}>
+                    {t(protocolLabelKey(p))}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="text-label text-ink-400 flex items-center gap-1.5">
             <span>{t('globalMessageSearch.direction')}</span>
             <select

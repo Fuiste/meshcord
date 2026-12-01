@@ -50,7 +50,7 @@ function isDirect(protocol: MeshProtocol, msg: ChatMessage): boolean {
 }
 
 export interface BuildUnifiedInboxOptions {
-  messagesByProtocol: Readonly<Record<MeshProtocol, readonly ChatMessage[]>>;
+  messagesByProtocol: Readonly<Partial<Record<MeshProtocol, readonly ChatMessage[]>>>;
   enabledProtocols: readonly MeshProtocol[];
   ownNodeIdsByProtocol?: Partial<Record<MeshProtocol, ReadonlySet<number>>>;
   dismissed?: ReadonlySet<string>;
@@ -73,7 +73,7 @@ export function buildUnifiedInboxItems(opts: BuildUnifiedInboxOptions): UnifiedI
   for (const protocol of opts.enabledProtocols) {
     if (filter !== 'all' && filter !== protocol) continue;
     const own = opts.ownNodeIdsByProtocol?.[protocol];
-    for (const msg of opts.messagesByProtocol[protocol]) {
+    for (const msg of opts.messagesByProtocol[protocol] ?? []) {
       if (own?.has(msg.sender_id >>> 0)) continue;
       if (msg.emoji && (msg.replyId != null || msg.reticulum_reply_to_hash)) continue;
       if (!msg.payload) continue;
@@ -146,6 +146,7 @@ export function inboxItemToJumpTarget(
     senderName: m.sender_name,
     payload: m.payload,
     channel: item.isDirectMessage ? null : m.channel,
+    ...(m.roomServerId != null ? { roomServerId: m.roomServerId } : {}),
     dmPeer,
     toNode: item.isDirectMessage ? (m.to ?? null) : null,
     reticulumPeerHash: null,

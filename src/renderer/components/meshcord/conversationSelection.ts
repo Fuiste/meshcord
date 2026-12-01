@@ -4,6 +4,10 @@ import { Atom } from 'effect/reactivity';
 
 const selection = Schema.Struct({ kind: Schema.Literals(['channel', 'dm']), id: Schema.Int });
 export type ConversationSelection = typeof selection.Type;
+/** A transient display preference; reconnecting another radio closes its archive list. */
+export const showArchivedConversations = Atom.family<string | null, Atom.Writable<boolean>>(() =>
+  Atom.make(false),
+);
 const workspace = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('chat') }),
   Schema.Struct({ kind: Schema.Literal('board') }),

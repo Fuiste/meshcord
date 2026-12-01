@@ -34,6 +34,7 @@ export interface GlobalMessageSearchFilters {
 
 export interface GlobalMessageSearchHit {
   protocol: MeshProtocol;
+  roomServerId?: number;
   /** Database row id when available. */
   dbId: number | null;
   /** Stamped time, as the bubble shows it. */
@@ -73,6 +74,8 @@ interface MeshtasticSearchRow {
 }
 
 interface MeshcoreSearchRow {
+  room_server_id?: number | null;
+  packet_id?: number | null;
   id?: number;
   sender_id?: number;
   sender_name?: string | null;
@@ -162,6 +165,7 @@ export function normalizeMeshcoreSearchRow(
   const isDm = channelIdx === -1;
   return {
     protocol: 'meshcore',
+    ...(row.room_server_id != null ? { roomServerId: row.room_server_id } : {}),
     dbId: asNumber(row.id),
     timestamp: asNumber(row.timestamp) ?? 0,
     ...arrivalOf(row),
@@ -173,7 +177,7 @@ export function normalizeMeshcoreSearchRow(
     toNode: isDm ? to : null,
     reticulumPeerHash: null,
     reticulumMessageHash: null,
-    packetId: null,
+    packetId: asNumber(row.packet_id),
   };
 }
 
@@ -389,26 +393,23 @@ export function chatMessageFromSearchHit(hit: GlobalMessageSearchHit): ChatMessa
 }
 
 /** Prepend nothing: append the focus row only when the thread does not already contain it. */
-export function withFocusRowLoaded<
-  T extends {
-    id?: number;
-    timestamp: number;
-    packetId?: number;
-    reticulum_message_hash?: string;
-  },
->(messages: readonly T[], focus: PendingMessageFocus | null | undefined): readonly T[] {
+type FocusCandidate = Pick<
+  ChatMessage,
+  'id' | 'timestamp' | 'packetId' | 'reticulum_message_hash'
+> &
+  Partial<Pick<ChatMessage, 'sender_id' | 'channel' | 'to' | 'payload'>>;
+
+export function withFocusRowLoaded<T extends FocusCandidate>(
+  messages: readonly T[],
+  focus: PendingMessageFocus | null | undefined,
+): readonly T[] {
   if (!focus?.focusRow) return messages;
   if (findMessageIndexForFocus(messages, focus) >= 0) return messages;
   return [...messages, focus.focusRow as unknown as T];
 }
 
 export function findMessageIndexForFocus(
-  messages: readonly {
-    id?: number;
-    timestamp: number;
-    packetId?: number;
-    reticulum_message_hash?: string;
-  }[],
+  messages: readonly FocusCandidate[],
   focus: PendingMessageFocus,
 ): number {
   if (focus.reticulumMessageHash) {
@@ -426,6 +427,20 @@ export function findMessageIndexForFocus(
     for (let i = 0; i < messages.length; i++) {
       if (messages[i].id === focus.dbId) return i;
     }
+  }
+  // A newly received MeshCore record has a string store id before SQLite assigns its row id.
+  // Match the complete on-air message when that database id is absent from the live timeline.
+  const row = focus.focusRow;
+  if (row && focus.protocol === 'meshcore') {
+    const live = messages.findIndex(
+      (candidate) =>
+        candidate.timestamp === row.timestamp &&
+        candidate.sender_id === row.sender_id &&
+        candidate.channel === row.channel &&
+        (candidate.to ?? 0) === (row.to ?? 0) &&
+        candidate.payload === row.payload,
+    );
+    if (live >= 0) return live;
   }
   const hasStableId =
     Boolean(focus.reticulumMessageHash) || focus.packetId != null || focus.dbId != null;

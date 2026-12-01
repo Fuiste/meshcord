@@ -28,7 +28,7 @@ export interface UnifiedInboxDialogProps {
   open: boolean;
   onClose: () => void;
   enabledProtocols: readonly MeshProtocol[];
-  messagesByProtocol: Readonly<Record<MeshProtocol, readonly ChatMessage[]>>;
+  messagesByProtocol: Readonly<Partial<Record<MeshProtocol, readonly ChatMessage[]>>>;
   ownNodeIdsByProtocol?: Partial<Record<MeshProtocol, ReadonlySet<number>>>;
   ownReticulumHashes?: ReadonlySet<string>;
   reticulumIdentityId?: string | null;
@@ -277,24 +277,26 @@ function UnifiedInboxDialogBody({
         </div>
 
         <div className="border-ink-800 flex flex-wrap gap-2 border-b px-3 py-2">
-          <label className="text-label text-ink-400 flex items-center gap-1.5">
-            <span>{t('unifiedInbox.protocol')}</span>
-            <select
-              className="border-ink-700 bg-ink-950 text-ink-100 rounded-control border px-2 py-1"
-              value={protocolFilter}
-              onChange={(e) => {
-                setProtocolFilter(e.target.value as MeshProtocol | 'all');
-              }}
-              aria-label={t('unifiedInbox.protocol')}
-            >
-              <option value="all">{t('unifiedInbox.protocolAll')}</option>
-              {enabledProtocols.map((p) => (
-                <option key={p} value={p}>
-                  {protocolLabel(p)}
-                </option>
-              ))}
-            </select>
-          </label>
+          {enabledProtocols.length > 1 && (
+            <label className="text-label text-ink-400 flex items-center gap-1.5">
+              <span>{t('unifiedInbox.protocol')}</span>
+              <select
+                className="border-ink-700 bg-ink-950 text-ink-100 rounded-control border px-2 py-1"
+                value={protocolFilter}
+                onChange={(e) => {
+                  setProtocolFilter(e.target.value as MeshProtocol | 'all');
+                }}
+                aria-label={t('unifiedInbox.protocol')}
+              >
+                <option value="all">{t('unifiedInbox.protocolAll')}</option>
+                {enabledProtocols.map((p) => (
+                  <option key={p} value={p}>
+                    {protocolLabel(p)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="text-label text-ink-400 flex min-w-[10rem] flex-1 items-center gap-1.5">
             <span className="shrink-0">{t('unifiedInbox.filter')}</span>
             <input
