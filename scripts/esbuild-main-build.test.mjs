@@ -265,6 +265,9 @@ describe('esbuild-main-build', () => {
       expect(nodeUpsertBytes.toString('utf8')).not.toContain('Downloading Electron');
       expect(nodeUpsertBytes.toString('utf8')).not.toContain('install.js');
       const meshcomDbBytes = fs.readFileSync(path.join(tempDir, 'meshcom-db-handlers.js'));
+      const legacyMqtt = fs.readFileSync(path.join(tempDir, 'legacy-meshtastic-mqtt.js'), 'utf8');
+      expect(legacyMqtt).toContain('MQTTManager');
+      expect(legacyMqtt).toContain('@meshtastic/protobufs');
       expect(meshcomDbBytes.length).toBeGreaterThan(500);
       expect(meshcomDbBytes.toString('utf8')).toContain('registerMeshcomDbIpcHandlers');
       const meshcomDbFallbackBytes = fs.readFileSync(

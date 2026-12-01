@@ -705,7 +705,11 @@ export interface ElectronAPI {
     /** Distinct MeshCore DM peers (`channel_idx = -1`) for History. */
     listMeshcoreDmPeers: (ownNodeId: number, limit?: number) => Promise<DmPeerRow[]>;
     searchMessages: (query: string, limit?: number) => Promise<SavedMessage[]>;
-    searchMeshcoreMessages: (query: string, limit?: number) => Promise<unknown[]>;
+    searchMeshcoreMessages: (
+      query: string,
+      limit?: number,
+      radioNodeId?: number,
+    ) => Promise<unknown[]>;
     getMeshcoreContacts: () => Promise<unknown[]>;
     getMeshcomMessages: (
       identityId?: string,

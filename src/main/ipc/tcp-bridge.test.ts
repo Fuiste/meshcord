@@ -63,7 +63,7 @@ vi.mock('net', () => ({
 }));
 
 vi.mock('electron', () => ({
-  ipcMain: { handle: vi.fn() },
+  ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
 }));
 
 vi.mock('../validate-ipc-sender', () => ({
@@ -89,6 +89,7 @@ import { noteLiveSessionData, noteLiveSessionWrite } from '../live-session-meter
 import { assertIpcSender } from '../validate-ipc-sender';
 import {
   createTcpBridge,
+  destroyRegisteredTcpBridgeSockets,
   registerTcpBridgeIpcHandlers,
   TCP_BRIDGE_CONNECT_TIMEOUT_MS,
   TCP_BRIDGE_DATA_MAX_BYTES,
@@ -398,6 +399,41 @@ describe('createTcpBridge', () => {
 describe('registerTcpBridgeIpcHandlers', () => {
   beforeEach(() => {
     vi.mocked(ipcMain.handle).mockClear();
+    vi.mocked(ipcMain.removeHandler).mockClear();
+  });
+
+  it('installs only the companion IPC and closes the active socket and handlers exactly once on quit', async () => {
+    registerTcpBridgeIpcHandlers({ meshcoreOnly: true, getMainWindow: () => null, validateHost });
+    const handles = new Map(vi.mocked(ipcMain.handle).mock.calls);
+    expect([...handles.keys()]).toEqual([
+      'meshcore:tcp-connect',
+      'meshcore:tcp-write',
+      'meshcore:tcp-disconnect',
+    ]);
+    const connected = handles.get('meshcore:tcp-connect')?.(event, 'localhost', 5000);
+    const socket = latestSocket();
+    socket.completeConnect();
+    await connected;
+    destroyRegisteredTcpBridgeSockets('quit');
+    destroyRegisteredTcpBridgeSockets('will-quit');
+    expect(socket.destroy).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(ipcMain.removeHandler).mock.calls.flat()).toEqual([
+      'meshcore:tcp-disconnect',
+      'meshcore:tcp-write',
+      'meshcore:tcp-connect',
+    ]);
+  });
+
+  it('rolls back its own handlers when an IPC channel is already owned', () => {
+    vi.mocked(ipcMain.handle)
+      .mockImplementationOnce(() => {})
+      .mockImplementationOnce(() => {
+        throw new Error('write channel is already registered');
+      });
+    expect(() => {
+      registerTcpBridgeIpcHandlers({ meshcoreOnly: true, getMainWindow: () => null, validateHost });
+    }).toThrow('write channel is already registered');
+    expect(vi.mocked(ipcMain.removeHandler).mock.calls).toEqual([['meshcore:tcp-connect']]);
   });
 
   it('registers protocol channel literals with assertIpcSender inside the shared handlers', () => {

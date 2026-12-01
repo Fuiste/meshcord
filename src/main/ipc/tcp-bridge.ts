@@ -6,6 +6,7 @@
  * MeshCore/MeshCom reject a missing socket; Meshtastic resolves `'no-socket'`.
  */
 
+import { Effect, Exit, Scope } from 'effect';
 import { type BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import net from 'net';
 
@@ -49,6 +50,7 @@ export interface TcpBridgeHandlers {
 }
 
 export interface TcpBridgeRegisterDeps {
+  meshcoreOnly?: boolean;
   getMainWindow: () => BrowserWindow | null;
   validateHost: (host: unknown) => asserts host is string;
 }
@@ -276,6 +278,16 @@ export function createTcpBridge(deps: TcpBridgeDeps): TcpBridgeHandlers {
 }
 
 const registeredBridges: TcpBridgeHandlers[] = [];
+let closeMeshcoreHost: (() => void) | undefined;
+
+/** An IPC registration can fail independently. Release only the handlers this scope installed. */
+function scopedTcpHandler(channel: string, register: () => void) {
+  return Effect.acquireRelease(Effect.sync(register), () =>
+    Effect.sync(() => {
+      ipcMain.removeHandler(channel);
+    }),
+  );
+}
 
 /** Register both protocol bridges. Channel name literals keep check:ipc-contract aligned. */
 export function registerTcpBridgeIpcHandlers(deps: TcpBridgeRegisterDeps): void {
@@ -285,9 +297,34 @@ export function registerTcpBridgeIpcHandlers(deps: TcpBridgeRegisterDeps): void 
     getMainWindow: deps.getMainWindow,
     validateHost: deps.validateHost,
   });
-  ipcMain.handle('meshcore:tcp-connect', meshcore.connect);
-  ipcMain.handle('meshcore:tcp-write', meshcore.write);
-  ipcMain.handle('meshcore:tcp-disconnect', meshcore.disconnect);
+  const scope = Scope.makeUnsafe();
+  const close = () => {
+    Effect.runSync(Scope.close(scope, Exit.void));
+  };
+  const open = Effect.gen(function* () {
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        meshcore.destroyForQuit('MeshCore TCP host closed');
+      }),
+    );
+    yield* scopedTcpHandler('meshcore:tcp-connect', () => {
+      ipcMain.handle('meshcore:tcp-connect', meshcore.connect);
+    });
+    yield* scopedTcpHandler('meshcore:tcp-write', () => {
+      ipcMain.handle('meshcore:tcp-write', meshcore.write);
+    });
+    yield* scopedTcpHandler('meshcore:tcp-disconnect', () => {
+      ipcMain.handle('meshcore:tcp-disconnect', meshcore.disconnect);
+    });
+  });
+  try {
+    Effect.runSync(Scope.provide(scope)(open));
+  } catch (error) {
+    close();
+    throw error;
+  }
+  closeMeshcoreHost = close;
+  if (deps.meshcoreOnly) return;
 
   const meshtastic = createTcpBridge({
     protocol: 'meshtastic',
@@ -309,11 +346,13 @@ export function registerTcpBridgeIpcHandlers(deps: TcpBridgeRegisterDeps): void 
   ipcMain.handle('meshcom:tcp-write', meshcom.write);
   ipcMain.handle('meshcom:tcp-disconnect', meshcom.disconnect);
 
-  registeredBridges.push(meshcore, meshtastic, meshcom);
+  registeredBridges.push(meshtastic, meshcom);
 }
 
 /** Destroy both protocol sockets on quit / will-quit. */
 export function destroyRegisteredTcpBridgeSockets(logLabel: string): void {
+  closeMeshcoreHost?.();
+  closeMeshcoreHost = undefined;
   for (const bridge of registeredBridges) {
     bridge.destroyForQuit(logLabel);
   }

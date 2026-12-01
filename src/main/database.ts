@@ -788,27 +788,31 @@ export function searchMessages(query: string, limit = 50): unknown[] {
     .all(like, limit);
 }
 
-export function searchMeshcoreMessages(query: string, limit = 50): unknown[] {
+export function searchMeshcoreMessages(query: string, limit = 50, radioNodeId?: number): unknown[] {
   const db = getDatabase();
+  // Rows saved before radio scoping remain visible in either profile.
+  const scope =
+    radioNodeId === undefined ? '' : ' AND (m.radio_node_id IS NULL OR m.radio_node_id = ?)';
+  const params = radioNodeId === undefined ? [limit] : [radioNodeId, limit];
   const ftsQuery = buildFtsMatchQuery(query);
   if (ftsQuery && isMessageFtsReady(db)) {
     return db
       .prepare(
-        `SELECT m.id, m.sender_id, m.sender_name, m.payload, m.channel_idx, m.timestamp, m.to_node, m.received_at
+        `SELECT m.id, m.sender_id, m.sender_name, m.payload, m.channel_idx, m.timestamp, m.to_node, m.received_at, m.packet_id, m.room_server_id
          FROM meshcore_messages m
          INNER JOIN meshcore_messages_fts ON meshcore_messages_fts.rowid = m.id
-         WHERE meshcore_messages_fts MATCH ?
+         WHERE meshcore_messages_fts MATCH ?${scope}
          ORDER BY COALESCE(m.received_at, m.timestamp) DESC LIMIT ?`,
       )
-      .all(ftsQuery, limit);
+      .all(ftsQuery, ...params);
   }
   const like = `%${escapeSqlLikePattern(query)}%`;
   return db
     .prepare(
-      `SELECT id, sender_id, sender_name, payload, channel_idx, timestamp, to_node, received_at
-       FROM meshcore_messages WHERE payload LIKE ? ESCAPE '\\' ORDER BY COALESCE(received_at, timestamp) DESC LIMIT ?`,
+      `SELECT id, sender_id, sender_name, payload, channel_idx, timestamp, to_node, received_at, packet_id, room_server_id
+       FROM meshcore_messages m WHERE payload LIKE ? ESCAPE '\\'${scope} ORDER BY COALESCE(received_at, timestamp) DESC LIMIT ?`,
     )
-    .all(like, limit);
+    .all(like, ...params);
 }
 
 export function deleteNodesBySource(source: string): number {

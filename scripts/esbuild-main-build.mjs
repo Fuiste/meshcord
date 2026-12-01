@@ -61,6 +61,7 @@ export async function buildMainProcess(opts = {}) {
   const meshcordSiblings = {
     meshcordProfileImport: 'meshcord-profile-import',
     meshcordFloodJournal: 'meshcord-flood-journal',
+    'mqtt-manager': 'legacy-meshtastic-mqtt',
   };
 
   const result = await esbuild.build({
@@ -74,6 +75,10 @@ export async function buildMainProcess(opts = {}) {
       {
         name: 'meshcord-main-siblings',
         setup(build) {
+          build.onResolve({ filter: /^\.\/mqtt-manager$/ }, () => ({
+            path: './legacy-meshtastic-mqtt.js',
+            external: true,
+          }));
           build.onResolve(
             { filter: /^\.\.\/(meshcordProfileImport|meshcordFloodJournal)$/ },
             ({ path: specifier }) => ({

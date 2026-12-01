@@ -64,6 +64,7 @@ import type {
 } from '../shared/liveMapWindow';
 import type { MapOverlayImportResult } from '../shared/mapOverlays/types';
 import type { MeshcordDesktop } from '../shared/meshcordDesktop';
+import { MESHCORD_PRELOAD_ARGUMENT, meshcordDesktopApi } from '../shared/meshcordDesktopApi';
 import type {
   NotificationSoundEvent,
   NotificationSoundImport,
@@ -151,7 +152,7 @@ contextBridge.exposeInMainWorld('meshcord', {
   },
 } satisfies MeshcordDesktop);
 
-contextBridge.exposeInMainWorld('electronAPI', {
+const desktopApi = {
   beacon: {
     connect: (request: BeaconConnectRequest) =>
       ipcRenderer.invoke('beacon:connect', request) as Promise<BeaconConnectResult>,
@@ -475,8 +476,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('db:listMeshcoreDmPeers', ownNodeId, limit),
     searchMessages: (query: string, limit?: number) =>
       ipcRenderer.invoke('db:searchMessages', query, limit),
-    searchMeshcoreMessages: (query: string, limit?: number) =>
-      ipcRenderer.invoke('db:searchMeshcoreMessages', query, limit),
+    searchMeshcoreMessages: (query: string, limit?: number, radioNodeId?: number) =>
+      ipcRenderer.invoke('db:searchMeshcoreMessages', query, limit, radioNodeId),
     getMeshcoreContacts: () => ipcRenderer.invoke('db:getMeshcoreContacts'),
     getMeshcomMessages: (identityId?: string, channelIdx?: number, limit?: number) =>
       ipcRenderer.invoke('db:getMeshcomMessages', identityId, channelIdx, limit),
@@ -2202,4 +2203,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
     logDeviceConnection: (detail: string) => ipcRenderer.invoke('log:device-connection', detail),
   },
-} satisfies ElectronAPI);
+} satisfies ElectronAPI;
+
+const rendererApi = process.argv.includes(MESHCORD_PRELOAD_ARGUMENT)
+  ? meshcordDesktopApi(desktopApi)
+  : desktopApi;
+contextBridge.exposeInMainWorld('electronAPI', rendererApi);

@@ -19,6 +19,7 @@ import {
   type LiveMapWindowState,
   parseLiveMapView,
 } from '../../shared/liveMapWindow';
+import { MESHCORD_PRELOAD_ARGUMENT } from '../../shared/meshcordDesktopApi';
 import { RENDERER_HOST, RENDERER_SCHEME } from '../../shared/rendererOrigin';
 import { sanitizeLogMessage } from '../sanitize-log-message';
 import { validateIpcSender } from '../validate-ipc-sender';
@@ -32,6 +33,7 @@ const DEV_SERVER_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 export interface LiveMapWindowDeps {
   getMainWindow: () => BrowserWindow | null;
   preloadPath: string;
+  meshcoreOnly?: boolean;
   iconPath?: string;
   /** JSON file holding each protocol's pop-out bounds and keep-on-top choice. */
   statePath: string;
@@ -222,6 +224,7 @@ export function registerLiveMapWindows(deps: LiveMapWindowDeps): void {
       alwaysOnTop: stored?.alwaysOnTop ?? false,
       webPreferences: {
         preload: deps.preloadPath,
+        additionalArguments: deps.meshcoreOnly ? [MESHCORD_PRELOAD_ARGUMENT] : [],
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,

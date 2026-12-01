@@ -112,4 +112,20 @@ describe('message search order', () => {
     expect(hits.map((h) => h.payload.replace('star * ', ''))).toEqual(arrivalOrder.slice(0, 2));
     expect(hits[0]?.received_at).toBe(base + 120_000);
   });
+  it.each(['scope', '*'])('scopes MeshCore search before its result limit (%s)', (query) => {
+    const insert = runtime
+      .getDatabase()
+      .prepareOnce(
+        'INSERT INTO meshcore_messages (sender_id,payload,channel_idx,timestamp,radio_node_id,room_server_id) VALUES (2,?,0,?,?,?)',
+      );
+    insert.run('scope * older legacy', base, null, null);
+    insert.run('scope * same radio', base + 1, 31, 99);
+    insert.run('scope * another radio', base + 2, 32, null);
+    const search = (radio: number) => runtime.searchMeshcoreMessages(query, 2, radio);
+    expect(search(31)).toEqual([
+      expect.objectContaining({ payload: 'scope * same radio', room_server_id: 99 }),
+      expect.objectContaining({ payload: 'scope * older legacy' }),
+    ]);
+    expect(search(0)).toEqual([expect.objectContaining({ payload: 'scope * older legacy' })]);
+  });
 });
