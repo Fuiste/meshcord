@@ -61,7 +61,11 @@ import {
   roomsSidebarMarkerCrossKeyIssues,
   scheduledBroadcastStatusCrossKeyIssues,
 } from './check-i18n-quality.mjs';
-import { collectUsedI18nKeys, DYNAMIC_T_PREFIXES } from './i18n-unused-keys.mjs';
+import {
+  collectUsedI18nKeys,
+  DYNAMIC_T_PREFIXES,
+  dynamicTranslationSites,
+} from './i18n-unused-keys.mjs';
 import { isKeepEnglishKey } from './i18n-auto-translate-lib.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -196,9 +200,6 @@ const HARDCODED_ARIA_TITLE_TEMPLATE_RE =
 const OWN_LINE_JSX_ENGLISH_RE =
   /^\s{2,}([A-Z][A-Za-z](?:[A-Za-z0-9 .,'…:—\-!?()/°]|\u00b0){2,})\s*$/;
 
-// Match t(`prefix.${expr}`) or i18n.t(`prefix.${expr}`) — dynamic keys with registered prefixes.
-const T_TEMPLATE_RE = /\b(?:t|i18n\.t)\(\s*`([^`]*)\$\{[^}]+\}([^`]*)`\s*[),]/g;
-
 const en = flatten(readJson(EN_FILE));
 const enKeys = new Set(Object.keys(en));
 const branchEnglishKeys = BRANCH_ONLY ? resolveBranchEnglishKeys(en) : null;
@@ -263,15 +264,7 @@ for (const entry of DYNAMIC_T_PREFIXES) {
   errors += verifyDynamicPrefix(entry);
 }
 
-const registeredPrefixes = new Set(DYNAMIC_T_PREFIXES.map((e) => e.prefix));
-
-function extractTemplatePrefix(beforeExpr, afterExpr) {
-  const combined = `${beforeExpr}${afterExpr}`;
-  for (const prefix of registeredPrefixes) {
-    if (combined.startsWith(prefix)) return prefix;
-  }
-  return null;
-}
+const registeredPrefixes = DYNAMIC_T_PREFIXES.map((entry) => entry.prefix);
 
 // Resolve a t() key: the key itself OR a plural form (key_one, key_other, etc.)
 function keyExists(key) {
@@ -296,6 +289,14 @@ function isLocaleSpecificPluralKey(key) {
 const files = collectFiles(SRC_DIR);
 for (const file of files) {
   const src = readFileSync(file, 'utf8');
+  for (const { combined, line } of dynamicTranslationSites(src)) {
+    if (!registeredPrefixes.some((prefix) => combined.startsWith(prefix))) {
+      console.error(
+        `Unregistered dynamic t() template at ${relative(join(__dirname, '..'), file)}:${line} — add prefix to DYNAMIC_T_PREFIXES in i18n-unused-keys.mjs`,
+      );
+      errors++;
+    }
+  }
   const lines = src.split('\n');
   lines.forEach((line, idx) => {
     if (line.includes('// i18n-ok')) return;
@@ -304,15 +305,6 @@ for (const file of files) {
       if (!keyExists(key)) {
         console.error(
           `Missing key: "${key}" used at ${relative(join(__dirname, '..'), file)}:${idx + 1}`,
-        );
-        errors++;
-      }
-    }
-    for (const m of line.matchAll(T_TEMPLATE_RE)) {
-      const prefix = extractTemplatePrefix(m[1], m[2]);
-      if (!prefix) {
-        console.error(
-          `Unregistered dynamic t() template at ${relative(join(__dirname, '..'), file)}:${idx + 1} — add prefix to DYNAMIC_T_PREFIXES in i18n-unused-keys.mjs`,
         );
         errors++;
       }

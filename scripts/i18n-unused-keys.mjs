@@ -142,6 +142,20 @@ const T_TEMPLATE_RE = /\b(?:t|i18n\.t)\(\s*`([^`]*)\$\{[^}]+\}([^`]*)`\s*[),]/g;
 const QUOTED_LITERAL_RE = /['"]([^'"]+)['"]/g;
 const I18N_OK_RE = /\/\/\s*i18n-ok\b/;
 
+// A formatter can put the template on the next line after t(. Keep the call's
+// original line number for diagnostics and honor annotations on its source lines.
+export function* dynamicTranslationSites(source) {
+  for (const match of source.matchAll(T_TEMPLATE_RE)) {
+    const start = source.lastIndexOf('\n', match.index) + 1;
+    const end = source.indexOf('\n', match.index + match[0].length);
+    if (I18N_OK_RE.test(source.slice(start, end === -1 ? source.length : end))) continue;
+    yield {
+      combined: match[1] + match[2],
+      line: source.slice(0, start).split('\n').length,
+    };
+  }
+}
+
 /** tabs.* keys resolved via appTabMappings tabLabelKey() and TAB_SLOT_IDS. */
 function collectDynamicTabKeys(enKeys) {
   const tabSlotIdsPath = join(__dirname, '../src/renderer/lib/tabSlotIds.ts');
@@ -174,7 +188,7 @@ export function collectUsedI18nKeys(
 ) {
   const enFlat = flatten(JSON.parse(readFileSync(enFile, 'utf8')));
   const enKeys = new Set(Object.keys(enFlat));
-  const registeredPrefixes = new Set(DYNAMIC_T_PREFIXES.map((e) => e.prefix));
+  const registeredPrefixes = DYNAMIC_T_PREFIXES.map((entry) => entry.prefix);
 
   const usedStatic = new Set();
   const usedLiteralRef = new Set();
@@ -184,23 +198,15 @@ export function collectUsedI18nKeys(
   for (const file of collectSourceFiles(srcRoot)) {
     const src = readFileSync(file, 'utf8');
     const lines = src.split('\n');
-    lines.forEach((line, idx) => {
+    for (const { combined, line } of dynamicTranslationSites(src)) {
+      const matches = registeredPrefixes.filter((prefix) => combined.startsWith(prefix));
+      if (!matches.length) unregisteredDynamicSites.push({ file, line, combined });
+      for (const prefix of matches) activeDynamicPrefixes.add(prefix);
+    }
+    lines.forEach((line) => {
       if (I18N_OK_RE.test(line)) return;
       for (const m of line.matchAll(T_STATIC_RE)) {
         usedStatic.add(m[1]);
-      }
-      for (const m of line.matchAll(T_TEMPLATE_RE)) {
-        const combined = `${m[1]}${m[2]}`;
-        let matched = false;
-        for (const prefix of registeredPrefixes) {
-          if (combined.startsWith(prefix)) {
-            activeDynamicPrefixes.add(prefix);
-            matched = true;
-          }
-        }
-        if (!matched) {
-          unregisteredDynamicSites.push({ file, line: idx + 1, combined });
-        }
       }
       for (const m of line.matchAll(QUOTED_LITERAL_RE)) {
         if (enKeys.has(m[1])) usedLiteralRef.add(m[1]);

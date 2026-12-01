@@ -197,6 +197,10 @@ describe('always-on bundle workflow', () => {
             'export function createFloodJournal() {}',
           );
           fs.writeFileSync(
+            path.join(fixture, 'src/main/mqtt-manager.ts'),
+            "import '@meshtastic/protobufs';\nexport class MQTTManager {}\n",
+          );
+          fs.writeFileSync(
             path.join(fixture, 'src/main/identityHydrationSnapshot.ts'),
             [
               'export function readMeshtasticIdentityHydration() {',

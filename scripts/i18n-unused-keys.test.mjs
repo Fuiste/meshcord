@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DYNAMIC_T_PREFIXES,
   collectUsedI18nKeys,
+  dynamicTranslationSites,
   pruneNestedLocale,
 } from '../scripts/i18n-unused-keys.mjs';
 
@@ -17,6 +18,28 @@ describe('i18n-unused-keys', () => {
   it('finds no unused keys after audit prune', () => {
     const { unused } = collectUsedI18nKeys(join(__dirname, '../src'), EN_FILE);
     expect(unused).toEqual([]);
+  });
+
+  it('recognizes a multiline dynamic key and preserves its call-site line', () => {
+    const source = [
+      'const label =',
+      '  t(',
+      '    `channelSecurityBadges.${channelSecurityLevelI18nKey(level)}`,',
+      '    { channel: name },',
+      '  );',
+      'i18n.t(`ignored.${level}`); // i18n-ok',
+    ].join('\n');
+    expect([...dynamicTranslationSites(source)]).toEqual([
+      { combined: 'channelSecurityBadges.', line: 2 },
+    ]);
+    const { usedDynamic } = collectUsedI18nKeys(join(__dirname, '../src'), EN_FILE);
+    const badges = [...usedDynamic].filter((key) => key.startsWith('channelSecurityBadges.'));
+    expect(badges.sort()).toEqual([
+      'channelSecurityBadges.encrypted',
+      'channelSecurityBadges.open',
+      'channelSecurityBadges.openLocation',
+      'channelSecurityBadges.openLocationUplink',
+    ]);
   });
 
   it('registers MeshCom GRC note/reach dynamic prefixes', () => {
