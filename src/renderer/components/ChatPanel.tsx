@@ -1,5 +1,6 @@
 /* eslint-disable react-hooks/incompatible-library -- TanStack Virtual useVirtualizer; same as NodeListPanel */
 import 'emoji-picker-element';
+import './meshcord/station-log.css';
 
 import { useAtom, useAtomValue } from '@effect/atom-react';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -56,6 +57,7 @@ import {
   conversationSelection,
   showArchivedConversations as workspaceArchives,
 } from '@/renderer/components/meshcord/conversationSelection';
+import { isStationContinuation } from '@/renderer/components/meshcord/isStationContinuation';
 import { MeshcordConversationHeader } from '@/renderer/components/meshcord/MeshcordConversationHeader';
 import { moveChatOrderId, useChatOrder } from '@/renderer/hooks/useChatOrder';
 import { useChipDragReorder } from '@/renderer/hooks/useChipDragReorder';
@@ -3539,20 +3541,6 @@ function ChatPanel({
     [filteredMessages],
   );
 
-  const composePlaceholder = useMemo(
-    () =>
-      dmOnlyChat && activeDmNode == null
-        ? t('chatPanel.composePlaceholderSelectDm')
-        : isDmMode
-          ? t('chatPanel.composePlaceholderDm', { name: dmNodeName })
-          : !isConnected
-            ? t('chatPanel.composePlaceholderConnectFirst')
-            : isMqttOnly
-              ? t('chatPanel.composePlaceholderMqttOnly')
-              : t('chatPanel.composePlaceholderDefault'),
-    [activeDmNode, dmOnlyChat, dmNodeName, isConnected, isDmMode, isMqttOnly, t],
-  );
-
   const renderDmTabList = (children: ReactNode) =>
     dmOnlyChat ? (
       <WrappingChannelList kind="dms" activeKey={viewMode === 'dm' ? activeDmNode : null}>
@@ -3774,6 +3762,36 @@ function ChatPanel({
   }, [viewMode]);
   const workspace = presentation === 'conversation';
   const activeChannel = channels.find((entry) => entry.index === channel);
+  const composePlaceholder =
+    dmOnlyChat && activeDmNode == null
+      ? t('chatPanel.composePlaceholderSelectDm')
+      : isDmMode
+        ? t('chatPanel.composePlaceholderDm', { name: dmNodeName })
+        : !isConnected
+          ? t('chatPanel.composePlaceholderConnectFirst')
+          : isMqttOnly
+            ? t('chatPanel.composePlaceholderMqttOnly')
+            : workspace && activeChannel?.name
+              ? t('chatPanel.composePlaceholderChannel', {
+                  name: activeChannel.name.replace(/^#/, ''),
+                })
+              : t('chatPanel.composePlaceholderDefault');
+  const mediaComposer =
+    protocol === 'meshcore' &&
+    (viewMode === 'channels' || isDmMode) &&
+    identityId &&
+    isConnected &&
+    !isMqttOnly &&
+    !composerDisabled &&
+    (isDmMode || channel >= 0) ? (
+      <MediaComposer
+        key={[identityId, isDmMode ? -1 : channel, mediaConversationKey].join('|')}
+        identity={identityId}
+        channel={isDmMode ? -1 : channel}
+        channelKey={mediaConversationKey}
+        announce={async (text) => onSend(text, channel, isDmMode ? activeDmNode : undefined)}
+      />
+    ) : null;
   const channelManager =
     meshcoreChannelSources && onSetMeshcoreChannel ? (
       <MeshcoreChatChannelManager
@@ -4141,6 +4159,8 @@ function ChatPanel({
   return (
     <div
       data-panel-anchor="Chat"
+      data-station-log={workspace ? '' : undefined}
+      data-quiet-sender-tools={workspace && !alwaysShowMessageActions ? '' : undefined}
       className={`flex h-full min-h-0 min-w-0 flex-col ${dmOnlyChat ? 'overflow-y-auto' : ''}`}
     >
       {workspace ? (
@@ -4966,14 +4986,17 @@ function ChatPanel({
                 const prevMsg = i > 0 ? filteredMessages[i - 1] : null;
                 const nextMsg = i < filteredMessages.length - 1 ? filteredMessages[i + 1] : null;
                 const isContinuation =
-                  compactMode &&
                   daySeparator === null &&
                   prevMsg !== null &&
-                  prevMsg.sender_id === msg.sender_id;
+                  (workspace
+                    ? !isUnreadStart && isStationContinuation(prevMsg, msg)
+                    : compactMode && prevMsg.sender_id === msg.sender_id);
                 const nextIsSameSender =
                   nextMsg !== null &&
-                  nextMsg.sender_id === msg.sender_id &&
-                  !daySeparatorIndices.has(i + 1);
+                  !daySeparatorIndices.has(i + 1) &&
+                  (workspace
+                    ? i + 1 !== unreadStartIndex && isStationContinuation(msg, nextMsg)
+                    : nextMsg.sender_id === msg.sender_id);
                 const isFollowedByContinuation = compactMode && nextIsSameSender;
                 // A pause in arrivals, a stamp that jumps (a clock that is off), or a stamp on
                 // another day than the arrival day under the day separator shows the time.
@@ -5015,26 +5038,37 @@ function ChatPanel({
                         </div>
                       )}
                       <div
-                        className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}
+                        className={`flex flex-col ${isOwn && !workspace ? 'items-end' : 'items-start'}`}
                         data-chat-message-key={messageRowKey}
                         data-chat-day-key={getChatDayKey(chatReceivedAtMs(msg))}
                         {...(messageFocusFlashIndex === i ? { 'data-chat-message-flash': '' } : {})}
                       >
                         {/* Bubble row */}
                         <div
-                          className={`group/msg flex max-w-[94%] items-end gap-1 sm:max-w-[80%] ${
-                            isOwn ? 'flex-row-reverse' : 'flex-row'
-                          }`}
+                          className={
+                            workspace
+                              ? 'station-row group/msg'
+                              : `group/msg flex max-w-[94%] items-end gap-1 sm:max-w-[80%] ${isOwn ? 'flex-row-reverse' : 'flex-row'}`
+                          }
                         >
                           {/* Sender avatar (Option A): initials or the Reticulum face, once per
                               run of messages; continuations keep the gutter so text lines up. */}
-                          {!isOwn && (
+                          {(!isOwn || workspace) && (
                             <div
                               aria-hidden="true"
                               data-chat-avatar={isContinuation ? 'spacer' : 'sender'}
                               className="mr-1 flex w-6 shrink-0 justify-center self-start"
                             >
-                              {isContinuation ? null : senderFaceHash ? (
+                              {isContinuation ? (
+                                workspace && (
+                                  <small
+                                    className="station-signature"
+                                    title={`${displaySenderName} · ${formatBubbleTime(msg)}`}
+                                  >
+                                    {senderInitials(displaySenderName, msg.sender_id)}
+                                  </small>
+                                )
+                              ) : senderFaceHash ? (
                                 <ReticulumProfileIconSlot
                                   iconName={senderAppearance?.icon_name}
                                   iconColor={senderAppearance?.icon_color}
@@ -5043,7 +5077,10 @@ function ChatPanel({
                                   className="shrink-0"
                                 />
                               ) : (
-                                <span className="bg-sidebar-active-bg text-label text-ink-300 flex h-6 w-6 items-center justify-center rounded-full font-semibold">
+                                <span
+                                  data-local-station={workspace && isOwn ? '' : undefined}
+                                  className="bg-sidebar-active-bg text-label text-ink-300 flex h-6 w-6 items-center justify-center rounded-full font-semibold"
+                                >
                                   {senderInitials(displaySenderName, msg.sender_id)}
                                 </span>
                               )}
@@ -5051,11 +5088,13 @@ function ChatPanel({
                           )}
                           {/* Message bubble */}
                           <div
-                            className={`min-w-0 rounded-xl border px-3 ${compactMode ? 'py-1' : 'py-1.5'} ${(() => {
+                            data-station-continuation={workspace && isContinuation ? '' : undefined}
+                            className={`min-w-0 ${workspace ? 'station-copy' : `rounded-xl border px-3 ${compactMode ? 'py-1' : 'py-1.5'}`} ${(() => {
                               const mecp = tryParseMecp(msg.payload);
                               if (mecp?.severity != null) {
-                                return mecpChatBubbleToneClasses(mecp.severity, isOwn);
+                                return `${workspace ? 'rounded-md border px-2 py-1' : ''} ${mecpChatBubbleToneClasses(mecp.severity, isOwn)}`;
                               }
+                              if (workspace) return '';
                               // Option B: incoming and outgoing tones are theme tokens (App >
                               // Appearance > Colors); DMs use the same tones as channels.
                               const tone = isOwn
@@ -5127,7 +5166,7 @@ function ChatPanel({
                                         aria-label={t('chatPanel.filterBySender')}
                                         aria-pressed={filterSender === msg.sender_id}
                                         {...{ [PARENT_HOVER_ATTR]: '' }}
-                                        className={`text-3xs shrink-0 rounded px-1 py-0.5 transition-colors ${
+                                        className={`chat-sender-tool text-3xs shrink-0 rounded px-1 py-0.5 transition-colors ${
                                           filterSender === msg.sender_id
                                             ? 'bg-brand-green/12 text-bright-green'
                                             : 'text-muted hover:text-ink-200'
@@ -5165,7 +5204,7 @@ function ChatPanel({
                                             aria-label={label}
                                             aria-pressed={marked}
                                             {...{ [PARENT_HOVER_ATTR]: '' }}
-                                            className={`text-3xs shrink-0 rounded px-1 py-0.5 transition-colors ${
+                                            className={`chat-sender-tool text-3xs shrink-0 rounded px-1 py-0.5 transition-colors ${
                                               marked
                                                 ? 'bg-brand-green/12 text-bright-green'
                                                 : 'text-muted hover:text-ink-200'
@@ -5181,7 +5220,7 @@ function ChatPanel({
                                           </button>
                                         );
                                       })()}
-                                    {isDm && (
+                                    {isDm && !(workspace && viewMode === 'dm') && (
                                       <span className="text-muted text-2xs font-medium">DM</span>
                                     )}
                                     <span
@@ -5195,14 +5234,22 @@ function ChatPanel({
                                     >
                                       {formatBubbleTime(msg)}
                                     </span>
-                                    {channels.length > 1 && !isDm && (
-                                      <span className="text-muted text-2xs font-mono">
-                                        ch{msg.channel}
-                                      </span>
-                                    )}
+                                    {channels.length > 1 &&
+                                      !isDm &&
+                                      !(
+                                        workspace &&
+                                        channelViewActive &&
+                                        activeChannel?.index === msg.channel
+                                      ) && (
+                                        <span className="text-muted text-2xs font-mono">
+                                          ch{msg.channel}
+                                        </span>
+                                      )}
                                     {pathHashBadge}
                                     {incomingMeta && (
-                                      <span className="ml-auto flex shrink-0 items-center gap-2 pl-2">
+                                      <span
+                                        className={`flex shrink-0 items-center gap-2 ${workspace ? '' : 'ml-auto pl-2'}`}
+                                      >
                                         {incomingMeta}
                                       </span>
                                     )}
@@ -5329,7 +5376,12 @@ function ChatPanel({
                               })()}
 
                             {/* Message text with optional search highlight (div: ChatPayloadText may render block link previews) */}
-                            <div className="text-ink-200 text-sm leading-relaxed break-words whitespace-pre-wrap">
+                            {workspace && isContinuation && (
+                              <span className="sr-only">
+                                {displaySenderName}, {formatBubbleTime(msg)}.{' '}
+                              </span>
+                            )}
+                            <div className="chat-payload text-ink-200 text-sm leading-relaxed break-words whitespace-pre-wrap">
                               {/^\[voice:/i.test(msg.payload) &&
                               !(hasReticulumVoiceMemo && msg.reticulumAttachmentPath) ? (
                                 <span className="text-ink-400 italic">
@@ -5419,7 +5471,7 @@ function ChatPanel({
 
                             {/* Transport + RF hop count on continuations (no header line) */}
                             {isContinuation && (incomingMeta || pathHashBadge) && (
-                              <div className="mt-0.5 flex items-center justify-end gap-2">
+                              <div className="station-reception mt-0.5 flex items-center justify-end gap-2">
                                 {pathHashBadge}
                                 {incomingMeta}
                               </div>
@@ -5427,7 +5479,9 @@ function ChatPanel({
 
                             {/* Delivery status for own messages */}
                             {isOwn && (msg.status || msg.mqttStatus) && (
-                              <div className="mt-0.5 flex items-center justify-end gap-1">
+                              <div
+                                className={`mt-0.5 flex items-center gap-1 ${workspace ? '' : 'justify-end'}`}
+                              >
                                 {isOwn &&
                                   msg.status === 'sending' &&
                                   msg.packetId != null &&
@@ -5544,7 +5598,9 @@ function ChatPanel({
                                 />
                               )}
                             {isOwn && !(msg.status || msg.mqttStatus) && (
-                              <div className="mt-0.5 flex items-center justify-end gap-1">
+                              <div
+                                className={`mt-0.5 flex items-center gap-1 ${workspace ? '' : 'justify-end'}`}
+                              >
                                 <RelayCoverageLine
                                   protocol={protocol}
                                   messageId={relayCoverageMessageKey(msg)}
@@ -5975,24 +6031,12 @@ function ChatPanel({
           }}
         />
       ) : null}
-      {protocol === 'meshcore' &&
-      (viewMode === 'channels' || isDmMode) &&
-      identityId &&
-      isConnected &&
-      !isMqttOnly &&
-      !composerDisabled &&
-      (isDmMode || channel >= 0) ? (
-        <MediaComposer
-          key={[identityId, isDmMode ? -1 : channel, mediaConversationKey].join('|')}
-          identity={identityId}
-          channel={isDmMode ? -1 : channel}
-          channelKey={mediaConversationKey}
-          announce={async (text) => onSend(text, channel, isDmMode ? activeDmNode : undefined)}
-        />
-      ) : null}
+      {!workspace && mediaComposer}
       {viewMode !== 'starred' ? (
         <ChatComposer
           className="mt-1 shrink-0"
+          presentation={presentation}
+          mediaControls={workspace ? mediaComposer : undefined}
           protocol={protocol}
           viewKey={viewKey}
           isConnected={isConnected}

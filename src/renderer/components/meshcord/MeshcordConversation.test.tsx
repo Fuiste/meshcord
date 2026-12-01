@@ -52,10 +52,12 @@ describe('meshcord conversation', () => {
     expect(await screen.findByRole('heading', { name: 'field' })).toBeInTheDocument();
     expect(screen.queryByTestId('chat-conversation-row')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Public$/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Message #field' })).toBeVisible();
     const composer = () => rendered.container.querySelector('textarea')!;
     await user.type(composer(), 'draft for the field');
     rendered.rerender(view({ ...p, initialDmTarget: 22 }));
     expect(await screen.findByRole('heading', { name: 'Cedar' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /DM to Cedar/ })).toBeVisible();
     expect(composer()).toHaveValue('');
     await user.click(screen.getByRole('button', { name: 'Open peer details for Cedar' }));
     expect(p.onNodeClick).toHaveBeenCalledWith(22);

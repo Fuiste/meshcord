@@ -1,0 +1,83 @@
+/* Align each transmission with the station byline that introduced it. */
+.station-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.1rem minmax(0, 1fr);
+  column-gap: 0.55rem;
+  width: 100%;
+  padding-inline: clamp(0rem, 1vw, 0.85rem);
+}
+.station-row > [data-chat-avatar] {
+  width: 100%;
+  margin: 0;
+}
+.station-row > [data-chat-avatar] > span {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.6rem;
+}
+.station-row [data-local-station] {
+  color: var(--color-bright-green);
+  background-color: var(--color-chat-outgoing-bg);
+}
+.station-signature {
+  color: var(--color-muted);
+  font-size: 0.7rem;
+  align-self: baseline;
+  opacity: 0;
+}
+.station-row:is(:hover, :focus-within) .station-signature {
+  opacity: 1;
+}
+@media (max-width: 38rem), (hover: none) {
+  .station-signature {
+    opacity: 1;
+  }
+}
+.station-copy {
+  max-width: 76ch;
+}
+[data-station-continuation] > .chat-payload {
+  display: inline-block;
+  max-width: 100%;
+}
+[data-station-continuation] > .station-reception {
+  display: inline-flex;
+  vertical-align: baseline;
+  margin-inline-start: 0.6rem;
+}
+.station-row > .message-actions-bar {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0.4rem;
+  box-shadow: 0 0 0 1px var(--color-ink-800);
+  z-index: 1;
+}
+.station-row > .message-actions-bar:not(:focus-within, .opacity-100) {
+  pointer-events: none;
+}
+.station-row:is(:hover, :focus-within) > .message-actions-bar:not(:focus-within, .opacity-100) {
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .station-row > .message-actions-bar {
+    position: static;
+    grid-column: 2;
+    justify-self: start;
+    box-shadow: none;
+  }
+  .station-row > .message-actions-bar:not(:focus-within, .opacity-100) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+[data-quiet-sender-tools] .chat-sender-tool {
+  order: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-quiet-sender-tools]
+    [data-chat-message-key]:not(:hover, :focus-within)
+    .chat-sender-tool[aria-pressed='false'] {
+    opacity: 0;
+  }
+}
