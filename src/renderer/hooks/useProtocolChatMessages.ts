@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 
+import { meshcordHistoryForRadio } from '../lib/meshcordHistory';
 import { meshcoreChatMessagesForDisplay } from '../lib/meshcoreChannelText';
 import {
   meshcoreRoomServerIdsFromNodes,
@@ -20,6 +21,7 @@ import { useMessages } from './useMessages';
 export interface UseProtocolChatMessagesOptions {
   remap?: ChannelRemapContext | null;
   meshcoreSelfNodeId?: number;
+  meshcordHistoryOwner?: number;
 }
 
 /**
@@ -32,8 +34,13 @@ export function useProtocolChatMessages(
   identityId: IdentityId | null,
   options?: UseProtocolChatMessagesOptions,
 ): ChatMessage[] {
-  const storeMessages = useMessages(identityId);
+  const raw = useMessages(identityId);
   const remap = options?.remap ?? null;
+  const owner = options?.meshcordHistoryOwner;
+  const storeMessages = useMemo(
+    () => meshcordHistoryForRadio(raw, owner, remap),
+    [raw, owner, remap],
+  );
   const meshcoreSelfNodeId = options?.meshcoreSelfNodeId ?? 0;
   const meshcoreNodesById = useNodeStore((s) =>
     protocol === 'meshcore' && identityId ? s.nodes[identityId] : undefined,

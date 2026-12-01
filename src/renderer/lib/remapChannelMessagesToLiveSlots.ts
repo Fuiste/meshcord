@@ -30,17 +30,20 @@ export function retainChannelRemapContext(
 }
 
 function collapseDuplicateGroupRows(rows: ChatMessage[]): ChatMessage[] {
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   let dropped = false;
   const collapsed: ChatMessage[] = [];
   for (const m of rows) {
     if (m.channelKey && isGroupChannelMessage(m)) {
       const key = JSON.stringify([m.sender_id, m.timestamp, m.payload, m.channelKey]);
-      if (seen.has(key)) {
+      const prior = seen.get(key);
+      if (prior !== undefined) {
+        // The copy heard by this radio drives its unread and notification evidence.
+        if (collapsed[prior].isHistory && !m.isHistory) collapsed[prior] = m;
         dropped = true;
         continue;
       }
-      seen.add(key);
+      seen.set(key, collapsed.length);
     }
     collapsed.push(m);
   }
