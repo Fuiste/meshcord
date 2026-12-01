@@ -1,6 +1,6 @@
 # meshcore feature parity
 
-meshcord exposes all 24 meshcore panel destinations in the cascadia fork of mesh client v6.11.0. the reference is commit `909391736e807f29fa2e45c40384defc0afb8eb8`. the regression uses an independently recorded list of section names, panel ids and displayed labels. it clicks every destination through the production launcher and checks the resulting panel id. it also checks 25 nested meshcore action gates. [baseline navigation](https://github.com/Fuiste/mesh-client/blob/909391736e807f29fa2e45c40384defc0afb8eb8/src/renderer/lib/navSections.ts) · [baseline capabilities](https://github.com/Fuiste/mesh-client/blob/909391736e807f29fa2e45c40384defc0afb8eb8/src/renderer/lib/radio/BaseRadioProvider.ts) · [parity regression](../src/renderer/components/meshcord/MeshcordParity.test.tsx)
+meshcord exposes all 24 meshcore panel destinations in the cascadia fork of mesh client v6.11.0. the reference is commit `909391736e807f29fa2e45c40384defc0afb8eb8`. an independent list records section names, panel ids and displayed labels. the unit suite checks the launcher mapping and 25 nested meshcore capability flags. the electron suite opens each destination and checks its rendered contents. [baseline navigation](https://github.com/Fuiste/mesh-client/blob/909391736e807f29fa2e45c40384defc0afb8eb8/src/renderer/lib/navSections.ts) · [baseline capabilities](https://github.com/Fuiste/mesh-client/blob/909391736e807f29fa2e45c40384defc0afb8eb8/src/renderer/lib/radio/BaseRadioProvider.ts) · [parity regression](../src/renderer/components/meshcord/MeshcordParity.test.tsx)
 
 ## destinations
 
@@ -16,6 +16,10 @@ chat, network and map have permanent buttons. the conversation sidebar opens ind
 | device           | `Connection`, `Radio`, `Telemetry`, `Admin` (administration), `Security`                                                                          |
 | incident         | `Incident`                                                                                                                                        |
 | app              | `App`                                                                                                                                             |
+
+## history across radios
+
+channel, dm and room read marks belong to the full public key of the local companion. when you switch radios, meshcord uses the receiving node id recorded in sqlite to keep private traffic with its receiver. if two radios share a channel key, the second radio can display the first radio's channel history without generating fresh unread bubbles. older rows without receiver metadata remain readable. the two-companion desktop fixture switches from a to b and back using an isolated database. [history ownership fixture](../e2e/meshcord-history-owner.spec.ts) · [read-mark regression](../src/renderer/lib/meshcordReadMarks.test.ts)
 
 ## workflow checks
 
@@ -33,4 +37,6 @@ chat, network and map have permanent buttons. the conversation sidebar opens ind
 
 windows source-build electron tests used fresh profiles and a loopback companion. hardware qualification still requires ble pairing, a usb serial reconnect, on-air channel and dm delivery, two independent live board hosts, and a compatible radio2 photo and voice exchange including an interrupted fetch. a radio firmware flash and live repeater administration also require their own bench runs. macos and linux installation, serial/ble permissions and lifecycle need native runs on those platforms. the build guide records what has been packaged. [build and qualification](meshcord-build.md)
 
-run the panel contract with `pnpm exec vitest run src/renderer/components/meshcord/MeshcordParity.test.tsx`. after a production build, run `pnpm exec playwright test e2e/startup.spec.ts e2e/meshcord-retry.spec.ts e2e/meshcord-contact-map.spec.ts` for the desktop journeys.
+the packaged upgrade fixture starts with a profile written by meshcord 1.0. it checks that the 1.1 desktop restores channel and dm history, contacts, the enrolled board, the selected conversation’s saved draft, onboarding state and font size.
+
+the production electron sweep opens all 24 meshcore destinations and checks that their contents render. the loopback companion exercises chat, notification counts, board receipts, network and map contact selection, retry handling, and media routing. run `pnpm exec playwright test e2e/startup.spec.ts e2e/meshcord-*.spec.ts` after a production build. [desktop fixtures](../e2e/meshcord-workspace.spec.ts) · [single conversation and unread](../e2e/meshcord-conversation.spec.ts) · [desktop host boundary](../e2e/meshcord-companion-host.spec.ts)

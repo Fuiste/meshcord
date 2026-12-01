@@ -6,9 +6,9 @@ meshcord is a chat-first desktop client for meshcore. channels, dms, joined room
 
 <!-- docs-site:install:start -->
 
-**[download meshcord v1 preview for windows x64](https://github.com/Fuiste/meshcord/releases/download/meshcord-v1.0.0-preview.1/meshcord-Setup-1.0.0.exe)** · [release notes and checksum](https://github.com/Fuiste/meshcord/releases/tag/meshcord-v1.0.0-preview.1)
+**[download meshcord v1 preview for windows x64](https://github.com/Fuiste/meshcord/releases/download/meshcord-v1.1.0-preview.1/meshcord-Setup-1.1.0.exe)** · [release notes and checksum](https://github.com/Fuiste/meshcord/releases/tag/meshcord-v1.1.0-preview.1)
 
-run the installer, then launch meshcord.
+run the installer, then launch meshcord. if you already use the first meshcord preview, switch conversations to save any open draft, then quit it before upgrading. the installer reuses your meshcord profile, including your imported history and board enrollments.
 
 ![meshcord channel chat, conversation sidebar, network navigation, and re-send control](docs/images/meshcord-workspace.png)
 

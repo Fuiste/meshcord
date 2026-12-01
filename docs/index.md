@@ -7,7 +7,7 @@ hide:
 
 meshcord is a chat-first meshcore desktop app. channels, dms, rooms and radio boards share a conversation sidebar. network and map stay one click away.
 
-[download the windows x64 preview](https://github.com/Fuiste/meshcord/releases/download/meshcord-v1.0.0-preview.1/meshcord-Setup-1.0.0.exe){ .md-button .md-button--primary }
+[download the windows x64 preview](https://github.com/Fuiste/meshcord/releases/download/meshcord-v1.1.0-preview.1/meshcord-Setup-1.1.0.exe){ .md-button .md-button--primary }
 [getting started](install.md){ .md-button }
 [meshcore feature parity](meshcord-parity.md){ .md-button }
 [build from source](meshcord-build.md){ .md-button }

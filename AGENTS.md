@@ -2,6 +2,12 @@
 
 This file holds the always-on hard rules (workflow, security, style, testing, CI, git). **Subsystem detail lives in the developer docs ([`docs/development/`](docs/development/index.md) plus the top-level guides linked in §8) — open the matching file when a task touches that area** (see §8). ARCHITECTURE.md and CONTRIBUTING.md are human references; read them only if you need deep subsystem detail beyond what's here.
 
+## meshcord desktop
+
+the shipping electron entry mounts [meshcord's workspace](src/renderer/meshcord/MeshcordApp.tsx). add meshcore features to its routes and use its single active companion session. keep channel and dm selection in the sidebar, and key persistent read marks by the local radio's full public key. the multi-protocol shell described in the inherited guides is a cascadia reference. the production bundle test checks this boundary.
+
+new device I/O belongs in typed effect v4 services with explicit resource ownership. use the guidance shipped with the pinned effect dependency. verify changes through the meshcord desktop fixtures using a disposable user-data directory and a loopback companion. [architecture](docs/meshcord-architecture.md) · [parity and coverage](docs/meshcord-parity.md) · [build and test](docs/meshcord-build.md)
+
 ## 1. Scope & Workflow
 
 - Only change what was asked. No drive-by refactors, reformatting, or types/comments outside scope.

@@ -22,6 +22,12 @@ pnpm exec electron-builder --win --x64 --dir --publish never
 
 launch `release/win-unpacked/meshcord.exe`. keep the entire directory together. user data is separate from the application files.
 
+## desktop tests
+
+run `pnpm build` and then `pnpm test:e2e` from the meshcord checkout. playwright starts electron with a disposable local profile. radio workflows use a loopback companion. the suite covers onboarding, chat, channels, boards, media, network, maps, reconnects, settings, renderer storage migration and desktop navigation. macos dock badges run on macos. the local-model tests require explicit opt-in with `MESH_AI_REAL_MODEL=1` and their local provider prerequisites.
+
+to exercise the inherited multi-protocol reference scenarios, set `MESH_CASCADIA_REFERENCE_ROOT` to a separately built mesh client cascadia checkout and run `pnpm test:e2e:cascadia`. its packaged-upgrade scenario additionally takes `MESH_PACKAGED_EXECUTABLE`. run `pnpm test:e2e --list` or `pnpm test:e2e:cascadia --list` to inspect the selected cases.
+
 ## other desktop targets
 
 the same sources include macos and linux electron targets. build native helpers for the target system and architecture before running electron-builder there. use the [existing sidecar development notes](reticulum-development.md) for prerequisite toolchains. platform build support and testing on a physical companion are separate qualification steps.
