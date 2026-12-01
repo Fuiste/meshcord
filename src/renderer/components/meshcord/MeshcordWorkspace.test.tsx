@@ -43,6 +43,14 @@ describe('meshcord workspace', () => {
       expect(screen.queryByRole('button', { name: /ridge contact/ })).toBeNull();
       await userEvent.click(screen.getByRole('button', { name: 'ridge board, 2 unread' }));
       expect(open).toHaveBeenCalledWith(id);
+      const boards = screen.getByRole('button', { name: 'Boards' });
+      const dms = screen.getByRole('button', { name: 'Direct messages' });
+      await userEvent.click(boards);
+      await userEvent.click(dms);
+      expect(boards).toHaveAccessibleName('Boards, 2 unread');
+      expect(dms).toHaveAccessibleName('Direct messages');
+      await userEvent.click(boards);
+      await userEvent.click(dms);
       view.rerender(<MeshcordSidebar {...props} identity="other-radio" />);
       expect(screen.getByRole('button', { name: 'ridge contact, 2 unread' })).toBeVisible();
       expect(screen.getByRole('button', { name: 'ridge board' })).toBeVisible();
@@ -61,6 +69,7 @@ describe('meshcord workspace', () => {
         launcherOpen={false}
         section="boards"
         badgeCounts={{}}
+        utilities={<button type="button">radio controls</button>}
         selectSection={select}
         showTools={tools}
         toggleSidebar={toggle}
@@ -71,6 +80,10 @@ describe('meshcord workspace', () => {
     await user.click(screen.getByRole('button', { name: 'Network' }));
     await user.click(screen.getByRole('button', { name: 'Map' }));
     await user.click(screen.getByRole('button', { name: 'all tools' }));
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'radio controls' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'conversations' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'conversations' }));
     expect(select.mock.calls).toEqual([['network'], ['map']]);
     expect(tools).toHaveBeenCalledOnce();
@@ -100,14 +113,22 @@ describe('meshcord workspace', () => {
       <MeshcordSidebar
         identity="radio-a"
         chatActive
-        channelUnread={new Map([[4, 113]])}
+        channelUnread={
+          new Map([
+            [4, 113],
+            [5, 1],
+          ])
+        }
         dmUnread={new Map([[12, 2]])}
         roomUnread={new Map([[35, 3]])}
         boardUnread={new Map([[key, 1]])}
         compact={false}
         radioLabel="rpc"
         radioStatus="disconnected"
-        channels={[{ index: 4, name: '#local' }]}
+        channels={[
+          { index: 4, name: '#local' },
+          { index: 5, name: '#transit' },
+        ]}
         dms={[{ id: 12, label: 'alder' }]}
         rooms={[{ id: 35, label: 'forest' }]}
         boards={[{ publicKey: key, name: 'west forum', adapterId: 'cc1' }]}
@@ -131,11 +152,28 @@ describe('meshcord workspace', () => {
       'aria-current',
     );
     expect(screen.getByRole('button', { name: 'local, 113 unread' })).toHaveTextContent('99+');
+    const channels = screen.getByRole('button', { name: 'Channels' });
+    channels.focus();
+    await user.keyboard('{Enter}');
+    expect(channels).toHaveAttribute('aria-expanded', 'false');
+    expect(channels).toHaveAccessibleName('Channels, 114 unread');
+    expect(channels).toHaveTextContent('99+');
+    expect(screen.queryByRole('button', { name: 'local, 113 unread' })).toBeNull();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Direct messages' })).toHaveFocus();
+    await user.tab({ shift: true });
+    await user.keyboard(' ');
+    expect(channels).toHaveAttribute('aria-expanded', 'true');
+    expect(channels).toHaveAccessibleName('Channels');
+    expect(channel).not.toHaveBeenCalled();
     for (const label of [
       'local, 113 unread',
       'alder, 2 unread',
       'forest, 3 unread',
       'west forum, 1 unread',
+      'Friends',
+      'Contacts',
+      'Open Rooms',
       'Room servers',
       'rpc disconnected',
     ]) {
@@ -145,6 +183,12 @@ describe('meshcord workspace', () => {
     expect(dm).toHaveBeenCalledWith(12);
     expect(room).toHaveBeenCalledWith(35);
     expect(board).toHaveBeenCalledWith(key);
-    expect(selectPanel.mock.calls).toEqual([['RoomServers'], ['Connection']]);
+    expect(selectPanel.mock.calls).toEqual([
+      ['Friends'],
+      ['Nodes'],
+      ['Rooms'],
+      ['RoomServers'],
+      ['Connection'],
+    ]);
   });
 });

@@ -1,9 +1,11 @@
 import './workspace.css';
 
 import { useAtom, useAtomValue } from '@effect/atom-react';
+import { Atom } from 'effect/reactivity';
 import {
   AtSign,
   BookOpen,
+  ChevronDown,
   Hash,
   Map as MapIcon,
   Menu,
@@ -13,7 +15,7 @@ import {
   RadioTower,
   Search,
 } from 'lucide-react-motion';
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useChatOrder } from '@/renderer/hooks/useChatOrder';
@@ -43,6 +45,7 @@ interface NavigationProps {
   compact: boolean;
   sidebarOpen: boolean;
   launcherOpen: boolean;
+  utilities?: ReactNode;
   selectSection: (section: NavSectionId) => void;
   showTools: () => void;
   toggleSidebar: () => void;
@@ -60,7 +63,7 @@ export function MeshcordNavigation(props: NavigationProps) {
     <header className="meshcord-bar">
       <h1 className="meshcord-wordmark">
         <RadioTower aria-hidden size={19} />
-        {t('app.title')}
+        <span>{t('app.title')}</span>
       </h1>
       <nav className="meshcord-modes" aria-label={t('aria.applicationPanels')}>
         {(
@@ -101,6 +104,7 @@ export function MeshcordNavigation(props: NavigationProps) {
           {t('meshcord.allTools')}
         </button>
       </nav>
+      {props.utilities && <div className="meshcord-utilities">{props.utilities}</div>}
       {props.compact && (
         <button
           type="button"
@@ -147,6 +151,57 @@ interface SidebarProps {
 
 const noUnread = new Map<number, number>();
 
+type GroupName = 'channels' | 'dms' | 'rooms' | 'boards';
+
+// Keep folds when the compact drawer unmounts between visits.
+const groupExpanded = Atom.family<GroupName, Atom.Writable<boolean>>(() =>
+  Atom.keepAlive(Atom.make(true)),
+);
+
+function ConversationGroup({
+  name,
+  title,
+  unread,
+  children,
+}: {
+  name: GroupName;
+  title: string;
+  unread: number;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useAtom(groupExpanded(name));
+  const contents = useId();
+  const showCount = !expanded && unread > 0;
+  return (
+    <section>
+      <h2>
+        <button
+          className="meshcord-group-toggle"
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={contents}
+          aria-label={showCount ? t('aria.tabWithUnread', { label: title, count: unread }) : title}
+          onClick={() => {
+            setExpanded(!expanded);
+          }}
+        >
+          <ChevronDown size={13} aria-hidden />
+          <span>{title}</span>
+          {showCount && (
+            <span className="meshcord-count" aria-hidden>
+              {formatBadgeCount(unread)}
+            </span>
+          )}
+        </button>
+      </h2>
+      <div id={contents} className="meshcord-group-content" hidden={!expanded}>
+        {children}
+      </div>
+    </section>
+  );
+}
+
 function ConversationButton({
   icon,
   label,
@@ -164,6 +219,9 @@ function ConversationButton({
   return (
     <button
       type="button"
+      className="meshcord-conversation"
+      data-unread={unread > 0 || undefined}
+      title={label}
       aria-current={current ? 'page' : undefined}
       aria-label={unread > 0 ? t('aria.tabWithUnread', { label, count: unread }) : label}
       onClick={onSelect}
@@ -229,6 +287,12 @@ export function MeshcordSidebar(props: SidebarProps) {
     pins.archivedOrder,
     showArchived,
   );
+  const boardRows = props.boards.map((board) => {
+    const peer = boardNodeId(board);
+    const direct = boardPeers.get(peer) === board.publicKey;
+    const unread = direct ? props.dmUnread?.get(peer) : props.boardUnread?.get(board.publicKey);
+    return { board, peer, direct, unread: unread ?? 0 };
+  });
   const { t } = useTranslation();
   return (
     <aside
@@ -241,8 +305,11 @@ export function MeshcordSidebar(props: SidebarProps) {
         {t('meshcord.jump')}
       </button>
       <div className="meshcord-list">
-        <section>
-          <h2>{t('chatPanel.channels')}</h2>
+        <ConversationGroup
+          name="channels"
+          title={t('chatPanel.channels')}
+          unread={channelRows.reduce((sum, row) => sum + row.unread, 0)}
+        >
           {channelRows.map((ch) => (
             <ConversationButton
               key={ch.id}
@@ -263,9 +330,12 @@ export function MeshcordSidebar(props: SidebarProps) {
               {t('tabs.radio')}
             </button>
           )}
-        </section>
-        <section>
-          <h2>{t('chatPanel.dmSwitcher.listLabel')}</h2>
+        </ConversationGroup>
+        <ConversationGroup
+          name="dms"
+          title={t('chatPanel.dmSwitcher.listLabel')}
+          unread={dmRows.reduce((sum, row) => sum + row.unread, 0)}
+        >
           {dmRows.map((dm) => (
             <ConversationButton
               key={dm.id}
@@ -276,30 +346,44 @@ export function MeshcordSidebar(props: SidebarProps) {
               }}
             />
           ))}
-          <button
-            type="button"
-            onClick={() => {
-              props.selectPanel('Nodes');
-            }}
-          >
-            {t('tabs.contacts')}
-          </button>
-          {pins.archived.size > 0 && (
+          <div className="meshcord-directory-actions">
             <button
               type="button"
-              aria-pressed={showArchived}
+              aria-label={t('tabs.friends')}
               onClick={() => {
-                setShowArchived(!showArchived);
+                props.selectPanel('Friends');
               }}
             >
-              {showArchived
-                ? t('chatPanel.hideArchivedConversations')
-                : t('chatPanel.showArchivedConversations', { count: pins.archived.size })}
+              {t('tabs.friends')}
             </button>
-          )}
-        </section>
-        <section>
-          <h2>{t('tabs.rooms')}</h2>
+            <button
+              type="button"
+              onClick={() => {
+                props.selectPanel('Nodes');
+              }}
+            >
+              {t('tabs.contacts')}
+            </button>
+            {pins.archived.size > 0 && (
+              <button
+                type="button"
+                aria-pressed={showArchived}
+                onClick={() => {
+                  setShowArchived(!showArchived);
+                }}
+              >
+                {showArchived
+                  ? t('chatPanel.hideArchivedConversations')
+                  : t('chatPanel.showArchivedConversations', { count: pins.archived.size })}
+              </button>
+            )}
+          </div>
+        </ConversationGroup>
+        <ConversationGroup
+          name="rooms"
+          title={t('tabs.rooms')}
+          unread={props.rooms.reduce((sum, room) => sum + (props.roomUnread?.get(room.id) ?? 0), 0)}
+        >
           {props.rooms.map((room) => (
             <ConversationButton
               key={room.id}
@@ -312,48 +396,58 @@ export function MeshcordSidebar(props: SidebarProps) {
               }}
             />
           ))}
-          <button
-            type="button"
-            onClick={() => {
-              props.selectPanel('RoomServers');
-            }}
-          >
-            {t('tabs.roomServers')}
-          </button>
-        </section>
-        <section>
-          <h2>{t('tabs.boards')}</h2>
-          {props.boards.map((board) => {
-            const peer = boardNodeId(board);
-            const direct = boardPeers.get(peer) === board.publicKey;
-            return (
-              <ConversationButton
-                key={board.publicKey}
-                label={board.name}
-                unread={
-                  direct ? props.dmUnread?.get(peer) : props.boardUnread?.get(board.publicKey)
-                }
-                current={
-                  props.activeBoardKey === board.publicKey ||
-                  (direct && selected?.kind === 'dm' && selected.id === peer)
-                }
-                icon={<BookOpen size={14} aria-hidden />}
-                onSelect={() => {
-                  if (direct) props.selectDm(peer);
-                  else props.selectBoard(board.publicKey);
-                }}
-              />
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => {
-              props.selectPanel('Boards');
-            }}
-          >
-            {t('meshcord.boardDirectory')}
-          </button>
-        </section>
+          <div className="meshcord-directory-actions">
+            <button
+              type="button"
+              aria-label={t('roomServers.openAria', { name: t('tabs.rooms') })}
+              onClick={() => {
+                props.selectPanel('Rooms');
+              }}
+            >
+              {t('roomServers.openAria', { name: t('tabs.rooms') })}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                props.selectPanel('RoomServers');
+              }}
+            >
+              {t('tabs.roomServers')}
+            </button>
+          </div>
+        </ConversationGroup>
+        <ConversationGroup
+          name="boards"
+          title={t('tabs.boards')}
+          unread={boardRows.reduce((sum, row) => sum + row.unread, 0)}
+        >
+          {boardRows.map(({ board, peer, direct, unread }) => (
+            <ConversationButton
+              key={board.publicKey}
+              label={board.name}
+              unread={unread}
+              current={
+                props.activeBoardKey === board.publicKey ||
+                (direct && selected?.kind === 'dm' && selected.id === peer)
+              }
+              icon={<BookOpen size={14} aria-hidden />}
+              onSelect={() => {
+                if (direct) props.selectDm(peer);
+                else props.selectBoard(board.publicKey);
+              }}
+            />
+          ))}
+          <div className="meshcord-directory-actions">
+            <button
+              type="button"
+              onClick={() => {
+                props.selectPanel('Boards');
+              }}
+            >
+              {t('meshcord.boardDirectory')}
+            </button>
+          </div>
+        </ConversationGroup>
         {props.pins.length > 0 && (
           <section>
             <h2>{t('meshcord.pinnedTools')}</h2>

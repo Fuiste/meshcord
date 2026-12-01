@@ -54,23 +54,38 @@
 .meshcord-menu {
   margin-inline-start: auto;
 }
+.meshcord-utilities {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin-inline-start: auto;
+}
+.meshcord-utilities + .meshcord-menu {
+  margin-inline-start: 0;
+}
 .meshcord-count {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 1.25rem;
+  padding: 0 0.32rem;
   border-radius: 999px;
-  background: var(--workspace-accent);
-  color: var(--color-app-bg);
-  padding: 0 0.3rem;
-  font-size: 0.73rem;
+  background: var(--color-ink-800);
+  color: var(--color-ink-200);
+  font-size: 0.6875rem;
   font-weight: 650;
+  line-height: 1rem;
+  font-variant-numeric: tabular-nums;
 }
 .meshcord-sidebar {
   display: flex;
   flex-direction: column;
   flex: none;
-  width: clamp(10.5rem, 17vw, 14rem);
+  width: clamp(12rem, 17vw, 14.5rem);
   border-inline-end: 1px solid var(--workspace-line);
-  padding: 0.65rem;
+  padding: 0.65rem 0.5rem 0.5rem;
   min-height: 0;
-  gap: 0.7rem;
+  gap: 0.45rem;
 }
 .meshcord-sidebar button {
   display: flex;
@@ -78,15 +93,40 @@
   gap: 0.5rem;
   min-width: 0;
   text-align: start;
-  padding: 0.36rem 0.5rem;
-  border-radius: 0.35rem;
-  font-size: 0.82rem;
+  padding: 0.3rem 0.55rem;
+  border-radius: var(--radius-control);
+  font-size: var(--text-body);
   cursor: pointer;
 }
+.meshcord-sidebar button:focus-visible,
+.meshcord-bar button:focus-visible {
+  outline: 2px solid var(--workspace-accent);
+  outline-offset: -2px;
+}
+.meshcord-sidebar .meshcord-conversation {
+  position: relative;
+  min-height: 1.8rem;
+  color: var(--color-ink-300);
+}
+.meshcord-sidebar .meshcord-conversation[data-unread],
 .meshcord-sidebar button[aria-current='page'] {
+  color: var(--color-ink-100);
+  font-weight: 600;
+}
+.meshcord-sidebar .meshcord-conversation[aria-current='page'] {
   background: var(--color-sidebar-active-bg);
-  color: var(--workspace-accent);
-  box-shadow: inset 2px 0 var(--workspace-accent);
+}
+.meshcord-conversation[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block: 0.42rem;
+  width: 0.1875rem;
+  border-radius: var(--radius-badge);
+  background: var(--workspace-accent);
+}
+.meshcord-conversation[aria-current='page'] .meshcord-count {
+  background: var(--color-deep-black);
 }
 .meshcord-sidebar button span {
   overflow-wrap: anywhere;
@@ -98,17 +138,15 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.meshcord-sidebar .meshcord-count {
-  flex: none;
-  min-width: 1.25rem;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
 .meshcord-sidebar svg {
   flex: none;
+  color: var(--color-muted);
+}
+.meshcord-conversation[aria-current='page'] svg {
   color: var(--workspace-accent);
 }
-.meshcord-search {
+.meshcord-sidebar .meshcord-search {
+  min-height: 2rem;
   background: var(--color-app-bg);
   border: 1px solid var(--workspace-line);
 }
@@ -116,17 +154,62 @@
   min-height: 0;
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block-start: 1.8rem;
+  scrollbar-width: thin;
 }
 .meshcord-list section {
   display: flex;
   flex-direction: column;
-  padding-block: 0.25rem 0.65rem;
+  padding-block-end: 0.4rem;
 }
 .meshcord-list h2 {
   color: var(--color-muted);
-  font-size: 0.73rem;
+  font-size: var(--text-label);
   font-weight: 600;
-  padding: 0.25rem 0.5rem;
+}
+.meshcord-list section > h2:has(.meshcord-group-toggle) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-deep-black);
+}
+.meshcord-list section > h2:not(:has(.meshcord-group-toggle)) {
+  padding: 0.3rem 0.55rem;
+}
+.meshcord-list .meshcord-group-toggle {
+  width: 100%;
+  gap: 0.4rem;
+  min-height: 1.75rem;
+  font: inherit;
+}
+.meshcord-group-toggle .meshcord-count {
+  margin-inline-start: auto;
+}
+.meshcord-group-toggle[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.meshcord-group-toggle[aria-expanded='false']:dir(rtl) svg {
+  transform: rotate(90deg);
+}
+.meshcord-group-content:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+.meshcord-directory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.3rem;
+  margin: 0.1rem 0 0.15rem;
+  margin-inline-start: 0.95rem;
+  padding-inline-start: 0.4rem;
+  border-inline-start: 1px solid var(--workspace-line);
+}
+.meshcord-sidebar .meshcord-directory-actions button {
+  min-height: 1.5rem;
+  padding: 0.12rem 0.3rem;
+  font-size: var(--text-label);
+  color: var(--color-muted);
 }
 .meshcord-footer {
   display: flex;
@@ -176,7 +259,11 @@
   }
 }
 @media (max-width: 380px) {
-  .meshcord-wordmark svg {
-    display: none;
+  .meshcord-wordmark span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
