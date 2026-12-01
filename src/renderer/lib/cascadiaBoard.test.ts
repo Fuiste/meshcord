@@ -43,6 +43,42 @@ function acceptOther(client: BoardClient, frame: string) {
 }
 afterEach(() => vi.useRealTimers());
 describe('cascadia board radio client', () => {
+  it('badges positive changes to a known index once, persists them, and waits for the complete thread to be seen', async () => {
+    const h = setup();
+    async function index(replies: number, extra = false) {
+      const req = h.client.refresh('discussion');
+      h.deliver([
+        'list',
+        null,
+        [['a', 'ridge', replies, date], ...(extra ? [['b', 'net', 0, date]] : [])],
+      ]);
+      await req;
+    }
+    await index(2);
+    expect(h.client.getSnapshot().unreadPosts).toEqual({});
+    await index(3, true);
+    await index(3, true);
+    expect(h.client.getSnapshot().unreadPosts).toEqual({ 'd:a': 1, 'd:b': 1 });
+    const reopened = setup(h.storage);
+    expect(reopened.client.getSnapshot().unreadPosts).toEqual({ 'd:a': 1, 'd:b': 1 });
+    expect(setup(h.storage, 'm7').client.getSnapshot().unreadPosts).toBeUndefined();
+    reopened.client.markThreadRead('d:a');
+    const page = reopened.client.read('d:a');
+    reopened.deliver(['read', 15, [['fern', date, 'start']]]);
+    await page;
+    reopened.client.markThreadRead('d:a');
+    expect(reopened.client.getSnapshot().unreadPosts?.['d:a']).toBe(1);
+    const more = reopened.client.read('d:a', true);
+    reopened.deliver(['read', null, [['fern', date, 'reply']]]);
+    await more;
+    reopened.client.markThreadRead('d:a');
+    expect(setup(h.storage).client.getSnapshot().unreadPosts).toEqual({ 'd:b': 1 });
+    const own = reopened.client.create('bulletin', 'notice', 'local');
+    reopened.deliver(['saved', 'b', 'c', 'rpc', date, 0]);
+    await own;
+    expect(reopened.client.getSnapshot().unreadPosts).toEqual({ 'd:b': 1 });
+    expect(reopened.sendDm).toHaveBeenCalledTimes(3);
+  });
   it('reads only requested pages, reassembles out-of-order UTF-8 fragments and isolates cached radio identities', async () => {
     const h = setup();
     const start = h.client.refresh('discussion');

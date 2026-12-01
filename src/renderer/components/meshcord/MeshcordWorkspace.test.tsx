@@ -2,9 +2,54 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { boardNodeId } from '@/renderer/lib/cascadiaBoardHosts';
+import { useNodeStore } from '@/renderer/stores/nodeStore';
+
 import { MeshcordNavigation, MeshcordSidebar } from './MeshcordWorkspace';
 
 describe('meshcord workspace', () => {
+  it('routes a verified dm-backed board to the same inbox once and leaves unrelated peer evidence alone', async () => {
+    const host = { publicKey: '01'.padEnd(64, '0'), name: 'ridge board', adapterId: 'dm' as const };
+    const identity = 'test-direct-board';
+    const id = boardNodeId(host);
+    const prior = useNodeStore.getState().nodes;
+    useNodeStore.setState({
+      nodes: { ...prior, [identity]: { [id]: { nodeId: id, publicKeyHex: host.publicKey } } },
+    });
+    try {
+      const open = vi.fn();
+      const props = {
+        identity,
+        compact: true,
+        chatActive: false,
+        channels: [],
+        rooms: [],
+        boards: [host],
+        pins: [],
+        dms: [{ id, label: 'ridge contact' }],
+        dmUnread: new Map([[id, 2]]),
+        incidentCount: 0,
+        radioLabel: 'local',
+        radioStatus: 'connected',
+        selectChannel: vi.fn(),
+        selectDm: open,
+        selectRoom: vi.fn(),
+        selectBoard: vi.fn(),
+        selectPanel: vi.fn(),
+        selectPin: vi.fn(),
+        showTools: vi.fn(),
+      };
+      const view = render(<MeshcordSidebar {...props} />);
+      expect(screen.queryByRole('button', { name: /ridge contact/ })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'ridge board, 2 unread' }));
+      expect(open).toHaveBeenCalledWith(id);
+      view.rerender(<MeshcordSidebar {...props} identity="other-radio" />);
+      expect(screen.getByRole('button', { name: 'ridge contact, 2 unread' })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'ridge board' })).toBeVisible();
+    } finally {
+      useNodeStore.setState({ nodes: prior });
+    }
+  });
   it('keeps network, map, chat and tools reachable in a compact window', async () => {
     const select = vi.fn();
     const tools = vi.fn();
@@ -55,6 +100,10 @@ describe('meshcord workspace', () => {
       <MeshcordSidebar
         identity="radio-a"
         chatActive
+        channelUnread={new Map([[4, 113]])}
+        dmUnread={new Map([[12, 2]])}
+        roomUnread={new Map([[35, 3]])}
+        boardUnread={new Map([[key, 1]])}
         compact={false}
         radioLabel="rpc"
         radioStatus="disconnected"
@@ -74,13 +123,19 @@ describe('meshcord workspace', () => {
       />,
     );
     const user = userEvent.setup();
-    expect(screen.getByRole('button', { name: 'alder' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('button', { name: 'local' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('button', { name: 'alder, 2 unread' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByRole('button', { name: 'local, 113 unread' })).not.toHaveAttribute(
+      'aria-current',
+    );
+    expect(screen.getByRole('button', { name: 'local, 113 unread' })).toHaveTextContent('99+');
     for (const label of [
-      'local',
-      'alder',
-      'forest',
-      'west forum',
+      'local, 113 unread',
+      'alder, 2 unread',
+      'forest, 3 unread',
+      'west forum, 1 unread',
       'Room servers',
       'rpc disconnected',
     ]) {

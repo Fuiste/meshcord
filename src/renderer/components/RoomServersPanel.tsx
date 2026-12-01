@@ -18,19 +18,21 @@ export interface RoomServersPanelProps {
   onOpenRoom: (nodeId: number) => void;
   onToggleFavorite?: (nodeId: number, favorited: boolean) => void;
   isActive?: boolean;
+  readScope?: string;
 }
 
 /** Network directory of MeshCore room servers that are not yet joined/engaged. */
 export default function RoomServersPanel({
   nodes,
   messages,
+  readScope,
   onOpenRoom,
   onToggleFavorite,
 }: RoomServersPanelProps) {
   const { t } = useTranslation();
 
   const discovered = useMemo(() => {
-    const roomsLastRead = loadPersistedRoomsLastRead();
+    const roomsLastRead = loadPersistedRoomsLastRead(readScope);
     const ctx = buildMeshcoreRoomMembershipContext({
       nodes: nodes.values(),
       messages,
@@ -44,7 +46,7 @@ export default function RoomServersPanel({
       if (aFav !== bFav) return bFav - aFav;
       return (a.long_name ?? '').localeCompare(b.long_name ?? '');
     });
-  }, [messages, nodes]);
+  }, [messages, nodes, readScope]);
 
   return (
     <div data-panel-anchor="RoomServers" className="flex h-full min-h-0 flex-col gap-3 p-3">

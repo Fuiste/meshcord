@@ -4,6 +4,7 @@ import { ChevronLeft, Plus, Radio, RefreshCw, Reply } from 'lucide-react-motion'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { isAppWindowInactive, useAppWindowActivity } from '../lib/appWindowActivity';
 import {
   BOARD_FRAME_BYTES,
   type BoardClient,
@@ -12,6 +13,7 @@ import {
   boardPostBytes,
   validateBoardPost,
 } from '../lib/cascadiaBoard';
+import { formatBadgeCount } from '../lib/navBadges';
 import { INPUT_CLASS, TEXTAREA_CLASS } from './ui/formClasses';
 import { StatusDot } from './ui/StatusDot';
 
@@ -23,6 +25,7 @@ export interface CascadiaBoardViewProps {
   onBusyChange?: (busy: boolean) => void;
   radioLabel: string;
   offlineReason?: string;
+  onThreadRead?: (id: string) => void;
 }
 
 interface Draft {
@@ -183,6 +186,7 @@ export function CascadiaBoardView({
   online,
   radioLabel,
   offlineReason,
+  onThreadRead,
 }: CascadiaBoardViewProps) {
   const { t } = useTranslation();
   const snapshot = useSyncExternalStore(client.subscribe, client.getSnapshot);
@@ -203,6 +207,23 @@ export function CascadiaBoardView({
     entries.find((item) => item.id === selection) ?? (compose === 'reply' ? undefined : entries[0]);
   const posts = selected ? snapshot.posts[selected.id] : undefined;
   const morePosts = selected && snapshot.morePosts[selected.id];
+  const unread = selected && snapshot.unreadPosts?.[selected.id];
+  const lastPostEnd = useRef<HTMLDivElement>(null);
+  const { inactive } = useAppWindowActivity();
+  useEffect(() => {
+    const tail = lastPostEnd.current;
+    if (!tail || !onThreadRead || !selected || !unread || morePosts !== false || inactive) return;
+    let watching = true;
+    const observer = new IntersectionObserver((entries) => {
+      if (watching && entries.some((entry) => entry.isIntersecting) && !isAppWindowInactive())
+        onThreadRead(selected.id);
+    });
+    observer.observe(tail);
+    return () => {
+      watching = false;
+      observer.disconnect();
+    };
+  }, [compose, inactive, morePosts, onThreadRead, selected, unread]);
   const thread = kind === 'discussion';
   const title = thread ? t('cascadiaBoard.threads') : t('cascadiaBoard.notices');
   const newLabel = thread ? t('cascadiaBoard.newThread') : t('cascadiaBoard.newBulletin');
@@ -344,6 +365,14 @@ export function CascadiaBoardView({
               type="button"
               key={item.id}
               className="board-row"
+              aria-label={
+                snapshot.unreadPosts?.[item.id]
+                  ? t('aria.tabWithUnread', {
+                      label: item.subject,
+                      count: snapshot.unreadPosts[item.id],
+                    })
+                  : undefined
+              }
               aria-pressed={compose !== 'new' && selected?.id === item.id}
               disabled={pending !== null}
               onClick={() => {
@@ -352,6 +381,14 @@ export function CascadiaBoardView({
             >
               <strong>{item.subject}</strong>
               <small>
+                {Boolean(snapshot.unreadPosts?.[item.id]) && (
+                  <span
+                    className="rounded-full bg-red-600 px-1.5 font-semibold text-white"
+                    aria-hidden
+                  >
+                    {formatBadgeCount(snapshot.unreadPosts?.[item.id] ?? 0)}
+                  </span>
+                )}
                 {thread && <span>{t('cascadiaBoard.replies', { count: item.replyCount })}</span>}
                 {!thread && item.author && <span>{item.author}</span>}
                 <BoardTime seconds={item.updatedAt} />
@@ -427,6 +464,9 @@ export function CascadiaBoardView({
                       label={t('cascadiaBoard.replyNumber', { n: index + 1 })}
                     />
                   ))}
+                  {unread && !morePosts ? (
+                    <div aria-hidden ref={lastPostEnd} className="h-px" />
+                  ) : null}
                   {!compose && (
                     <div className="board-actions">
                       <button

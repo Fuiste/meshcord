@@ -41,6 +41,7 @@ interface Props {
   request?: { identity: string; publicKey: string } | null;
   onDirectoryChange?: () => void;
   onActiveHostChange?: (publicKey: string | null) => void;
+  isActive?: boolean;
 }
 
 export default function CascadiaBoardPanel(props: Props) {
@@ -70,6 +71,7 @@ function IdentityBoards({
   onDirectoryChange,
   onActiveHostChange,
   onArchiveAssociated,
+  isActive = true,
 }: Props & { onArchiveAssociated: () => void }) {
   const { t } = useTranslation();
   const identity = identityId ?? 'unpaired';
@@ -342,6 +344,7 @@ function IdentityBoards({
         )
         .map((host) => {
           const ready = Boolean(identityId && hasBoardContact(identityId, host));
+          const client = getBoardClient(identity, host);
           return (
             <div
               className="boards-session"
@@ -354,7 +357,12 @@ function IdentityBoards({
                   setBusyHost(busy ? host : null);
                 }}
                 radioBusyBy={busyHost ? name(busyHost) : undefined}
-                client={getBoardClient(identity, host)}
+                client={client}
+                onThreadRead={
+                  isActive && active?.publicKey === host.publicKey
+                    ? client.markThreadRead
+                    : undefined
+                }
                 radioLabel={radioLabel}
                 online={connected && ready}
                 offlineReason={

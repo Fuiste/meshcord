@@ -40,6 +40,8 @@ export interface BoardSnapshot {
   indexFetchedAt: Partial<Record<BoardKind, number>>;
   moreEntries: Partial<Record<BoardKind, boolean>>;
   morePosts: Readonly<Partial<Record<string, boolean>>>;
+  /** Locally observed posts since an earlier host index. Older caches have no read evidence. */
+  unreadPosts?: Readonly<Partial<Record<string, number>>>;
 }
 interface Cache {
   snapshot: BoardSnapshot;
@@ -117,6 +119,9 @@ function validCache(value: unknown): value is Cache {
     Object.values(s.moreEntries).every((v) => typeof v === 'boolean') &&
     record(s.morePosts) &&
     Object.values(s.morePosts).every((v) => typeof v === 'boolean') &&
+    (s.unreadPosts === undefined ||
+      (record(s.unreadPosts) &&
+        Object.entries(s.unreadPosts).every(([id, n]) => isId(id) && count(n)))) &&
     record(value.indexCursor) &&
     Object.values(value.indexCursor).every(count) &&
     record(value.postCursor) &&
@@ -199,6 +204,26 @@ export function createCc1BoardClient({
     const morePosts = { ...s.morePosts };
     for (const e of fetched) entries.set(e.id, e);
     const previous = new Map(s.entries.map((e) => [e.id, e]));
+    const unreadPosts = { ...s.unreadPosts };
+    const previousListComplete = s.indexFetchedAt[kind] != null && s.moreEntries[kind] === false;
+    for (const row of entries.values()) {
+      const old = previous.get(row.id);
+      // A previously unseen row on an older page could predate our first visit.
+      const increase = old
+        ? row.replyCount - old.replyCount
+        : !more && previousListComplete && unreadPosts[row.id] == null
+          ? 1 + row.replyCount
+          : 0;
+      if (increase > 0) unreadPosts[row.id] = (unreadPosts[row.id] ?? 0) + increase;
+      if (old && increase < 0 && unreadPosts[row.id])
+        unreadPosts[row.id] = Math.min(unreadPosts[row.id]!, 1 + row.replyCount);
+    }
+    if (result.cursor === null) {
+      for (const id of Object.keys(unreadPosts)) {
+        if (id.startsWith(wireKind(kind) + ':') && !entries.has(id))
+          Reflect.deleteProperty(unreadPosts, id);
+      }
+    }
     for (const id of Object.keys(posts)) {
       const old = previous.get(id);
       const row = entries.get(id);
@@ -219,6 +244,7 @@ export function createCc1BoardClient({
     publish({
       ...s,
       entries: [...entries.values()],
+      unreadPosts,
       posts,
       morePosts,
       fetchedAt: time,
@@ -366,6 +392,13 @@ export function createCc1BoardClient({
       };
     },
     getSnapshot: () => cache.snapshot,
+    markThreadRead(id: string) {
+      const s = cache.snapshot;
+      if (!s.unreadPosts?.[id] || !s.posts[id]?.length || s.morePosts[id] !== false) return;
+      const unreadPosts = { ...s.unreadPosts };
+      Reflect.deleteProperty(unreadPosts, id);
+      publish({ ...s, unreadPosts });
+    },
     refresh,
     read,
     create: (kind: BoardKind, subject: string, body: string) => write(kind, subject, body),

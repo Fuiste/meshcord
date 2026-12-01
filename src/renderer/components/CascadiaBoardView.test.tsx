@@ -8,7 +8,7 @@ import { type BoardClient, type BoardSnapshot } from '@/renderer/lib/cascadiaBoa
 
 import { CascadiaBoardView } from './CascadiaBoardView';
 
-function setup(online = true) {
+function setup(online = true, onThreadRead?: (id: string) => void) {
   const board: BoardSnapshot = {
     entries: [
       {
@@ -32,7 +32,8 @@ function setup(online = true) {
     fetchedAt: 123,
     moreEntries: { discussion: true },
     indexFetchedAt: { discussion: 123 },
-    morePosts: {},
+    morePosts: onThreadRead ? { 'd:1': false } : {},
+    unreadPosts: onThreadRead ? { 'd:1': 1 } : undefined,
   };
   const client = {
     subscribe: () => () => {},
@@ -48,6 +49,7 @@ function setup(online = true) {
       boardName="Test board"
       online={online}
       radioLabel="test radio"
+      onThreadRead={onThreadRead}
     />,
   );
   return { container, client, board };
@@ -57,6 +59,37 @@ const button = (name: string) =>
   screen.getByRole('button', { name: (label) => label.toLowerCase() === name.toLowerCase() });
 
 describe('cascadiachan board view', () => {
+  it('marks a loaded thread only when its tail intersects a focused visible window', () => {
+    let intersect: (visible: boolean) => void = () => {
+      throw new Error('observer not mounted');
+    };
+    class Observer {
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+        intersect = (visible) => {
+          callback([{ isIntersecting: visible }]);
+        };
+      }
+      observe = vi.fn();
+      disconnect = vi.fn();
+    }
+    vi.stubGlobal('IntersectionObserver', Observer);
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    try {
+      const read = vi.fn();
+      setup(true, read);
+      expect(screen.getByRole('button', { name: 'antenna swap, 1 unread' })).toBeVisible();
+      intersect(false);
+      focus.mockReturnValue(false);
+      intersect(true);
+      expect(read).not.toHaveBeenCalled();
+      focus.mockReturnValue(true);
+      intersect(true);
+      expect(read).toHaveBeenCalledExactlyOnceWith('d:1');
+    } finally {
+      focus.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
   it('reads the cache offline, keeps a draft and disables radio actions', () => {
     const { client } = setup(false);
     expect(screen.getByText('two whips to trade')).toBeVisible();

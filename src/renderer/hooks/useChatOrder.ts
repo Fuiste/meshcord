@@ -63,6 +63,20 @@ export function useChatOrder(scope: string | null, items: readonly OrderedChat[]
   const hadPersistRef = useRef(persist);
 
   useEffect(() => {
+    if (!key) return;
+    const refresh = (event: Event) => {
+      const changed =
+        event instanceof StorageEvent ? event.key : (event as CustomEvent<string>).detail;
+      if (changed === key || changed === null) setStored({ key, ids: readOrder(key) });
+    };
+    window.addEventListener('meshcord-chat-order', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener('meshcord-chat-order', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, [key]);
+  useEffect(() => {
     if (!persist) {
       hadPersistRef.current = false;
       return;
@@ -81,6 +95,7 @@ export function useChatOrder(scope: string | null, items: readonly OrderedChat[]
     if (pending != null && pending.length > 0) {
       try {
         localStorage.setItem(key, JSON.stringify(ids));
+        window.dispatchEvent(new CustomEvent('meshcord-chat-order', { detail: key }));
         // eslint-disable-next-line react-hooks/set-state-in-effect -- clear pending after durable flush (#1538)
         setPendingWhileUnresolved(null);
       } catch (error) {
@@ -116,6 +131,7 @@ export function useChatOrder(scope: string | null, items: readonly OrderedChat[]
       ids.push(...visible.slice(index));
       try {
         localStorage.setItem(key, JSON.stringify(ids));
+        window.dispatchEvent(new CustomEvent('meshcord-chat-order', { detail: key }));
         setStored({ key, ids });
         setPendingWhileUnresolved(null);
       } catch (error) {

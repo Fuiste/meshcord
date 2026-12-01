@@ -32,6 +32,16 @@ describe('chat display order', () => {
     // 'h' is archived and hidden; moving 'c' must not move it.
     expect(moveChatOrderId(['a', 'h', 'b', 'c'], 'c', 'b', 'before')).toEqual(['a', 'h', 'c', 'b']);
   });
+  it('updates the sidebar when a separate toolbar saves a new order for the same radio', () => {
+    const toolbar = renderHook(() => useChatOrder('meshcore:42:channels', items));
+    const sidebar = renderHook(() => useChatOrder('meshcore:42:channels', items));
+    const otherRadio = renderHook(() => useChatOrder('meshcore:19:channels', items));
+    act(() => {
+      toolbar.result.current.save(['3', '2', '1']);
+    });
+    expect(sidebar.result.current.ids).toEqual(['3', '2', '1']);
+    expect(otherRadio.result.current.ids).toEqual(['2', '1', '3']);
+  });
   it('deduplicates saved ids, drops unavailable ones and appends new entries', () => {
     expect(reconcileChatOrder(items, ['3', '3', 'gone', '2'])).toEqual(['3', '2', '1']);
     expect(reconcileChatOrder([], ['2'])).toEqual([]);

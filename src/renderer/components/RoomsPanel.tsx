@@ -66,6 +66,7 @@ import {
 import { ROOM_LOGIN_PROGRESS_DOT } from '@/renderer/lib/connectionHeaderStatus';
 import { errLikeToLogString } from '@/renderer/lib/errLikeToLogString';
 import { useParentIconTrigger } from '@/renderer/lib/icons/iconMotionContext';
+import { subscribeMeshcordReadMarks } from '@/renderer/lib/meshcordReadMarks';
 import { translateMeshcoreUserMessage } from '@/renderer/lib/meshcore/meshcoreMessageI18n';
 import {
   repairMeshcoreHydrationStaleRoomSends,
@@ -209,6 +210,7 @@ interface Props {
   isConnected: boolean;
   connectionType?: ConnectionType | null;
   /** True when the Rooms tab panel is visible (for mark-read while viewing). */
+  readScope?: string;
   isActive?: boolean;
   initialRoomTarget?: number | null;
   onInitialRoomConsumed?: () => void;
@@ -303,6 +305,7 @@ export default function RoomsPanel({
   myNodeNum,
   isConnected,
   connectionType,
+  readScope,
   isActive = false,
   initialRoomTarget,
   onInitialRoomConsumed,
@@ -379,9 +382,15 @@ export default function RoomsPanel({
   const wasActiveRef = useRef(isActive);
   const unreadDividerRef = useRef<HTMLDivElement>(null);
   const [persistedRoomsLastRead, setPersistedRoomsLastRead] = useState(() =>
-    loadPersistedRoomsLastRead(),
+    loadPersistedRoomsLastRead(readScope),
   );
   const persistedRoomsLastReadRef = useRef(persistedRoomsLastRead);
+  useEffect(() => {
+    if (!readScope) return;
+    return subscribeMeshcordReadMarks((owner, feed, marks) => {
+      if (owner === readScope && feed === 'rooms') setPersistedRoomsLastRead(marks);
+    });
+  }, [readScope]);
   useEffect(() => {
     persistedRoomsLastReadRef.current = persistedRoomsLastRead;
   }, [persistedRoomsLastRead]);
@@ -697,12 +706,12 @@ export default function RoomsPanel({
 
   useEffect(() => {
     try {
-      savePersistedRoomsLastRead(persistedRoomsLastRead);
+      savePersistedRoomsLastRead(persistedRoomsLastRead, readScope);
       notifyPersistedRoomsLastReadChanged();
     } catch (e) {
       console.warn('mcL0605 [RoomsPanel] persist rooms lastRead failed ' + errLikeToLogString(e));
     }
-  }, [persistedRoomsLastRead]);
+  }, [persistedRoomsLastRead, readScope]);
 
   const computeIsAtChatEnd = useCallback(() => {
     const inner = streamRef.current;
@@ -1507,7 +1516,7 @@ export default function RoomsPanel({
         if (node?.favorited && onToggleFavorite) {
           onToggleFavorite(nodeId, false);
         }
-        removePersistedRoomsLastReadForRoom(nodeId);
+        removePersistedRoomsLastReadForRoom(nodeId, readScope);
         setPersistedRoomsLastRead((prev) => {
           if (prev[nodeId] == null) return prev;
           const next: Record<number, number> = {};
@@ -1538,6 +1547,7 @@ export default function RoomsPanel({
     onToggleFavorite,
     refreshStoredRooms,
     removeConfirmRoomId,
+    readScope,
     t,
   ]);
 
