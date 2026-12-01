@@ -1,5 +1,6 @@
 {
   "meshcord": {
+    "workspaceActions": "çalışma alanı işlemleri",
     "openInNetwork": "ağda aç",
     "importProfile": "cascadia profilini içe aktar",
     "importing": "yerel profil içe aktarılıyor…",
@@ -712,6 +713,7 @@
     "cancelReply": "Cevabı iptal et",
     "insertEmoji": "Emoji ekle",
     "directMessage": "Doğrudan mesaj {{name}}",
+    "composePlaceholderChannel": "#{{name}} kanalına mesaj yaz",
     "composePlaceholderDm": "DM'den {{name}}'a…",
     "composePlaceholderConnectFirst": "Mesaj göndermek için bağlanın",
     "composePlaceholderMqttOnly": "Bir mesaj yazın (MQTT aracılığıyla)…",

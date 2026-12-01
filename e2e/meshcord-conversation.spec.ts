@@ -24,7 +24,17 @@ test('a search from another workspace opens the matching channel and its message
     await page.getByRole('button', { name: 'Alpha', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Alpha', exact: true })).toBeVisible();
     const phrase = 'from the hillside test repeater';
+    const channels = page
+      .locator('#meshcord-conversations')
+      .getByRole('button', { name: /^Channels(?:,|$)/ });
+    await channels.focus();
+    await page.keyboard.press('Enter');
+    await expect(channels).toHaveAttribute('aria-expanded', 'false');
     radio.receiveChannel(0, 'Alder: ' + phrase);
+    await expect(channels).toHaveAccessibleName('Channels, 1 unread');
+    await expect(page.getByRole('button', { name: 'Zulu, 1 unread' })).toHaveCount(0);
+    await page.keyboard.press('Space');
+    await expect(channels).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByRole('button', { name: 'Zulu, 1 unread' })).toBeVisible();
     await expect(
       page.locator('[data-chat-scroll-root]').getByText(phrase, { exact: true }),

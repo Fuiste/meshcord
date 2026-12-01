@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { launchApp, type LaunchedApp, teardownApp } from './electronApp';
-import { openTool } from './fixtures/meshcord-navigation';
+import { openTool, openWorkspaceActions } from './fixtures/meshcord-navigation';
 
 test.describe('locale', () => {
   let launched: LaunchedApp;
@@ -17,7 +17,8 @@ test.describe('locale', () => {
     await openTool(page, 'Diagnostics');
     const content = page.getByRole('main');
 
-    await page.getByRole('button', { name: 'Select language' }).click();
+    const actions = await openWorkspaceActions(page);
+    await actions.getByRole('button', { name: 'Select language' }).click();
     const listbox = page.getByRole('listbox', { name: 'Select language' });
     await expect(listbox).toBeVisible();
     await listbox.getByRole('button', { name: 'Deutsch' }).click();
@@ -30,7 +31,12 @@ test.describe('locale', () => {
       timeout: 30_000,
     });
 
-    await page.getByRole('button', { name: 'Sprache auswählen' }).click();
+    await expect(actions).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(actions).toBeHidden();
+    await expect(page.locator('[data-workspace-actions]')).toBeFocused();
+    await openWorkspaceActions(page);
+    await actions.getByRole('button', { name: 'Sprache auswählen' }).click();
     const listboxDe = page.getByRole('listbox', { name: 'Sprache auswählen' });
     await expect(listboxDe).toBeVisible();
     await listboxDe.getByRole('button', { name: 'English' }).click();

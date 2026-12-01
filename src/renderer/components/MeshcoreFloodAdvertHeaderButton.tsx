@@ -11,6 +11,7 @@ type AdvertKind = 'flood' | 'zeroHop';
 
 interface Props {
   disabled: boolean;
+  showLabel?: boolean;
   onSend: () => Promise<void>;
   /** Zero-hop advert (radios in direct range only), offered from a chevron beside Flood Advert. */
   onSendZeroHop?: () => Promise<void>;
@@ -19,7 +20,12 @@ interface Props {
 const HEADER_BUTTON_CLASS =
   'text-muted hover:border-brand-green hover:text-bright-green border-ink-700 inline-flex shrink-0 items-center gap-1.5 rounded border px-2 py-1 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-40';
 
-export function MeshcoreFloodAdvertHeaderButton({ disabled, onSend, onSendZeroHop }: Props) {
+export function MeshcoreFloodAdvertHeaderButton({
+  disabled,
+  onSend,
+  onSendZeroHop,
+  showLabel = false,
+}: Props) {
   const { t } = useTranslation();
   const { addToast } = useToast();
   const [sending, setSending] = useState(false);
@@ -47,6 +53,9 @@ export function MeshcoreFloodAdvertHeaderButton({ disabled, onSend, onSendZeroHo
   }
 
   // Disabled, the tooltips say why instead of naming an action that cannot run.
+  const controlClass = showLabel
+    ? 'text-ink-300 hover:bg-sidebar-active-bg flex min-h-8 items-center gap-2 rounded-md px-2 text-xs disabled:opacity-40'
+    : HEADER_BUTTON_CLASS;
   const floodButton = (
     <button
       type="button"
@@ -57,14 +66,16 @@ export function MeshcoreFloodAdvertHeaderButton({ disabled, onSend, onSendZeroHo
       title={t(
         disabled ? 'nodeListPanel.sendFloodAdvertUnavailable' : 'nodeListPanel.sendFloodAdvert',
       )}
-      className={onSendZeroHop ? `${HEADER_BUTTON_CLASS} rounded-r-none` : HEADER_BUTTON_CLASS}
+      className={`${controlClass} ${showLabel ? 'flex-1' : ''} ${onSendZeroHop ? 'rounded-e-none' : ''}`}
     >
       <RadioTower
         aria-hidden
         className={`h-3.5 w-3.5 ${sending ? 'motion-status animate-pulse' : ''}`}
         size={14}
       />
-      <span className="hidden xl:inline">{t('radioPanel.floodAdvertButton')}</span>
+      <span className={showLabel ? undefined : 'hidden xl:inline'}>
+        {t('radioPanel.floodAdvertButton')}
+      </span>
     </button>
   );
   if (!onSendZeroHop) return floodButton;
@@ -73,7 +84,7 @@ export function MeshcoreFloodAdvertHeaderButton({ disabled, onSend, onSendZeroHo
     <div
       role="group"
       aria-label={t('radioPanel.floodAdvertButton')}
-      className="inline-flex shrink-0"
+      className={showLabel ? 'flex w-full' : 'inline-flex shrink-0'}
     >
       {floodButton}
       <button
@@ -86,7 +97,7 @@ export function MeshcoreFloodAdvertHeaderButton({ disabled, onSend, onSendZeroHo
           disabled ? 'nodeListPanel.sendFloodAdvertUnavailable' : 'nodeListPanel.advertOptions',
         )}
         {...menuTriggerAria(open, menuId)}
-        className={`${HEADER_BUTTON_CLASS} -ml-px rounded-l-none px-1`}
+        className={`${controlClass} -ms-px rounded-s-none ${showLabel ? 'w-8 justify-center' : 'px-1'}`}
       >
         <ChevronDown aria-hidden className="h-3.5 w-3.5" size={14} />
       </button>

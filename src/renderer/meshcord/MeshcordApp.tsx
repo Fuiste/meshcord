@@ -3,18 +3,15 @@ import { Atom } from 'effect/reactivity';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { RadioChatSyncButton } from '../components/chat/RadioChatSyncButton';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { GlobalInstantTooltip } from '../components/GlobalInstantTooltip';
-import LanguageSelector from '../components/LanguageSelector';
 import {
   type ConversationSelection,
   workspaceDestination,
 } from '../components/meshcord/conversationSelection';
 import { MeshcordOnboarding } from '../components/meshcord/MeshcordOnboarding';
 import { MeshcordNavigation, MeshcordSidebar } from '../components/meshcord/MeshcordWorkspace';
-import { MeshcoreFloodAdvertHeaderButton } from '../components/MeshcoreFloodAdvertHeaderButton';
-import { QuitButton } from '../components/shell/QuitButton';
+import { MeshcordWorkspaceActions } from '../components/meshcord/MeshcordWorkspaceActions';
 import { SectionHeader } from '../components/shell/SectionHeader';
 import { ToastProvider } from '../components/Toast';
 import { useFirstRunWizardLauncher } from '../hooks/useFirstRunWizardLauncher';
@@ -242,7 +239,16 @@ function Workspace() {
     section = findNavSectionForTab(sections, tab);
   const selectTab = (index: number) => {
     const target = TAB_SLOT_IDS[mappings.tabIndexToPanelIndex[index]];
-    if (target) navigate(target);
+    if (!target) return;
+    const leavingChatTabs =
+      target === 'Chat' && document.activeElement?.closest('[role="tablist"]');
+    navigate(target);
+    // The Friends/Rooms tablist unmounts when Chat opens. Keep keyboard focus in navigation.
+    if (leavingChatTabs) {
+      requestAnimationFrame(() => {
+        document.querySelector<HTMLButtonElement>('[data-nav-section="chat"]')?.focus();
+      });
+    }
   };
   const visible = !onboarding && !launcher && !overlay && !contact && (!compact || !drawer);
   useMeshcordChatNotifications(session, slot === 'Chat' && visible);
@@ -319,6 +325,14 @@ function Workspace() {
         className="bg-app-bg flex h-screen w-screen min-w-0 flex-col overflow-hidden"
       >
         <MeshcordNavigation
+          utilities={
+            <MeshcordWorkspaceActions
+              disabled={!session.operational}
+              onSend={runtime.sendAdvert}
+              onSendZeroHop={runtime.sendZeroHopAdvert}
+              onSync={runtime.syncRadioChats}
+            />
+          }
           section={section?.id}
           badgeCounts={badges}
           compact={compact}
@@ -385,29 +399,15 @@ function Workspace() {
             />
           )}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <SectionHeader
-              section={section}
-              sectionLabel={section ? t(NAV_SECTION_LABEL_KEYS[section.id]) : ''}
-              activeTabIndex={tab}
-              badgeCounts={badges}
-              onTabSelect={selectTab}
-              actions={
-                <>
-                  <MeshcoreFloodAdvertHeaderButton
-                    disabled={!session.operational}
-                    onSend={runtime.sendAdvert}
-                    onSendZeroHop={runtime.sendZeroHopAdvert}
-                  />
-                  <RadioChatSyncButton
-                    onSync={runtime.syncRadioChats}
-                    disabled={!session.operational}
-                    feedback="toast"
-                  />
-                  <LanguageSelector />
-                  <QuitButton />
-                </>
-              }
-            />
+            {!chatActive && (
+              <SectionHeader
+                section={section}
+                sectionLabel={section ? t(NAV_SECTION_LABEL_KEYS[section.id]) : ''}
+                activeTabIndex={tab}
+                badgeCounts={badges}
+                onTabSelect={selectTab}
+              />
+            )}
             <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
               <div
                 role="tabpanel"

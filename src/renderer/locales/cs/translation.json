@@ -1,5 +1,6 @@
 {
   "meshcord": {
+    "workspaceActions": "akce pracovního prostoru",
     "openInNetwork": "otevřít v síti",
     "importProfile": "importovat profil cascadia",
     "importing": "import místního profilu…",
@@ -720,6 +721,7 @@
     "cancelReply": "Zrušit odpověď",
     "insertEmoji": "Vložte emotikony",
     "directMessage": "Přímá zpráva {{name}}",
+    "composePlaceholderChannel": "Napsat do #{{name}}",
     "composePlaceholderDm": "DM na {{name}}…",
     "composePlaceholderConnectFirst": "Chcete-li odesílat zprávy, připojte se",
     "composePlaceholderMqttOnly": "Napište zprávu (přes MQTT)…",

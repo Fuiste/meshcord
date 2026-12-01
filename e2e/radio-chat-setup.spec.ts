@@ -10,7 +10,7 @@ import {
   revealSettingInPage,
   teardownApp,
 } from './electronApp';
-import { openTool } from './fixtures/meshcord-navigation';
+import { openTool, openWorkspaceActions } from './fixtures/meshcord-navigation';
 import { startMeshcoreRadio } from './fixtures/meshcore-radio';
 
 let launched: LaunchedApp;
@@ -23,15 +23,11 @@ test.afterEach(async () => {
   if (radio) await radio.close();
 });
 
-/** The sync button's own announcement in the header; the matching toast carries the same role. */
+const syncLabel = { name: /^(Sync chats from radio|Reading chats from radio…)$/ };
+
+/** The action's own announcement is distinct from the visible workspace toast. */
 function syncAnnouncement(page: LaunchedApp['page'], role: 'status' | 'alert', text: string) {
-  return page
-    .locator('section')
-    .filter({
-      has: page.getByRole('button', { name: /^(Sync chats from radio|Reading chats from radio…)/ }),
-    })
-    .getByRole(role)
-    .filter({ hasText: text });
+  return page.locator('[data-workspace-actions-panel]').getByRole(role).filter({ hasText: text });
 }
 
 test('fresh opt-in defaults, radio import/sync, drag/A–Z and restart persistence', async () => {
@@ -80,20 +76,22 @@ test('fresh opt-in defaults, radio import/sync, drag/A–Z and restart persisten
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
 
   radio.setChats(['Zulu', 'Alpha', 'Beta', 'Delta'], ['Zulu Room', 'Alpha Room', 'Delta Room']);
-  await page.getByRole('button', { name: 'Sync chats from radio', exact: true }).click();
+  const actions = await openWorkspaceActions(page);
+  const sync = actions.getByRole('button', syncLabel);
+  await sync.click();
   await expect(syncAnnouncement(page, 'status', 'Chats synced from radio.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Delta', exact: true })).toBeVisible();
   radio.setReadFailure(true);
-  await page.getByRole('button', { name: 'Sync chats from radio', exact: true }).click();
+  await sync.click();
   await expect(syncAnnouncement(page, 'alert', 'Could not read chats')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Delta', exact: true })).toBeVisible();
   radio.setReadFailure(false);
-  await page.getByRole('button', { name: 'Sync chats from radio', exact: true }).click();
+  await sync.click();
   await expect(syncAnnouncement(page, 'status', 'Chats synced from radio.')).toBeVisible();
 
   // A complete snapshot clears stale on-radio flags without deleting stored rooms.
   radio.setChats(['Zulu', 'Alpha', 'Beta', 'Delta'], ['Zulu Room', 'Delta Room']);
-  await page.getByRole('button', { name: 'Sync chats from radio', exact: true }).click();
+  await sync.click();
   await expect(syncAnnouncement(page, 'status', 'Chats synced from radio.')).toBeVisible();
   await expect
     .poll(async () =>
@@ -174,10 +172,8 @@ test('stalled radio sync closes the old stream and reconnect recovers', async ()
   await openTool(page, 'Chat');
   await expect(page.getByRole('button', { name: 'Zulu', exact: true })).toBeVisible();
   radio.setContactStall(true);
-  const sync = page
-    .locator('section')
-    .filter({ has: page.getByRole('heading', { name: 'Chat', exact: true }) })
-    .getByRole('button', { name: /^(Sync chats from radio|Reading chats from radio…)$/ });
+  const actions = await openWorkspaceActions(page);
+  const sync = actions.getByRole('button', syncLabel);
   await sync.click();
   await expect(sync).toHaveAttribute('aria-busy', 'true');
   await expect(sync).toBeDisabled();
@@ -189,6 +185,7 @@ test('stalled radio sync closes the old stream and reconnect recovers', async ()
   await openTool(page, 'Connection');
   await page.locator('[data-setting-anchor="connection.radio.connect"]').click();
   await openTool(page, 'Chat');
+  await openWorkspaceActions(page);
   await expect(sync).toBeEnabled();
   await sync.click();
   await expect(syncAnnouncement(page, 'status', 'Chats synced from radio.')).toBeVisible();
@@ -196,7 +193,7 @@ test('stalled radio sync closes the old stream and reconnect recovers', async ()
   expect(launched.crashed).toBe(false);
 });
 
-test('header sync leaves every channel reachable at desktop, narrow and phone widths', async () => {
+test('workspace actions and every channel fit at desktop, narrow and phone widths', async () => {
   const testInfo = test.info();
   test.setTimeout(120_000);
   radio = await startMeshcoreRadio();
@@ -204,7 +201,8 @@ test('header sync leaves every channel reachable at desktop, narrow and phone wi
   radio.setChats(channels, ['Test Room']);
   launched = await launchApp();
   const { page } = launched;
-  const sync = page.getByRole('button', { name: 'Sync chats from radio' }).first();
+  const actions = await openWorkspaceActions(page);
+  const sync = actions.getByRole('button', syncLabel);
   await expect(sync).toBeDisabled();
   await openTool(page, 'Connection');
   await page.getByRole('radio', { name: 'TCP/IP', exact: true }).click();
@@ -212,16 +210,16 @@ test('header sync leaves every channel reachable at desktop, narrow and phone wi
   await page.locator('#connection-meshcore-tcp-port').fill(String(radio.port));
   await page.locator('[data-setting-anchor="connection.radio.connect"]').click();
   await openTool(page, 'Chat');
-  await expect(sync).toBeEnabled();
   const sidebar = page.locator('#meshcord-conversations');
   const region = sidebar
     .locator('section')
     .filter({ has: page.getByRole('heading', { name: 'Channels', exact: true }) });
-  await expect(region.getByRole('button')).toHaveCount(channels.length);
+  await expect(region.locator('.meshcord-conversation')).toHaveCount(channels.length);
+  await openWorkspaceActions(page);
+  await expect(sync).toBeEnabled();
   await sync.focus();
-  await expect(
-    page.getByRole('tooltip').filter({ hasText: 'Sync chats from radio' }),
-  ).toBeVisible();
+  await expect(sync).toHaveText('Sync chats from radio');
+  await expect(sync).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(syncAnnouncement(page, 'status', 'Chats synced from radio.')).toBeAttached();
 
@@ -263,9 +261,12 @@ test('header sync leaves every channel reachable at desktop, narrow and phone wi
     await page.getByRole('combobox', { name: 'Summary range' }).selectOption('custom');
     await expect(page.getByRole('spinbutton', { name: 'Custom hours', exact: true })).toBeVisible();
     await tools.click();
+    const trigger = page.locator('[data-workspace-actions]');
+    await openWorkspaceActions(page);
     for (const control of [
+      trigger,
       sync,
-      page.getByRole('button', { name: 'Send flood advert', exact: true }),
+      actions.getByRole('button', { name: 'Send flood advert', exact: true }),
       tools,
     ]) {
       await expect(control).toBeVisible();
@@ -279,8 +280,12 @@ test('header sync leaves every channel reachable at desktop, narrow and phone wi
     await page.screenshot({
       path: testInfo.outputPath(`toolbar-${width}-${height}.png`),
     });
+    await page.keyboard.press('Escape');
+    await expect(actions).toBeHidden();
+    await expect(trigger).toBeFocused();
   }
   radio.setReadFailure(true);
+  await openWorkspaceActions(page);
   await sync.click();
   await expect(syncAnnouncement(page, 'alert', 'Could not read chats')).toBeAttached();
   await expect(page.locator('[data-toast-stack]').getByText(/Could not read chats/)).toBeVisible();

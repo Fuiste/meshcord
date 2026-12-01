@@ -11,6 +11,8 @@ import {
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { IconButton } from '../ui/Button';
+
 interface Props {
   title: string;
   kind: 'channel' | 'dm' | 'starred' | 'weather' | 'empty';
@@ -56,36 +58,39 @@ export function MeshcordConversationHeader({
   }, [toolsOpen]);
   const Icon = icons[kind];
   return (
-    <div className="border-ink-800 mb-2 shrink-0 border-b pb-2">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <h2 className="text-ink-100 me-auto flex min-w-0 items-center gap-2 text-base font-semibold">
-          <Icon size={18} aria-hidden className="text-muted shrink-0" />
-          <span className="min-w-0 break-words">{title}</span>
+    <div className="border-ink-800 @container shrink-0 border-b px-3 py-2 sm:px-5">
+      <div className="flex min-h-9 min-w-0 items-center gap-2">
+        <h2 className="text-ink-100 flex min-w-0 flex-1 items-center gap-2 text-base font-semibold">
+          <Icon size={20} aria-hidden className="text-muted shrink-0" />
+          <span className="truncate" title={title}>
+            {title}
+          </span>
         </h2>
-        {actions}
-        <button
-          type="button"
+        <div className="flex shrink-0 items-center gap-0.5">{actions}</div>
+        <IconButton
+          size="sm"
+          active={searchOpen && 'brand'}
           onClick={onSearch}
           aria-pressed={searchOpen}
           aria-label={t('chatPanel.searchMessages')}
           title={t('chatPanel.searchMessages')}
-          className="text-muted hover:bg-sidebar-active-bg hover:text-ink-100 rounded-md p-1.5"
-        >
-          <Search size={16} aria-hidden />
-        </button>
+          icon={<Search size={16} aria-hidden />}
+        />
         <button
           type="button"
           ref={toolsButton}
           aria-controls={toolsId}
           aria-expanded={toolsOpen}
+          aria-label={t('chatPanel.toolbarLabel')}
+          title={t('chatPanel.toolbarLabel')}
           onClick={() => {
             setToolsOpen((open) => !open);
           }}
-          className="text-ink-200 border-ink-800 hover:bg-sidebar-active-bg flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium"
+          className="text-muted hover:bg-sidebar-active-bg hover:text-ink-100 aria-expanded:bg-sidebar-active-bg aria-expanded:text-bright-green flex min-h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium"
         >
           <SlidersHorizontal size={14} aria-hidden />
-          {t('chatPanel.toolbarLabel')}
-          <ChevronDown size={12} aria-hidden />
+          <span className="hidden @lg:inline">{t('chatPanel.toolbarLabel')}</span>
+          <ChevronDown size={12} aria-hidden className={toolsOpen ? 'rotate-180' : undefined} />
         </button>
       </div>
       <div id={toolsId} ref={toolsPanel} className={toolsOpen ? 'mt-2' : undefined}>
