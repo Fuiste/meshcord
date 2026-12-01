@@ -1,8 +1,8 @@
 import type { Connection } from '@liamcottle/meshcore.js';
 
-import { connectionDriver } from '../lib/drivers/ConnectionDriver';
-import { meshcoreTransportParams } from '../lib/meshIdentityBridge';
+import { meshcoreTransportParams } from '../lib/meshcoreIdentityBridge';
 import type { IdentityId } from '../lib/types';
+import { openCompanion, runCompanion } from '../runtime/meshcordCompanion';
 
 export interface OpenMeshCoreTransportResult {
   conn: Connection;
@@ -28,15 +28,5 @@ export async function openMeshCoreTransport(
     host: opts.host,
     portSignature: opts.portSignature ?? undefined,
   });
-  const identityId = await connectionDriver.connect('meshcore', params, {
-    skipDiscoverSelf: opts.skipDiscoverSelf === true,
-  });
-  const conn = connectionDriver.getHandle(identityId);
-  if (!conn) {
-    await connectionDriver.disconnect(identityId).catch((e: unknown) => {
-      console.debug('[openMeshCoreTransport] rollback disconnect ' + String(e));
-    });
-    throw new Error('[openMeshCoreTransport] ConnectionDriver.connect returned no handle');
-  }
-  return { conn: conn as Connection, driverIdentityId: identityId };
+  return runCompanion(openCompanion(params, opts.skipDiscoverSelf === true));
 }

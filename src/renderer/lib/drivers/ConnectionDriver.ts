@@ -18,11 +18,9 @@ import { clearNodeIdentity } from '../../stores/nodeStore';
 import { errLikeToLogString } from '../errLikeToLogString';
 import { flushNodeWrites } from '../ingest/coalescedNodeWrites';
 import { mergeOfflineStoreIntoIdentity } from '../mergeOfflineIdentityStore';
-import { tryReuseOfflineProtocolIdentity } from '../offlineProtocolIdentities';
-import { ensureMeshcomProtocolLoaded } from '../protocols/meshcomProtocolLoader';
-import { meshtasticProtocol } from '../protocols/MeshtasticProtocol';
+import { tryReuseOfflineProtocolIdentity } from '../offlineIdentitySlots';
 import type { DiscoveryInfo, DomainEvent, Protocol } from '../protocols/Protocol';
-import { getProtocolForType } from '../protocols/protocolRegistry';
+import { getProtocolForType } from '../protocols/protocolRegistrations';
 import type {
   ConnectionType,
   IdentityId,
@@ -153,8 +151,10 @@ export class ConnectionDriver {
     params: TransportParams,
     myNodeNum: number,
   ): void {
-    const provisionalKey = meshtasticProtocol.identitySignature(params);
-    const resolvedKey = meshtasticProtocol.identitySignature(params, { myNodeNum });
+    const protocol = getIdentity(identityId)?.protocol;
+    if (protocol?.type !== 'meshtastic') return;
+    const provisionalKey = protocol.identitySignature(params);
+    const resolvedKey = protocol.identitySignature(params, { myNodeNum });
     updateIdentity(identityId, { signature: resolvedKey, selfNodeNum: myNodeNum });
     this.registerTransportKeys(identityId, provisionalKey, resolvedKey);
   }
@@ -164,10 +164,17 @@ export class ConnectionDriver {
     params: TransportParams,
     opts?: { skipDiscoverSelf?: boolean },
   ): Promise<IdentityId> {
-    if (protocolType === 'meshcom') {
-      await ensureMeshcomProtocolLoaded();
+    let protocol = getProtocolForType(protocolType);
+    if (!protocol && protocolType === 'meshcore') {
+      protocol = (await import('../protocols/MeshCoreProtocol')).meshcoreProtocol;
+    } else if (!protocol && protocolType === 'meshcom') {
+      protocol = await (
+        await import('../protocols/meshcomProtocolLoader')
+      ).ensureMeshcomProtocolLoaded();
+    } else if (!protocol) {
+      const legacy = await import('../protocols/protocolRegistry');
+      protocol = legacy.getProtocolForType(protocolType);
     }
-    const protocol = getProtocolForType(protocolType);
     if (!protocol) throw new Error(`Unknown protocol: ${protocolType}`);
 
     const provisionalKey = protocol.identitySignature(params);

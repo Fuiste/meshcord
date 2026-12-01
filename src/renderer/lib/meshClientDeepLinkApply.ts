@@ -7,7 +7,7 @@ import { errLikeToLogString } from '@/renderer/lib/errLikeToLogString';
 import { getIdentityIdForProtocol } from '@/renderer/lib/identityByProtocol';
 import { ingestReticulumLxmfPayloadWithSideEffects } from '@/renderer/lib/ingest/reticulumIngest';
 import { pubkeyToNodeId } from '@/renderer/lib/meshcoreUtils';
-import { getOfflineIdentityIdForProtocol } from '@/renderer/lib/offlineProtocolIdentities';
+import { getOfflineIdentityIdForProtocol } from '@/renderer/lib/offlineIdentitySlots';
 import { extractLxmfPayloadFromSendResponse } from '@/renderer/lib/reticulum/lxmfSendResponse';
 import { registerReticulumKnownIdentity } from '@/renderer/lib/reticulum/reticulumSidecarReads';
 import { refreshReticulumPeersFromSidecar } from '@/renderer/stores/reticulumPeerStore';

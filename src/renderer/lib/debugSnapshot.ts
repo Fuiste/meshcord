@@ -40,9 +40,9 @@ import {
 import { meshcoreRoomServerIdsFromNodes } from './meshcoreDbCacheHydration';
 import { loadPersistedMeshcoreSelfNodeId } from './meshcoreLastSelfNodeId';
 import { totalRoomsUnreadCount } from './meshcoreRoomsUnread';
-import { getOfflineIdentityIdForProtocol } from './offlineProtocolIdentities';
+import { getOfflineIdentityIdForProtocol } from './offlineIdentitySlots';
 import { parseStoredJson } from './parseStoredJson';
-import { getProtocolRegistration } from './protocols/protocolRegistry';
+import { getRadioCapabilities } from './radio/providerFactory';
 import { getRendererTimingsSnapshot, type RendererTimingsSnapshot } from './rendererTimings';
 import {
   buildReticulumDiagnosticSnapshotSync,
@@ -407,7 +407,7 @@ function buildProtocolBucketSnapshot(protocol: MeshProtocol): DebugIdentityBucke
   const primaryTransportStatuses = connectRec?.transports.map((t) => t.status) ?? [];
   const lastReadByViewKey = loadLastReadByViewKey(protocol);
   const ownNodeId = connection?.myNodeNum ?? 0;
-  const roomsTriage = getProtocolRegistration(protocol)?.capabilities.hasRoomServersPanel
+  const roomsTriage = getRadioCapabilities(protocol).hasRoomServersPanel
     ? buildMeshcoreRoomsTriage(uiStoreIdentityId, ownNodeId)
     : undefined;
 

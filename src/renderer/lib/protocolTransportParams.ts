@@ -1,6 +1,6 @@
 import { MESHCOM_EXTUDP_PORT, MESHCOM_KISS_TCP_PORT } from '@/shared/meshcomConstants';
 
-import { meshcoreTransportParams, meshtasticTransportParams } from './meshIdentityBridge';
+import { meshcoreTransportParams, meshtasticTransportParams } from './meshcoreIdentityBridge';
 import type { RfConnectionTransportOpts } from './rfConnectionTypes';
 import type { ConnectionType, MeshProtocol, TransportParams } from './types';
 

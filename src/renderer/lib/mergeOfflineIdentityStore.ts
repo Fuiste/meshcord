@@ -1,6 +1,6 @@
 import { upsertMessageRecordsForIdentity, useMessageStore } from '../stores/messageStore';
 import { upsertNodeRecordsForIdentity, useNodeStore } from '../stores/nodeStore';
-import { getOfflineIdentityIdForProtocol } from './offlineProtocolIdentities';
+import { getOfflineIdentityIdForProtocol } from './offlineIdentitySlots';
 import type { IdentityId, MeshProtocol } from './types';
 
 /**

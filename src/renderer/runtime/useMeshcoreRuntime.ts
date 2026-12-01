@@ -1,5 +1,6 @@
 import type { Connection } from '@liamcottle/meshcore.js';
 import { CayenneLpp } from '@liamcottle/meshcore.js';
+import { Effect } from 'effect';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
@@ -312,6 +313,11 @@ import {
   parseMeshcoreGetNeighboursResponse,
 } from '../lib/meshcoreGetNeighboursBinary';
 import {
+  attachMeshcoreProtocolIngress,
+  finalizeMeshcoreDriverIdentity,
+  meshcoreTransportParams,
+} from '../lib/meshcoreIdentityBridge';
+import {
   hasResolvableAdminPassword,
   resolveRoomAdminPassword,
 } from '../lib/meshcoreInfraAdminSecrets';
@@ -568,11 +574,6 @@ import {
   scheduleMeshcoreWaitingMessagesDrain,
   shouldRunMeshcoreWaitingMessagesPeriodicPoll,
 } from '../lib/meshcoreWaitingMessagesDrain';
-import {
-  attachMeshcoreProtocolIngress,
-  finalizeMeshcoreDriverIdentity,
-  meshcoreTransportParams,
-} from '../lib/meshIdentityBridge';
 import { tryAutoLaunchMqtt } from '../lib/mqttAutoLaunch';
 import { consumeMqttUserDisconnect } from '../lib/mqttDisconnectIntent';
 import {
@@ -580,7 +581,7 @@ import {
   lastHeardToUnixSeconds,
   mergeMeshcoreLastHeardFromAdvert,
 } from '../lib/nodeStatus';
-import { getOfflineIdentityIdForProtocol } from '../lib/offlineProtocolIdentities';
+import { getOfflineIdentityIdForProtocol } from '../lib/offlineIdentitySlots';
 import { publishOurPositionReference } from '../lib/ourPositionReference';
 import { parseStoredJson } from '../lib/parseStoredJson';
 import {
@@ -674,6 +675,8 @@ import {
 import { useNoiseFloorHistoryStore } from '../stores/noiseFloorHistoryStore';
 import { computePathHash, usePathHistoryStore } from '../stores/pathHistoryStore';
 import { useRepeaterSignalStore } from '../stores/repeaterSignalStore';
+import { applyCompanionRadioSettings, RadioSettingsError } from './companionRadioSettings';
+import { disconnectMeshcordDevice } from './meshcordCompanion';
 
 export {
   MESHCORE_PING_NO_ROUTE_ERROR_DISPLAY_MS,
@@ -3723,7 +3726,7 @@ export function useMeshcoreRuntime() {
           driverDisconnect: false,
           driverIdentityId: driverIdentity,
         });
-        await connectionDriver.disconnect(driverIdentity).catch((e: unknown) => {
+        await disconnectMeshcordDevice(driverIdentity).catch((e: unknown) => {
           console.debug(
             '[useMeshcoreRuntime] prepareRfConnect driver disconnect ' + errLikeToLogString(e),
           );
@@ -3815,7 +3818,7 @@ export function useMeshcoreRuntime() {
       }
       if (meshcoreSetupGenerationRef.current !== setupGen) {
         meshcoreDriverConnectedRef.current = false;
-        await connectionDriver.disconnect(driverIdentityId).catch((e: unknown) => {
+        await disconnectMeshcordDevice(driverIdentityId).catch((e: unknown) => {
           console.debug(
             '[useMeshcoreRuntime] attachRfSession abort disconnect ' + errLikeToLogString(e),
           );
@@ -4115,7 +4118,7 @@ export function useMeshcoreRuntime() {
       firstAttemptMinDelayMs: () =>
         meshcorePlannedRebootRef.current ? MESHCORE_PLANNED_REBOOT_RECONNECT_DELAY_MS : null,
       overlapCheck: 'afterOpening',
-      disconnectIdentity: (identityId) => connectionDriver.disconnect(identityId),
+      disconnectIdentity: (identityId) => disconnectMeshcordDevice(identityId),
       onExhausted: async (params) => {
         meshcorePlannedRebootRef.current = false;
         setState((s) => ({ ...s, plannedReboot: false }));
@@ -4411,7 +4414,7 @@ export function useMeshcoreRuntime() {
       meshcoreDriverConnectedRef.current = false;
       meshcorePendingDriverIdentityRef.current = null;
       if (driverIdentity) {
-        await connectionDriver.disconnect(driverIdentity).catch((e: unknown) => {
+        await disconnectMeshcordDevice(driverIdentity).catch((e: unknown) => {
           console.debug(
             '[useMeshcoreRuntime] handleMeshcoreConnectionLost driver disconnect ' +
               errLikeToLogString(e),
@@ -4655,7 +4658,7 @@ export function useMeshcoreRuntime() {
         meshcorePendingDriverIdentityRef.current = opened.driverIdentityId;
         if (meshcoreSetupGenerationRef.current !== connectSetupGen) {
           meshcorePendingDriverIdentityRef.current = null;
-          await connectionDriver.disconnect(opened.driverIdentityId).catch((e: unknown) => {
+          await disconnectMeshcordDevice(opened.driverIdentityId).catch((e: unknown) => {
             console.debug(
               '[useMeshcoreRuntime] connect superseded disconnect ' + errLikeToLogString(e),
             );
@@ -5914,46 +5917,37 @@ export function useMeshcoreRuntime() {
 
   const setRadioParams = useCallback(
     async (p: { freq: number; bw: number; sf: number; cr: number; txPower: number }) => {
-      if (!connRef.current) {
-        console.warn(
-          'mcL1262 [useMeshcoreRuntime] setRadioParams: connRef.current is null, aborting',
-        );
-        return;
-      }
       try {
-        // MeshCore protocol: freq as UInt32 in kHz (910525 = 910.525 MHz), bw in Hz.
-        const freqKhz = Math.round(p.freq / 1000);
-        await connRef.current.setRadioParams(freqKhz, p.bw, p.sf, p.cr);
-      } catch (e) {
-        console.error(
-          'mcL1263 [useMeshcoreRuntime] setRadioParams threw: ' + errLikeToLogString(e),
+        await Effect.runPromise(
+          applyCompanionRadioSettings(
+            () => connRef.current,
+            p,
+            (part) => {
+              setSelfInfo(
+                (prev) =>
+                  prev &&
+                  (part === 'parameters'
+                    ? { ...prev, radioFreq: p.freq, radioBw: p.bw, radioSf: p.sf, radioCr: p.cr }
+                    : { ...prev, txPower: p.txPower }),
+              );
+            },
+          ),
         );
-        throw normalizeMeshCoreError(
-          e,
-          'Failed to apply radio settings. The device may not support changing radio parameters over this connection.',
-        );
+      } catch (error: unknown) {
+        if (!(error instanceof RadioSettingsError)) throw error;
+        if (error.stage === 'connection') {
+          console.warn('mcL1262 [useMeshcoreRuntime] setRadioParams: radio connection unavailable');
+        } else if (error.stage === 'parameters') {
+          console.error(
+            'mcL1263 [useMeshcoreRuntime] setRadioParams threw: ' + errLikeToLogString(error.cause),
+          );
+        } else {
+          console.error(
+            'mcL1264 [useMeshcoreRuntime] setTxPower threw: ' + errLikeToLogString(error.cause),
+          );
+        }
+        throw normalizeMeshCoreError(error.cause, error.message);
       }
-      try {
-        await connRef.current.setTxPower(p.txPower);
-      } catch (e) {
-        console.error('mcL1264 [useMeshcoreRuntime] setTxPower threw: ' + errLikeToLogString(e));
-        throw normalizeMeshCoreError(
-          e,
-          'Failed to set TX power. The device may not support changing it over this connection.',
-        );
-      }
-      setSelfInfo((prev) =>
-        prev
-          ? {
-              ...prev,
-              radioFreq: p.freq,
-              radioBw: p.bw,
-              radioSf: p.sf,
-              radioCr: p.cr,
-              txPower: p.txPower,
-            }
-          : prev,
-      );
     },
     [],
   );

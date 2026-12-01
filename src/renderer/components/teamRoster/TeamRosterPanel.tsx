@@ -12,7 +12,7 @@ import {
 import type { ChatNotificationTarget } from '@/renderer/lib/chatDesktopNotifications';
 import { errLikeToLogString } from '@/renderer/lib/errLikeToLogString';
 import { getIdentityIdForProtocol } from '@/renderer/lib/identityByProtocol';
-import { getOfflineIdentityIdForProtocol } from '@/renderer/lib/offlineProtocolIdentities';
+import { getOfflineIdentityIdForProtocol } from '@/renderer/lib/offlineIdentitySlots';
 import type { MessagesByProtocol } from '@/renderer/lib/teamRoster/contactMessageHistory';
 import {
   type MemberPresenceSnapshot,

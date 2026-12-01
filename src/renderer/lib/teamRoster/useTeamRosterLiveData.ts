@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 
 import { getIdentityIdForProtocol } from '@/renderer/lib/identityByProtocol';
-import { getOfflineIdentityIdForProtocol } from '@/renderer/lib/offlineProtocolIdentities';
+import { getOfflineIdentityIdForProtocol } from '@/renderer/lib/offlineIdentitySlots';
 import type { MeshNode } from '@/renderer/lib/types';
 import { type NodeRecord, useNodeStore } from '@/renderer/stores/nodeStore';
 import { useReticulumPeerStore } from '@/renderer/stores/reticulumPeerStore';

@@ -6,7 +6,7 @@
 
 import { type NodeRecord, useNodeStore } from '../../stores/nodeStore';
 import { getIdentityIdForProtocol } from '../identityByProtocol';
-import { getOfflineIdentityIdForProtocol } from '../offlineProtocolIdentities';
+import { getOfflineIdentityIdForProtocol } from '../offlineIdentitySlots';
 import type { IdentityId } from '../types';
 
 export interface MeshcomContactIdentityHit {

@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { getAppSettingsRaw } from '@/renderer/lib/appSettingsStorage';
 import { DEFAULT_APP_SETTINGS_SHARED } from '@/renderer/lib/defaultAppSettings';
 import { getIdentityIdForProtocol } from '@/renderer/lib/identityByProtocol';
-import { getOfflineIdentityIdForProtocol } from '@/renderer/lib/offlineProtocolIdentities';
+import { getOfflineIdentityIdForProtocol } from '@/renderer/lib/offlineIdentitySlots';
 import { parseStoredJson } from '@/renderer/lib/parseStoredJson';
 import {
   registerReticulumDestinationHash,

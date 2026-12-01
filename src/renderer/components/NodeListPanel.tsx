@@ -24,7 +24,6 @@ import {
   formatMeshtasticNodeId,
   meshtasticNodeIdMatchesHexQuery,
 } from '../../shared/nodeNameUtils';
-import type { LocationFilter } from '../App';
 import { useDbHydrationRevision } from '../hooks/useDbHydrationRevision';
 import {
   type OffloadContactsFromRadioFn,
@@ -44,6 +43,7 @@ import {
   latestPositionHistoryPoint,
   resolveNodeMapPosition,
 } from '../lib/coordUtils';
+import type { LocationFilter } from '../lib/desktopViewTypes';
 import {
   filterDiagnosticRowsForProtocol,
   getRoutingRowForNode,
@@ -92,7 +92,7 @@ import { nodesToExportRows } from '../lib/nodeExportRows';
 import { nodeHealthScore, nodeHealthTier } from '../lib/nodeHealthScore';
 import { getNodeTypeIcon } from '../lib/nodeIcons';
 import { getNodeStatus, haversineDistanceKm, normalizeLastHeardMs } from '../lib/nodeStatus';
-import { getOfflineIdentityIdForProtocol } from '../lib/offlineProtocolIdentities';
+import { getOfflineIdentityIdForProtocol } from '../lib/offlineIdentitySlots';
 import { requestOpenSetting } from '../lib/openSettingRequest';
 import { offerMeshcoreChannelQr } from '../lib/qrChannelHandoff';
 import { useRadioProvider } from '../lib/radio/providerFactory';

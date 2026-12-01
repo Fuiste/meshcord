@@ -1,7 +1,7 @@
 import { type IdentityRecord, useIdentityStore } from '../stores/identityStore';
 import { useMessageStore } from '../stores/messageStore';
 import { useNodeStore } from '../stores/nodeStore';
-import { getOfflineIdentityIdForProtocol } from './offlineProtocolIdentities';
+import { getOfflineIdentityIdForProtocol } from './offlineIdentitySlots';
 import type { IdentityId, MeshProtocol } from './types';
 
 export function countStoreKeys(map: Record<string, unknown> | undefined): number {

@@ -27,7 +27,7 @@ import type { MeshcomDeviceSettingsSnapshot } from '../lib/meshcom/meshcomDevice
 import { markMeshcomLocallyDeletedContact } from '../lib/meshcom/meshcomLocallyDeletedContacts';
 import { attachMeshcomRoutingAckSideEffects } from '../lib/meshcom/meshcomRoutingAckSideEffects';
 import { consumeMqttUserDisconnect } from '../lib/mqttDisconnectIntent';
-import { getOfflineIdentityIdForProtocol } from '../lib/offlineProtocolIdentities';
+import { getOfflineIdentityIdForProtocol } from '../lib/offlineIdentitySlots';
 import { publishOurPositionReference } from '../lib/ourPositionReference';
 import { parseStoredJson } from '../lib/parseStoredJson';
 import type { MeshComDeviceHandle } from '../lib/protocols/MeshComProtocol';

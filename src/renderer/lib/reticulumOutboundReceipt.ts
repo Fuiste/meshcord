@@ -1,5 +1,5 @@
 import { getIdentityIdForProtocol } from '@/renderer/lib/identityByProtocol';
-import { getOfflineIdentityIdForProtocol } from '@/renderer/lib/offlineProtocolIdentities';
+import { getOfflineIdentityIdForProtocol } from '@/renderer/lib/offlineIdentitySlots';
 import type { MessageStatus } from '@/renderer/stores/messageStore';
 import { useMessageStore } from '@/renderer/stores/messageStore';
 

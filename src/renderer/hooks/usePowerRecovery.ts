@@ -43,7 +43,7 @@ export const DEFAULT_POWER_RESUME_SCHEDULE: readonly {
 ];
 
 export interface UsePowerRecoveryOptions {
-  callbacksByProtocol: Record<MeshProtocol, PowerRecoveryCallbacks>;
+  callbacksByProtocol: Partial<Record<MeshProtocol, PowerRecoveryCallbacks>>;
   resumeSchedule?: readonly { protocol: MeshProtocol; delayMs: number }[];
   /** Protocols turned off in App → Protocols. Wake must not resume them. */
   hiddenProtocols?: readonly MeshProtocol[];
@@ -57,7 +57,7 @@ interface LegacyPowerRecoveryOptions {
 export function usePowerRecovery(
   options: UsePowerRecoveryOptions | LegacyPowerRecoveryOptions,
 ): void {
-  const callbacksByProtocol: Record<MeshProtocol, PowerRecoveryCallbacks> =
+  const callbacksByProtocol: Partial<Record<MeshProtocol, PowerRecoveryCallbacks>> =
     'callbacksByProtocol' in options
       ? options.callbacksByProtocol
       : {

@@ -1,6 +1,6 @@
 import { errLikeToLogString } from '@/renderer/lib/errLikeToLogString';
 import { getIdentityIdForProtocol } from '@/renderer/lib/identityByProtocol';
-import { getOfflineIdentityIdForProtocol } from '@/renderer/lib/offlineProtocolIdentities';
+import { getOfflineIdentityIdForProtocol } from '@/renderer/lib/offlineIdentitySlots';
 import { truncateReplyPreviewText } from '@/renderer/lib/replyPreview';
 import { messageTransportFromWire } from '@/renderer/lib/reticulum/classifyReticulumVia';
 import {

@@ -8,7 +8,7 @@ import { formatRelativeOrIsoDate } from '@/renderer/lib/formatRelativeOrIsoDate'
 import { getIdentityIdForProtocol } from '@/renderer/lib/identityByProtocol';
 import { Z_NODE_DETAIL_MODAL } from '@/renderer/lib/modalZIndex';
 import { normalizeLastHeardMs } from '@/renderer/lib/nodeStatus';
-import { getOfflineIdentityIdForProtocol } from '@/renderer/lib/offlineProtocolIdentities';
+import { getOfflineIdentityIdForProtocol } from '@/renderer/lib/offlineIdentitySlots';
 import { collectIdentityAnnouncedDestinations } from '@/renderer/lib/reticulum/collectIdentityAnnouncedDestinations';
 import {
   registerReticulumDestinationHash,

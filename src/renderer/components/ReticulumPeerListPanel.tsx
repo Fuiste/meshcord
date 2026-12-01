@@ -17,7 +17,7 @@ import { formatRelativeOrIsoDate } from '@/renderer/lib/formatRelativeOrIsoDate'
 import { ICON_MD, ICON_SM_PLUS } from '@/renderer/lib/icons/iconClass';
 import { getIdentityIdForProtocol } from '@/renderer/lib/identityByProtocol';
 import { normalizeLastHeardMs } from '@/renderer/lib/nodeStatus';
-import { getOfflineIdentityIdForProtocol } from '@/renderer/lib/offlineProtocolIdentities';
+import { getOfflineIdentityIdForProtocol } from '@/renderer/lib/offlineIdentitySlots';
 import {
   classifyReticulumVia,
   formatReticulumViaBadgeLabel,

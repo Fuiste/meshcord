@@ -202,7 +202,7 @@ import { touch } from '@/shared/touch';
 import { parseVoiceAudioRequest } from '@/shared/voice-types';
 
 import { getIdentityIdForProtocol } from '../lib/identityByProtocol';
-import { getOfflineIdentityIdForProtocol } from '../lib/offlineProtocolIdentities';
+import { getOfflineIdentityIdForProtocol } from '../lib/offlineIdentitySlots';
 import { decodeF32LeBase64 } from '../lib/reticulumVoiceAudio';
 import { handleReticulumVoiceTerminal } from '../lib/reticulumVoiceSession';
 import { resolveRrcInvoluntaryPartBannerKey } from '../lib/rrcInvoluntaryPartBanner';
