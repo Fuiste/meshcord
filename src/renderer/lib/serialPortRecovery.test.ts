@@ -70,6 +70,23 @@ describe('serialPortRecovery', () => {
     expect(serialPortMatchesPersistedIdentity(port)).toBe(true);
   });
 
+  it('requires device-specific evidence when a live port handle is unavailable', () => {
+    const ids = { usbVendorId: 0x303a, usbProductId: 0x1001 };
+    const number = { ...ids, serialNumber: 'heltec' };
+    const makePort = (info: typeof ids & { serialNumber?: string }, portId?: string) =>
+      ({ getInfo: () => info, portId }) as unknown as SerialPort;
+    localStorage.setItem(LAST_SERIAL_PORT_SIGNATURE_KEY, JSON.stringify(ids));
+    expect(serialPortMatchesPersistedIdentity(makePort(ids))).toBe(false);
+    localStorage.setItem(LAST_SERIAL_PORT_SIGNATURE_KEY, JSON.stringify(number));
+    expect(serialPortMatchesPersistedIdentity(makePort(ids))).toBe(false);
+    expect(serialPortMatchesPersistedIdentity(makePort({ ...ids, serialNumber: 'deck' }))).toBe(
+      false,
+    );
+    expect(serialPortMatchesPersistedIdentity(makePort(number))).toBe(true);
+    localStorage.setItem(LAST_SERIAL_PORT_KEY, 'heltec-port');
+    expect(serialPortMatchesPersistedIdentity(makePort(number, 'different-port'))).toBe(false);
+  });
+
   it('forgetGrantedSerialPortBestEffort calls forget when port exposes it', async () => {
     const forget = vi.fn().mockResolvedValue(undefined);
     await forgetGrantedSerialPortBestEffort({ forget } as unknown as SerialPort);
@@ -110,6 +127,9 @@ describe('serialPortRecovery', () => {
     expect(addEventListener).toHaveBeenCalledWith('disconnect', expect.any(Function));
 
     const listener = addEventListener.mock.calls[0][1] as (event: Event) => void;
+    listener({ target: null } as unknown as Event);
+    listener({ target: navigator.serial } as unknown as Event);
+    expect(handler).not.toHaveBeenCalled();
     listener({ target: port } as unknown as Event);
     expect(handler).toHaveBeenCalledWith(port);
 

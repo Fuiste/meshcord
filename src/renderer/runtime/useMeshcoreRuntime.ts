@@ -3832,8 +3832,7 @@ export function useMeshcoreRuntime() {
       if (type === 'serial') {
         const serialPort =
           meshcoreConnectionParamsRef.current?.serialPort ??
-          (conn as { port?: SerialPort }).port ??
-          null;
+          getSerialPortFromMeshcoreConnection(conn);
         if (meshcoreConnectionParamsRef.current) {
           meshcoreConnectionParamsRef.current.serialPort = serialPort;
         }

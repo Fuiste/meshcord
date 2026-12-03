@@ -80,10 +80,11 @@ export function clearPersistedSerialPortIdentity(): void {
 export function serialPortMatchesPersistedIdentity(port: SerialPort): boolean {
   const portId = (port as SerialPort & { portId?: string }).portId;
   const lastPortId = loadLastSerialPortId();
-  if (lastPortId && portId && portId === lastPortId) return true;
+  if (lastPortId && portId) return portId === lastPortId;
   const lastSignature = loadLastSerialPortSignature();
-  if (lastSignature && signaturesEqual(lastSignature, getPortSignature(port))) return true;
-  return false;
+  if (!lastSignature?.serialNumber) return false;
+  const signature = getPortSignature(port);
+  return Boolean(signature.serialNumber) && signaturesEqual(lastSignature, signature);
 }
 
 export type SerialServiceDisconnectHandler = (port: SerialPort) => void;

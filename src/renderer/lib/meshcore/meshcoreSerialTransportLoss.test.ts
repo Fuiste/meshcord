@@ -31,6 +31,11 @@ describe('meshcoreSerialTransportLoss', () => {
   });
 
   describe('getSerialPortFromMeshcoreConnection', () => {
+    it('returns the real SDK WebSerialConnection serialPort', () => {
+      const { port } = makeMockPort();
+      expect(getSerialPortFromMeshcoreConnection({ serialPort: port })).toBe(port);
+    });
+
     it('resolves a `port` property when it exposes close()', () => {
       const { port } = makeMockPort();
       expect(getSerialPortFromMeshcoreConnection({ port })).toBe(port);
