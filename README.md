@@ -2,7 +2,7 @@
 
 meshcord is a chat-first desktop and command-line client for meshcore radios. the local station owns the radio connection and saves messages while the desktop is closed. open either client with the same profile to see the same conversations, unread counts and send receipts.
 
-[download the windows x64 installer](https://github.com/Fuiste/meshcord/releases/download/v2.0.0/meshcord-2.0.0-win-x64-setup.exe) · [portable cli](https://github.com/Fuiste/meshcord/releases/download/v2.0.0/meshcord-cli-2.0.0-win-x64.zip) · [release notes and checksums](https://github.com/Fuiste/meshcord/releases/tag/v2.0.0)
+[try the visual demo](https://fuiste.github.io/meshcord/) · [download the windows x64 installer](https://github.com/Fuiste/meshcord/releases/download/v2.0.0/meshcord-2.0.0-win-x64-setup.exe) · [portable cli](https://github.com/Fuiste/meshcord/releases/download/v2.0.0/meshcord-cli-2.0.0-win-x64.zip) · [release notes and checksums](https://github.com/Fuiste/meshcord/releases/tag/v2.0.0)
 
 ![meshcord channel chat with the conversation list, message timeline and composer](docs/rebuild/assets/station-chat.png)
 

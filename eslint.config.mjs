@@ -180,7 +180,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/**/*.mjs'],
+    files: ['scripts/**/*.mjs', 'web/build.mjs'],
     languageOptions: {
       ...tseslint.configs.disableTypeChecked.languageOptions,
       ecmaVersion: 'latest',
@@ -198,6 +198,22 @@ export default tseslint.config(
       'prettier/prettier': 'off',
       'simple-import-sort/imports': 'off',
       'no-redeclare': 'off',
+    },
+  },
+  {
+    files: ['web/*.{js,mjs}'],
+    ignores: ['web/build.mjs'],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: {
+      sourceType: 'module',
+      globals: {
+        document: 'readonly',
+        window: 'readonly',
+        location: 'readonly',
+        Option: 'readonly',
+        ResizeObserver: 'readonly',
+        devicePixelRatio: 'readonly',
+      },
     },
   },
   // Renderer: React (jsx-runtime) + eslint-plugin-react-hooks flat recommended + jsxA11y

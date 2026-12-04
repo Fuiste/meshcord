@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f7f6f0" />
+    <title>meshcord · meshcore radio chat</title>
+    <meta
+      name="description"
+      content="chat, share media and map your meshcore network with a desktop app and cli."
+    />
+    <meta property="og:title" content="meshcord" />
+    <meta
+      property="og:description"
+      content="chat, share media and map your meshcore network with a desktop app and cli."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://fuiste.github.io/meshcord/" />
+    <meta
+      property="og:image"
+      content="https://fuiste.github.io/meshcord/screens/station-chat.png"
+    />
+    <meta property="og:image:alt" content="meshcord chat in a simulated meshcore network" />
+    <link rel="canonical" href="https://fuiste.github.io/meshcord/" />
+    <link rel="icon" href="./meshcord.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./style.css" />
+    <script src="./tour.js" type="module"></script>
+  </head>
+  <body>
+    <a class="skip" href="#demo">skip to the demo</a>
+    <header class="topline">
+      <a class="release" href="https://github.com/Fuiste/meshcord/releases/tag/v2.0.0">
+        <img src="./meshcord.svg" alt="" width="28" height="28" /> meshcord <span>v2.0</span>
+      </a>
+      <nav aria-label="project links">
+        <a href="https://github.com/Fuiste/meshcord/blob/main/docs/rebuild/index.md"
+          >guide <span aria-hidden="true">↗</span></a
+        >
+        <a href="https://github.com/Fuiste/meshcord">source <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
+    <main>
+      <section class="intro" aria-labelledby="wordmark">
+        <div>
+          <h1 id="wordmark">meshcord</h1>
+          <p>chat, share media and map your meshcore network with a desktop app and cli.</p>
+        </div>
+        <div class="downloads">
+          <a
+            class="download"
+            href="https://github.com/Fuiste/meshcord/releases/download/v2.0.0/meshcord-2.0.0-win-x64-setup.exe"
+            ><span aria-hidden="true">↓</span> download for windows</a
+          >
+          <a
+            class="cli"
+            href="https://github.com/Fuiste/meshcord/releases/download/v2.0.0/meshcord-cli-2.0.0-win-x64.zip"
+            >portable cli <span aria-hidden="true">↗</span></a
+          >
+        </div>
+      </section>
+      <section id="demo" aria-label="station demo">
+        <div class="tour-tools">
+          <nav id="scenes" aria-label="demo views"></nav>
+          <div class="view-options">
+            <label id="view-label" for="view-picker" hidden
+              >view
+              <select id="view-picker"></select
+            ></label>
+            <a class="expand" id="expand" href="./screens/station-chat.png"
+              ><span aria-hidden="true">⤢</span> full image</a
+            >
+          </div>
+        </div>
+        <figure id="exhibit">
+          <div class="landscape">
+            <canvas id="terrain" aria-hidden="true"></canvas>
+            <div class="frame">
+              <div id="viewport" tabindex="0" role="region" aria-label="station screenshot">
+                <img
+                  id="screen"
+                  src="./screens/station-chat.png"
+                  width="1150"
+                  height="780"
+                  alt="alpha channel with messages from lookout, you and juniper, and a draft in the composer"
+                  fetchpriority="high"
+                />
+              </div>
+            </div>
+          </div>
+          <figcaption>
+            <div>
+              <h2 id="caption">channel chat</h2>
+              <p id="description">carry a conversation across the mesh.</p>
+            </div>
+          </figcaption>
+        </figure>
+      </section>
+    </main>
+    <dialog id="viewer" aria-labelledby="viewer-title">
+      <div class="viewer-head">
+        <strong id="viewer-title"></strong>
+        <button id="zoom" type="button" aria-pressed="false">actual pixels</button>
+        <button id="close" type="button" autofocus>close <span aria-hidden="true">×</span></button>
+      </div>
+      <div class="lightbox" tabindex="0" role="region" aria-label="enlarged station screenshot">
+        <img id="detail" alt="" />
+      </div>
+    </dialog>
+  </body>
+</html>
