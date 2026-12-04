@@ -1,5 +1,5 @@
 import { type RepeaterCommand, repeaterFields } from '../../shared/stationRepeater';
-import { CliUsageError } from './cliPlan';
+import { CliUsageError } from './cliExit';
 
 export const repeaterUsage = `  meshcord repeater list --radio <radio>                cached repeater contacts
   meshcord repeater login <peer> [--password-stdin]    request a guest or credentialed session

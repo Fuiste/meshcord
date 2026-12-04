@@ -52,7 +52,9 @@ const options = {
   help: { type: 'boolean', short: 'h' },
 } as const;
 
-export class CliUsageError extends Error {}
+import { CliUsageError } from './cliExit';
+
+export { CliUsageError } from './cliExit';
 
 type CommandPlan =
   | {
