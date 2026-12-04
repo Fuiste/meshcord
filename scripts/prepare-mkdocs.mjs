@@ -120,7 +120,7 @@ export function buildInstallPage(readme) {
   return buildPage({
     title: 'Install',
     intro:
-      'The packaged preview runs on Windows x64. For a source checkout, see the [Development Guide](docs/development-environment.md).',
+      'the packaged preview runs on windows x64. to run the app from a checkout, see [building meshcord](docs/meshcord-build.md).',
     body: promoteHeadings(extractMarkedSection(readme, 'install')),
     sourceFile: 'README.md',
   });

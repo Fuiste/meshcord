@@ -1,13 +1,6 @@
-# Contributing to Mesh Client
+# contributing to meshcord
 
-Thank you for your interest in contributing.
-
-| Topic                                                       | Document                                                                                                                              |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| First-run setup (humans and AIs), then full env docs        | [First run](docs/development-environment.md#first-run-humans-and-ais) · [development-environment.md](docs/development-environment.md) |
-| Code style, testing, architecture, security (AI assistants) | [AGENTS.md](AGENTS.md) (includes Fresh clone checklist)                                                                               |
-| Protocol additions (RF mesh only)                           | [Protocol scope](#protocol-scope)                                                                                                     |
-| PR flow and contribution expectations                       | [CONTRIBUTING.md](CONTRIBUTING.md#pr-process)                                                                                         |
+start with the [meshcord build guide](docs/meshcord-build.md) to run the desktop app and its tests. for your first contribution, follow the [development environment setup](docs/development-environment.md#first-run-humans-and-ais) to install the repository tools and git hooks. the [architecture guide](docs/meshcord-architecture.md) describes the electron workspace, effect v4 services, and companion connection.
 
 ## Code style & standards
 
@@ -30,7 +23,7 @@ See [Test harness setup and local quality checks](docs/development-environment.m
 
 ## Protocol scope
 
-Mesh-Client focuses on **RF mesh** networking (LoRa and related radio meshes). Additional protocols are in scope when they support that kind of RF mesh path. Internet-only messaging is out of scope. Ham protocols are welcome under the same RF-mesh criteria; Mesh-Client is for everyone, everywhere, and is not gated or targeted specifically at people with a ham radio license. Protocols that already ship may still use internet transports _alongside_ RF. Product framing: [README — Why](README.md#why).
+meshcord currently ships meshcore. keep new radio operations in the meshcore service layer and exercise them through the desktop workspace. the repository also contains protocol implementations inherited from mesh client cascadia. see the [meshcore parity guide](docs/meshcord-parity.md) for the destinations and radio behavior covered in meshcord.
 
 ## PR process
 
