@@ -109,5 +109,19 @@ export function firmwareSettings(link: MeshcoreLink, radioId: string) {
     bump('wifi.pwd');
     return { radio_id: radioId, state: 'accepted' as const, reboot_required: true as const };
   }
-  return { read, write, clearWifi };
+  async function revealWifi(protocol: number) {
+    if (protocol < 14) throw reject('This firmware does not support local wi-fi controls');
+    const reply = await firmwareText(link, 'get wifi.pwd');
+    // The protocol uses a literal marker and a space, including for an empty stored value.
+    if (
+      !reply.startsWith('> ') ||
+      /^(?:> )?(?:unknown command|unsupported command|error)(?:$|:)/i.test(reply)
+    )
+      throw reject('This firmware does not support a saved wi-fi credential read');
+    const value = reply.slice(2);
+    if (Buffer.byteLength(value) > 63 || /[\r\n\0]/.test(value))
+      throw reject('Unexpected wi-fi credential reply');
+    return { value };
+  }
+  return { read, write, clearWifi, revealWifi };
 }

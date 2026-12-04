@@ -1,6 +1,8 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 
 import { build } from 'esbuild';
 import { expect, it } from 'vitest';
@@ -12,7 +14,9 @@ import type { DeviceValue } from '../../shared/stationDeviceSetting';
 import { stationQuery } from './clientApi';
 import { planCli } from './cliPlan';
 import { openStationApplication } from './http';
+import { checkPrivateFile } from './localPermissions';
 import { acquireLocalStation } from './localServer';
+import { requestWifi } from './wifiClient';
 
 it('verifies a single contact flag against the full live record and clears only the current wi-fi configuration', async () => {
   const temp = await mkdtemp(join(tmpdir(), 'meshcord-radio-access-'));
@@ -84,8 +88,55 @@ it('verifies a single contact flag against the full live record and clears only 
       command_id: 'pwd',
       radio_id: radio,
       expected_revision: pwd.revision,
-      change: { key: 'wifi.pwd', value: 'synthetic-fixture-value' },
+      change: { key: 'wifi.pwd', value: ' synthetic-fixture-value ' },
     });
+    expect(fixture.wifiReads).toBe(0);
+    const credential = '/v1/radios/' + radio + '/wifi-credential';
+    for (const body of [{ confirm: false }, { confirm: true, extra: 1 }]) {
+      await expect(
+        stationQuery(profile, credential, { method: 'POST', body: JSON.stringify(body) }),
+      ).rejects.toMatchObject({ code: 'invalid_input' });
+    }
+    expect(fixture.wifiReads).toBe(0);
+    const before = await stationQuery<{ cursor: string }>(profile, '/v1/snapshot?limit=1');
+    expect(await requestWifi(profile, radio)).toBe(' synthetic-fixture-value ');
+    expect((await stationQuery<{ cursor: string }>(profile, '/v1/snapshot?limit=1')).cursor).toBe(
+      before.cursor,
+    );
+    const cli = join(temp, 'meshcord.cjs');
+    await build({
+      entryPoints: ['src/main/station/cli.ts'],
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      outfile: cli,
+    });
+    const file = join(temp, 'operator-only', 'wifi.txt');
+    const args = [
+      cli,
+      '--profile',
+      'profile',
+      '--json',
+      'settings',
+      'export-wifi',
+      file,
+      '--radio',
+      radio,
+    ];
+    const options = { env: { ...process.env, MESHCORD_STATION_HOME: temp }, windowsHide: true };
+    const printed = await promisify(execFile)(process.execPath, args, options);
+    expect(JSON.parse(printed.stdout)).toEqual({ saved: true });
+    expect(printed.stderr).not.toContain('synthetic-fixture-value');
+    expect(await readFile(file, 'utf8')).toBe(' synthetic-fixture-value ');
+    await checkPrivateFile(file);
+    const reads = fixture.wifiReads;
+    await expect(promisify(execFile)(process.execPath, args, options)).rejects.toMatchObject({
+      code: 2,
+    });
+    expect(fixture.wifiReads).toBe(reads);
+    fixture.setWifiRevealSupport(false);
+    await expect(requestWifi(profile, radio)).rejects.toThrow('does not support');
+    fixture.setWifiRevealSupport(true);
     await expect(
       mutate('old-clear', 'settings', 'clear-wifi', '--expect', ssid.revision),
     ).rejects.toMatchObject({ code: 'conflict' });
@@ -101,6 +152,14 @@ it('verifies a single contact flag against the full live record and clears only 
     expect(fixture.wifiClears).toBe(1);
     expect((await read('wifi.ssid')).revision).not.toBe(fresh.revision);
     expect((await read('wifi.pwd')).value).toBeNull();
+    expect(await requestWifi(profile, radio)).toBe('');
+    await owner.close();
+    owner = undefined;
+    expect(
+      (await readFile(join(profile, 'station.sqlite'))).includes(
+        Buffer.from('synthetic-fixture-value'),
+      ),
+    ).toBe(false);
   } finally {
     await owner?.close();
     await fixture.close();

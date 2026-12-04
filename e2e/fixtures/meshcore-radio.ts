@@ -10,6 +10,9 @@ export async function startMeshcoreRadio(selfId = 171) {
   const chatContacts = new Map<string, string>();
   const peerFlags = new Map<string, number>();
   const permissionWrites: Buffer[] = [];
+  let savedWifi = '',
+    wifiReads = 0,
+    supportsWifiRead = true;
   let wifiClears = 0;
   const repeaterKeys = new Set<string>();
   let becomeRepeaterAfterLookup: string | null = null;
@@ -118,7 +121,28 @@ export async function startMeshcoreRadio(selfId = 171) {
             setting = command.toString('utf8', 4);
           const requested = setting.split(' ')[1];
           const key = requested === 'notify' ? 'notify.enabled' : requested;
+          if (setting === 'get wifi.pwd') {
+            wifiReads++;
+            send(
+              Buffer.concat([
+                Buffer.from([29]),
+                Buffer.from(tag + '|' + (supportsWifiRead ? '> ' + savedWifi : 'Unknown command')),
+              ]),
+            );
+            break;
+          }
+          if (setting.startsWith('set wifi.pwd ')) {
+            savedWifi = setting.slice('set wifi.pwd '.length);
+            send(
+              Buffer.concat([
+                Buffer.from([29]),
+                Buffer.from(tag + '|> wifi.pwd updated (reboot to apply)'),
+              ]),
+            );
+            break;
+          }
           if (setting === 'set wifi.clear') {
+            savedWifi = '';
             firmwareValues.set('wifi.ssid', '(not set)');
             wifiClears++;
             send(
@@ -566,6 +590,12 @@ export async function startMeshcoreRadio(selfId = 171) {
       peerFlags.set(key, flags);
     },
     permissionWrites,
+    get wifiReads() {
+      return wifiReads;
+    },
+    setWifiRevealSupport(supported: boolean) {
+      supportsWifiRead = supported;
+    },
     get wifiClears() {
       return wifiClears;
     },

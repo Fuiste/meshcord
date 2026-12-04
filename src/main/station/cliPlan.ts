@@ -59,6 +59,7 @@ export class CliUsageError extends Error {}
 type CommandPlan =
   | { action: 'device-list' }
   | { action: 'inspect-firmware'; file: string; bootloader: boolean }
+  | { action: 'export-wifi'; targetRadio: string; file: string }
   | KeyFilePlan
   | ScheduleFilePlan
   | MediaFilePlan
@@ -106,6 +107,7 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord room operation <id>                 inspect the room server's login or logout outcome
 ${repeaterUsage}
 ${firmwareUsage}
+  meshcord settings export-wifi <new-private-file> --radio <full-key>
 ${radioAccessUsage}
 ${identityUsage}
 ${settingsUsage}
@@ -178,6 +180,17 @@ export function planCli(args: string[], newId: () => string) {
   if (values.limit) params.set('limit', String(natural(values.limit, '--limit', 200)));
   const commandId = values['command-id'] ?? newId();
   const action = (): CommandPlan => {
+    if (area === 'settings' && verb === 'export-wifi') {
+      if (
+        positionals.length !== 3 ||
+        !positionals[2] ||
+        typeof values.radio !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(values.radio) ||
+        Object.keys(values).some((k) => !['radio', 'profile', 'json'].includes(k))
+      )
+        throw new CliUsageError('choose a new file in a private directory and one explicit radio');
+      return { action: 'export-wifi', targetRadio: values.radio, file: positionals[2] };
+    }
     if (!area || values.help || area === 'help') return { action: 'help' };
     if (
       (area === 'contacts' && verb === 'permission') ||

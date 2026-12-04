@@ -5,6 +5,7 @@ import { Effect, ManagedRuntime, Option, PubSub, Schema } from 'effect';
 
 import { decodeStationCommand, type StationFailureCode } from '../../shared/stationContract';
 import { RoomCredential } from '../../shared/stationRooms';
+import { WifiRevealRequest } from '../../shared/stationWifi';
 import { boardQuery } from './boardApi';
 import { contactQuery } from './contactHttp';
 import { StationFailure, stationIO } from './failure';
@@ -168,6 +169,24 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     const command = yield* stationIO(() => body(req));
     const result = yield* station.command(command);
     json(res, command.kind === 'chat.send' || command.kind === 'chat.retry' ? 202 : 200, result);
+    return;
+  }
+  const wifi = /^\/v1\/radios\/([0-9a-f]{64})\/wifi-credential$/.exec(path);
+  if (req.method === 'POST' && wifi) {
+    if (req.socket.remoteAddress !== undefined)
+      return yield* new StationFailure({
+        code: 'denied',
+        message: 'requires the current user’s local station socket',
+      });
+    if (url.search) return yield* bad('wi-fi credential requests take no query parameters');
+    const { input } = yield* stationIO(() => jsonBody(req, 64));
+    if (
+      Option.isNone(
+        Schema.decodeUnknownOption(WifiRevealRequest)(input, { onExcessProperty: 'error' }),
+      )
+    )
+      return yield* bad('explicit confirmation is required');
+    json(res, 200, yield* station.settings.revealWifi(wifi[1]));
     return;
   }
   if (req.method !== 'GET')

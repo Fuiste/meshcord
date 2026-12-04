@@ -206,6 +206,7 @@ export function radioAdmin(
   return {
     clearWifi: (expected: string) =>
       link.serialize(async () => firmware.clearWifi(expected, (await snapshot()).protocol)),
+    revealWifi: () => link.serialize(async () => firmware.revealWifi((await snapshot()).protocol)),
     device: (key: string) =>
       link.serialize(async () => firmware.read(key, (await snapshot()).protocol)),
     read: (project: SettingsProjection) =>

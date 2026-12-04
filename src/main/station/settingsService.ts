@@ -106,5 +106,11 @@ export function makeSettings(
       stationIO(() => entry.session.settings.device(key)),
     );
   });
-  return { read, apply, device };
+  const revealWifi = Effect.fn('RadioSettings.revealWifi')(function* (id: string) {
+    const entry = yield* radios.selected(id);
+    return yield* entry.settingsLane.withPermit(
+      stationIO(() => entry.session.settings.revealWifi()),
+    );
+  });
+  return { read, apply, device, revealWifi };
 }

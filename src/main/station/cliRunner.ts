@@ -17,6 +17,8 @@ import { readRoomPassword } from './roomCli';
 import { readScheduleDefinition } from './scheduleCli';
 import { deviceSettingNames, readChannelKey, readDeviceSecretFile } from './settingsCli';
 import { runSpectrum } from './spectrumCli';
+import { requestWifi } from './wifiClient';
+import { exportWifi } from './wifiExport';
 
 interface Snapshot {
   api_version: number;
@@ -136,6 +138,18 @@ export async function runStationCli(
       return 0;
     }
     let result: unknown;
+    if (plan.action === 'export-wifi') {
+      const selected = plan.targetRadio;
+      try {
+        result = await exportWifi(plan.file, () => requestWifi(dir, selected, io.signal));
+      } catch (cause) {
+        // catch-no-log-ok Filesystem and decoder failures are intentionally credential-free.
+        if (cause instanceof StationRemoteError) throw cause;
+        throw new CliUsageError(
+          'could not export wi-fi credential to a new file in an owner-only directory',
+        );
+      }
+    }
     if (plan.action === 'device-list') result = deviceSettingNames();
     if (plan.action === 'schedule-file') {
       const definition = await readScheduleDefinition(plan.path);
