@@ -7,6 +7,7 @@ import type {
   SettingsCommand,
 } from '../../shared/stationSettings';
 import { MeshcoreCompanionError, type MeshcoreLink } from './meshcoreByteLink';
+import { firmwareSettings } from './meshcoreDeviceSettings';
 import { decodeChannel, decodeSelf, type MeshcoreStationChannel, response } from './meshcoreFrames';
 import { preferenceCommand, preferenceMatches, readPreferences } from './meshcorePreferences';
 
@@ -134,6 +135,7 @@ export function radioAdmin(
   selfChanged: (self: Self) => void,
   rotate: (slot: number, work: () => Promise<void>, alreadyChanged?: boolean) => Promise<void>,
 ) {
+  const firmware = firmwareSettings(link, radioId);
   async function snapshot(): Promise<RadioSettings> {
     const frame = await link.request(selfQuery, (code) => code === response.self);
     const self = decodeSelf(frame);
@@ -202,6 +204,8 @@ export function radioAdmin(
     } else await replaceSlot(slot, frame, project);
   }
   return {
+    device: (key: string) =>
+      link.serialize(async () => firmware.read(key, (await snapshot()).protocol)),
     read: (project: SettingsProjection) =>
       link.serialize(async () => {
         for (let i = 0; i < capacity; i++) {
@@ -218,6 +222,13 @@ export function radioAdmin(
       link.serialize(async () => {
         if (command.radio_id !== radioId) throw failure('Selected radio changed');
         const before = await snapshot();
+        if (command.kind === 'device.configure')
+          return firmware.write(
+            command.change.key,
+            command.change.value,
+            command.expected_revision,
+            before.protocol,
+          );
         let handedOff = false;
         try {
           if (command.kind === 'radio.configure') {

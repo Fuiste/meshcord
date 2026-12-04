@@ -9,6 +9,7 @@ import { type KeyFilePlan, planSettings, settingsUsage } from './settingsCli';
 const options = {
   'password-stdin': { type: 'boolean' },
   expect: { type: 'string' },
+  'value-file': { type: 'string' },
   'key-file': { type: 'string' },
   profile: { type: 'string', default: 'default' },
   digest: { type: 'string' },
@@ -43,6 +44,7 @@ const options = {
 export class CliUsageError extends Error {}
 
 type CommandPlan =
+  | { action: 'device-list' }
   | KeyFilePlan
   | MediaFilePlan
   | { action: 'profile-preview' | 'profile-export'; path: string }

@@ -60,6 +60,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
     request: StationCommand,
   ): Effect.fn.Return<unknown, StationFailure> {
     switch (request.kind) {
+      case 'device.configure':
       case 'radio.configure':
       case 'channel.configure':
         return yield* settings.apply(request);

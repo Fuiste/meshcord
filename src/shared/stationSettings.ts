@@ -1,5 +1,6 @@
 import { Schema } from 'effect';
 
+import { DeviceKey } from './stationDeviceSetting';
 import { CompanionPreferences, PreferenceChange } from './stationPreferences';
 
 const integer = (minimum: number, maximum: number) =>
@@ -60,7 +61,16 @@ export const ConfigureChannel = Schema.Struct({
   expected_slot: Schema.Union([hash, Schema.Literal('empty')]),
   change: ChannelChange,
 });
-export const SettingsCommand = Schema.Union([ConfigureRadio, ConfigureChannel]);
+export const ConfigureDevice = Schema.Struct({
+  ...target,
+  kind: Schema.Literal('device.configure'),
+  expected_revision: hash,
+  change: Schema.Struct({
+    key: DeviceKey,
+    value: Schema.String.check(Schema.isMaxLength(128), Schema.isPattern(/^[^\p{Cc}]*$/u)),
+  }),
+});
+export const SettingsCommand = Schema.Union([ConfigureRadio, ConfigureChannel, ConfigureDevice]);
 export type SettingsCommand = typeof SettingsCommand.Type;
 export const RadioSettings = Schema.Struct({
   radio_id: hash,

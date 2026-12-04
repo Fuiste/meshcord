@@ -20,6 +20,17 @@ export async function startMeshcoreRadio(selfId = 171) {
   let holdChannelSaves = false;
   const pendingSaves: (() => void)[] = [];
   const inbox: Buffer[] = [];
+  const firmwareValues = new Map<string, string>([
+    ['tz.offset', '0'],
+    ['af', '1'],
+    ['cad', 'on'],
+    ['wifi.enabled', '0'],
+    ['wifi.ssid', '(not set)'],
+    ['notify.enabled', 'on'],
+    ['notify.sound', 'on'],
+    ['retry.preset', 'mobile'],
+    ['direct.retry.count', '3'],
+  ]);
   const secrets = new Map<number, Buffer>();
   const statsReplies = new Map<number, Buffer>();
   let routeReady = false;
@@ -74,7 +85,33 @@ export async function startMeshcoreRadio(selfId = 171) {
       commands.push(command[0]);
       switch (command[0]) {
         case 66: {
-          const [tag, setting] = command.toString('utf8', 1).split('|');
+          const tag = command.toString('utf8', 1, 3),
+            setting = command.toString('utf8', 4);
+          const requested = setting.split(' ')[1];
+          const key = requested === 'notify' ? 'notify.enabled' : requested;
+          if (setting.startsWith('get ') && firmwareValues.has(key)) {
+            send(
+              Buffer.concat([
+                Buffer.from([29]),
+                Buffer.from(tag + '|> ' + (firmwareValues.get(key) ?? '')),
+              ]),
+            );
+            break;
+          }
+          if (
+            setting.startsWith('set ') &&
+            (firmwareValues.has(key) || key === 'pin' || key === 'wifi.pwd')
+          ) {
+            const value = setting.slice(5 + key.length);
+            if (key !== 'pin' && key !== 'wifi.pwd') firmwareValues.set(key, value);
+            send(
+              Buffer.concat([
+                Buffer.from([29]),
+                Buffer.from(tag + '|> ' + key + ' is now ' + value),
+              ]),
+            );
+            break;
+          }
           const value =
             setting === 'get radio2'
               ? '> 903,250,10,5,rxtx'

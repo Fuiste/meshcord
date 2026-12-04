@@ -263,6 +263,13 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     try: () => query(url, allowed),
     catch: (e) => (e instanceof StationFailure ? e : bad('invalid query')),
   });
+  const setting = /^\/v1\/radios\/([0-9a-f]{64})\/device-settings\/([a-z][a-z0-9.]{0,31})$/.exec(
+    path,
+  );
+  if (setting) {
+    json(res, 200, yield* station.settings.device(setting[1], setting[2]));
+    return;
+  }
   const settings = /^\/v1\/radios\/([0-9a-f]{64})\/settings$/.exec(path);
   const unassigned = /^\/v1\/radios\/([0-9a-f]{64})\/unassigned-channels$/.exec(path);
   if (unassigned) {

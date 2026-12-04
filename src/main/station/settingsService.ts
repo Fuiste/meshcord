@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { Effect } from 'effect';
 
+import { isDeviceSecret } from '../../shared/stationDeviceSetting';
 import type { SettingsCommand } from '../../shared/stationSettings';
 import { asFailure, StationFailure, stationIO } from './failure';
 import type { SettingsProjection } from './meshcoreSettings';
@@ -51,7 +52,13 @@ export function makeSettings(
   });
   const apply = Effect.fn('RadioSettings.apply')(function* (command: SettingsCommand) {
     const keys = [...new Set([...Object.keys(command), ...Object.keys(command.change)])].sort();
-    const digest = createHash('sha256').update(JSON.stringify(command, keys)).digest('hex');
+    // PINs and passwords have too little entropy for a persisted command fingerprint.
+    // Reusing this id returns the first receipt, even if a different credential is supplied.
+    const request =
+      command.kind === 'device.configure' && isDeviceSecret(command.change.key)
+        ? { ...command, change: { key: command.change.key } }
+        : command;
+    const digest = createHash('sha256').update(JSON.stringify(request, keys)).digest('hex');
     const { created, entry: cached } = yield* stationIO(() =>
       store.beginSettings(command.command_id, digest),
     );
@@ -93,5 +100,11 @@ export function makeSettings(
     yield* stationIO(() => store.completeControl(command.command_id, result));
     return result;
   }, Effect.uninterruptible);
-  return { read, apply };
+  const device = Effect.fn('RadioSettings.device')(function* (id: string, key: string) {
+    const entry = yield* radios.selected(id);
+    return yield* entry.settingsLane.withPermit(
+      stationIO(() => entry.session.settings.device(key)),
+    );
+  });
+  return { read, apply, device };
 }

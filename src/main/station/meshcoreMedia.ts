@@ -1,5 +1,3 @@
-import { randomInt } from 'node:crypto';
-
 import {
   directRequestText,
   hasDirectRoute,
@@ -14,6 +12,7 @@ import {
 import { MeshcoreCompanionError, type MeshcoreLink } from './meshcoreByteLink';
 import { sendDirectTextOnLane } from './meshcoreContacts';
 import { decodeChannel } from './meshcoreFrames';
+import { firmwareText } from './meshcoreLocalCli';
 
 export type MediaTarget =
   | { kind: 'channel'; slot: number; fingerprint: string }
@@ -29,31 +28,14 @@ function reject(message: string) {
   return new MeshcoreCompanionError({ code: 'rejected', message });
 }
 
-async function setting(
-  link: MeshcoreLink,
-  command: 'get radio2' | 'get tx.media' | 'get radio2.cross' | 'get mediamesh.share',
-) {
-  const prefix =
-    randomInt(36 * 36)
-      .toString(36)
-      .padStart(2, '0') + '|';
-  const reply = await link.request(
-    Buffer.concat([Buffer.from([66]), Buffer.from(prefix + command)]),
-    (code) => code === 29,
-  );
-  const value = reply.toString('utf8', 1);
-  if (!value.startsWith(prefix)) throw reject('Could not verify correlated radio2 setting');
-  return value.slice(prefix.length);
-}
-
 async function verifyRoute(link: MeshcoreLink, firmwareVersion: number) {
   if (firmwareVersion < 14) return false;
-  const profile = await setting(link, 'get radio2');
+  const profile = await firmwareText(link, 'get radio2');
   if (!profile.trim().startsWith('>')) return false;
   return mediaOnlyRouting(
     profile,
-    await setting(link, 'get tx.media'),
-    await setting(link, 'get radio2.cross'),
+    await firmwareText(link, 'get tx.media'),
+    await firmwareText(link, 'get radio2.cross'),
   );
 }
 
@@ -100,7 +82,7 @@ export function meshcoreMediaTransport(
           await link.request(Buffer.from(rawMediaCommand(peer, bytes)), (code) => code === 0, true);
         } else if (
           fetch &&
-          /^>\s*off$/i.test((await setting(link, 'get mediamesh.share')).trim())
+          /^>\s*off$/i.test((await firmwareText(link, 'get mediamesh.share')).trim())
         ) {
           await sendDirectTextOnLane(
             link,

@@ -8,6 +8,7 @@ import { expect, it } from 'vitest';
 
 import { startMeshcoreRadio } from '../../../e2e/fixtures/meshcore-radio';
 import type { StationCommand } from '../../shared/stationContract';
+import type { DeviceValue } from '../../shared/stationDeviceSetting';
 import type { RadioSettings, SettingsCommand } from '../../shared/stationSettings';
 import { stationQuery } from './clientApi';
 import { planCli } from './cliPlan';
@@ -125,6 +126,37 @@ it('reads and verifies the selected radio, preserves tuning flags, protects stal
       name: '',
       fingerprint: null,
     });
+    const readDevice = (key: string) =>
+      stationQuery<DeviceValue>(profile, '/v1/radios/' + radio + '/device-settings/' + key);
+    const setDevice = (key: string, value: string, expected_revision: string, id: string) =>
+      send<{ setting: DeviceValue; state: string }>({
+        kind: 'device.configure',
+        command_id: id,
+        radio_id: radio,
+        expected_revision,
+        change: { key, value },
+      });
+    for (const [k, v] of [
+      ['tz.offset', '-8'],
+      ['af', '2.5'],
+      ['notify.sound', 'off'],
+      ['direct.retry.count', '5'],
+      ['wifi.ssid', 'test field'],
+    ]) {
+      const before = await readDevice(k);
+      expect(before.supported).toBe(true);
+      const after = await setDevice(k, v, before.revision, 'set-' + k);
+      expect(after).toMatchObject({ state: 'verified', setting: { key: k, value: v } });
+      await expect(setDevice(k, v, before.revision, 'stale-' + k)).rejects.toMatchObject({
+        code: 'conflict',
+      });
+    }
+    expect(await readDevice('rxdelay')).toMatchObject({ supported: false, writable: false });
+    const credential = 'fixture!secret';
+    const wifi = await readDevice('wifi.pwd');
+    const pass = await setDevice('wifi.pwd', credential, wifi.revision, 'set-pwd');
+    expect(pass).toMatchObject({ state: 'accepted', setting: { secret: true, value: null } });
+    expect(JSON.stringify(pass)).not.toContain(credential);
     const key = 'f29ac2ea91b7aace2cd34ebfe836a1be';
     const keyfile = join(dir, 'fixture.key');
     await writeFile(keyfile, key + '\n');
@@ -226,6 +258,9 @@ it('reads and verifies the selected radio, preserves tuning flags, protects stal
     try {
       expect(JSON.stringify(db.prepare('SELECT payload,result FROM control').all())).not.toContain(
         key,
+      );
+      expect(JSON.stringify(db.prepare('SELECT payload,result FROM control').all())).not.toContain(
+        credential,
       );
       expect(
         db.prepare('SELECT active FROM conversation WHERE conversation_id=?').get(thread)?.active,

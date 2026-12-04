@@ -1,5 +1,9 @@
 import { open } from 'node:fs/promises';
 
+import {
+  getMeshcoreCompanionSetting,
+  MESHCORE_COMPANION_SETTINGS,
+} from '../../shared/meshcoreDeviceDescriptors';
 import { accessModes, filterNames, privacyKinds } from '../../shared/stationPreferences';
 import type { ChannelChange, RadioChange, SettingsCommand } from '../../shared/stationSettings';
 import { CliUsageError } from './cliPlan';
@@ -14,6 +18,10 @@ export const settingsUsage = `  meshcord settings show --radio <key>           l
   meshcord settings advert-location <on|off> | contact-mode <all|selected>
   meshcord settings contact-filter <chats|repeaters|rooms|sensors|overwrite> <on|off>
   meshcord settings contact-hops <0–64> | default-scope <#region|clear>
+  meshcord settings device-list                  list available firmware setting names
+  meshcord settings device-get <setting>         read one setting and its own revision
+  meshcord settings device-set <setting> <value> --expect <setting-revision>
+  meshcord settings device-set <secret> --value-file <file> --expect <setting-revision>
   meshcord channel list                         read slots and key fingerprints
   meshcord channel unresolved                   inspect slot-only frames from a key change
   meshcord channel hashtag <slot> <#name>       derive the standard hashtag channel key
@@ -24,10 +32,62 @@ export const settingsUsage = `  meshcord settings show --radio <key>           l
 type Flags = Record<string, string | boolean | undefined>;
 export interface KeyFilePlan {
   action: 'channel-key-file';
+  deviceSecret?: boolean;
   file: string;
   command: (radio: string, secret: string) => SettingsCommand;
 }
 export function planSettings(area: string, verb: string, args: string[], flags: Flags, id: string) {
+  if (area === 'settings' && verb.startsWith('device-')) {
+    const knows = new Set([
+      'profile',
+      'help',
+      'radio',
+      'json',
+      ...(verb === 'device-set' ? ['value-file', 'expect', 'command-id'] : []),
+    ]);
+    for (const key of Object.keys(flags))
+      if (!knows.has(key)) throw new CliUsageError('unsupported firmware setting flag');
+    if (verb === 'device-list' && args.length === 0) return { action: 'device-list' as const };
+    const spec = getMeshcoreCompanionSetting(args[0]);
+    if (!spec) throw new CliUsageError('choose a setting from settings device-list');
+    if (verb === 'device-get' && args.length === 1)
+      return {
+        action: 'scoped-query' as const,
+        path: (r: string) => '/v1/radios/' + r + '/device-settings/' + spec.key,
+      };
+    const expect = flags.expect;
+    if (
+      verb !== 'device-set' ||
+      !spec.setCommand ||
+      typeof expect !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(expect)
+    )
+      throw new CliUsageError('choose a writable setting and its current --expect revision');
+    const command = (radio: string, value: string): SettingsCommand => ({
+      kind: 'device.configure',
+      radio_id: radio,
+      command_id: id,
+      expected_revision: expect,
+      change: { key: spec.key, value },
+    });
+    if (spec.kind === 'secret') {
+      if (args.length !== 1 || typeof flags['value-file'] !== 'string')
+        throw new CliUsageError('supply this credential only with --value-file');
+      return {
+        action: 'channel-key-file' as const,
+        deviceSecret: true,
+        file: flags['value-file'],
+        command,
+      };
+    }
+    if (args.length !== 2 || flags['value-file'])
+      throw new CliUsageError('supply one setting value');
+    return {
+      action: 'mutate' as const,
+      needsRadio: true,
+      command: (radio: string) => command(radio, args[1]),
+    };
+  }
   const read = (area === 'settings' && verb === 'show') || (area === 'channel' && verb === 'list');
   const unresolved = area === 'channel' && verb === 'unresolved';
   const allowed = new Set([
@@ -189,15 +249,22 @@ export function planSettings(area: string, verb: string, args: string[], flags: 
     }),
   };
 }
-export async function readChannelKey(file: string) {
+export function deviceSettingNames() {
+  return MESHCORE_COMPANION_SETTINGS.map(({ key, group, kind, rebootRequired }) => ({
+    key,
+    group,
+    kind,
+    reboot_required: rebootRequired,
+  }));
+}
+async function readSettingFile(file: string, max: number) {
   const input = await open(file, 'r').catch(() => {
-    throw new CliUsageError('could not open the channel key file');
+    throw new CliUsageError('could not open the setting file');
   });
   try {
     const st = await input.stat();
-    if (!st.isFile() || st.size < 32 || st.size > 34)
-      throw new CliUsageError('expected a 32-digit hexadecimal channel key file');
-    const bytes = Buffer.alloc(35);
+    if (!st.isFile() || st.size > max + 2) throw new CliUsageError('invalid setting file length');
+    const bytes = Buffer.alloc(max + 3);
     try {
       let offset = 0;
       while (offset < bytes.length) {
@@ -205,14 +272,27 @@ export async function readChannelKey(file: string) {
         if (!bytesRead) break;
         offset += bytesRead;
       }
-      const key = bytes.toString('utf8', 0, offset).trim();
-      if (!/^[a-fA-F0-9]{32}$/.test(key) || offset > 34)
-        throw new CliUsageError('invalid channel key file');
-      return key.toLowerCase();
+      if (offset > 0 && bytes[offset - 1] === 10) {
+        offset--;
+        if (offset > 0 && bytes[offset - 1] === 13) offset--;
+      }
+      if (offset > max || bytes.subarray(0, offset).some((b) => b === 0 || b === 10 || b === 13))
+        throw new CliUsageError('expected one setting value');
+      try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, offset));
+      } catch {
+        throw new CliUsageError('invalid utf-8 setting file');
+      }
     } finally {
       bytes.fill(0);
     }
   } finally {
     await input.close();
   }
+}
+export const readDeviceSecretFile = (file: string) => readSettingFile(file, 63);
+export async function readChannelKey(file: string) {
+  const key = await readSettingFile(file, 32);
+  if (!/^[a-fA-F0-9]{32}$/.test(key)) throw new CliUsageError('invalid channel key file');
+  return key.toLowerCase();
 }
