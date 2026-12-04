@@ -144,7 +144,7 @@ try {
   await page.getByRole('button', { name: 'open station', exact: true }).click();
   opened = true;
   try {
-    await page.getByRole('heading', { name: 'add a tcp companion' }).waitFor({ timeout: 25000 });
+    await page.getByRole('heading', { name: 'add a usb companion' }).waitFor({ timeout: 25000 });
   } catch (error) {
     console.error('fixture desktop:', await page.locator('main').innerText());
     try {
