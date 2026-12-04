@@ -12,6 +12,7 @@ import type { StationContactPage, StationContactQuery } from './stationContacts'
 import type { StationCommand } from './stationContract';
 import type { DeviceValue } from './stationDeviceSetting';
 import type { DirectoryDesktop } from './stationDirectory';
+import type { IdentityArchives } from './stationIdentity';
 import type { IncidentDesktopApi } from './stationIncidents';
 import type { ReceiverStudy, WindowSpan } from './stationInstruments';
 import type { InterchangeApi } from './stationInterchange';
@@ -55,6 +56,11 @@ export interface StationDesktopApi
     query: string,
     before?: string,
   ): Promise<typeof StationSearchResults.Type>;
+  identityBackups(profile: string): Promise<IdentityArchives>;
+  inspectIdentity(
+    profile: string,
+    device: string,
+  ): Promise<{ radio_id: string; device_id: string }>;
   bluetooth(profile: string): Promise<BluetoothScan>;
   radioSettings(profile: string, radio: string): Promise<RadioSettings>;
   deviceSetting(profile: string, radio: string, key: string): Promise<DeviceValue>;
