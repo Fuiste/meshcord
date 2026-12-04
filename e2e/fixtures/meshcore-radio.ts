@@ -380,6 +380,33 @@ export async function startMeshcoreRadio(selfId = 171) {
               ]),
           );
           break;
+        case 52: {
+          const key = command.subarray(2);
+          if (command[1] !== 0 || !repeaterKeys.has(key.toString('hex'))) {
+            send(Buffer.from([1, 2]));
+            break;
+          }
+          send(Buffer.concat([Buffer.from([6, 0]), u32(321), u32(1000)]));
+          const data = Buffer.from([0x41, 0x11, 0x12, 0x41, 0x21, 0x22]);
+          send(Buffer.concat([Buffer.from([0x8d, 0]), Buffer.alloc(6, 0xff), data]));
+          send(Buffer.concat([Buffer.from([0x8d, 0]), key.subarray(0, 6), data]));
+          break;
+        }
+        case 36: {
+          const path = command.subarray(10);
+          send(Buffer.concat([Buffer.from([6, 0]), command.subarray(1, 5), u32(1000)]));
+          const response = Buffer.concat([
+            Buffer.from([0x89, 0, path.length, command[9]]),
+            command.subarray(1, 9),
+            path,
+            Buffer.from([-6, 28, 25, 32]),
+          ]);
+          const wrong = Buffer.from(response);
+          wrong[4] ^= 0xff;
+          send(wrong);
+          send(response);
+          break;
+        }
         case 27:
         case 39: {
           const key = command.subarray(command[0] === 27 ? 1 : 4);

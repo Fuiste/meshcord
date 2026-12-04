@@ -72,6 +72,8 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
       case 'repeater.get':
       case 'repeater.set':
       case 'repeater.status':
+      case 'repeater.discover':
+      case 'repeater.trace':
       case 'repeater.telemetry':
         return yield* repeaters.submit(request);
       case 'room.login':

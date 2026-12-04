@@ -21,6 +21,8 @@ export const RepeaterCommand = Schema.Union([
       'repeater.logout',
       'repeater.status',
       'repeater.telemetry',
+      'repeater.discover',
+      'repeater.trace',
     ]),
   }),
   Schema.Struct({

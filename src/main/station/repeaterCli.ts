@@ -4,6 +4,7 @@ import { CliUsageError } from './cliPlan';
 export const repeaterUsage = `  meshcord repeater list --radio <radio>                cached repeater contacts
   meshcord repeater login <peer> [--password-stdin]    request a guest or credentialed session
   meshcord repeater logout|status|telemetry <peer>    close access or request fresh readings
+  meshcord repeater discover|trace <peer>             discover a route or trace that round trip
   meshcord repeater get <peer> <field>                inspect a named setting
   meshcord repeater set <peer> <field> <value> --expect <revision>
   meshcord repeater operation <id>                    inspect a durable remote receipt`;
@@ -55,7 +56,8 @@ export function planRepeater(
     throw new CliUsageError('supply a writable repeater field, value and --expect revision');
   if (
     !['get', 'set'].includes(verb) &&
-    (!['login', 'logout', 'status', 'telemetry'].includes(verb) || args.length !== 1)
+    (!['login', 'logout', 'status', 'telemetry', 'discover', 'trace'].includes(verb) ||
+      args.length !== 1)
   )
     throw new CliUsageError('invalid repeater command');
   return {
@@ -80,7 +82,11 @@ export function planRepeater(
             ? 'repeater.logout'
             : verb === 'status'
               ? 'repeater.status'
-              : 'repeater.telemetry';
+              : verb === 'discover'
+                ? 'repeater.discover'
+                : verb === 'trace'
+                  ? 'repeater.trace'
+                  : 'repeater.telemetry';
       return { ...common, kind };
     },
   };

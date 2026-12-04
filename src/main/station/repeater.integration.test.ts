@@ -75,6 +75,24 @@ it('matches repeater login, status, telemetry and tagged CLI readback to full ho
     expect((await submit(['login', peer], 'bad-fixture')).receipt.state).toBe('failed');
     expect((await submit(['login', peer], '')).receipt.result).toMatchObject({ role: 'readonly' });
     expect((await submit(['get', peer, 'name'])).receipt.state).toBe('failed');
+    expect((await submit(['trace', peer])).receipt.state).toBe('failed');
+    expect((await submit(['discover', peer])).receipt.result).toMatchObject({
+      route: {
+        outbound: { hash_bytes: 2, hops: ['1112'] },
+        inbound: { hash_bytes: 2, hops: ['2122'] },
+      },
+    });
+    expect((await submit(['trace', peer])).receipt.result).toMatchObject({
+      trace: {
+        hash_bytes: 2,
+        hops: [
+          { hash: '1112', snr_db: -1.5 },
+          { hash: '5800', snr_db: 7 },
+          { hash: '2122', snr_db: 6.25 },
+        ],
+        return_snr_db: 8,
+      },
+    });
     expect(
       (await submit(['set', peer, 'name', 'Evening Ridge', '--expect', '0'.repeat(64)])).receipt
         .state,
