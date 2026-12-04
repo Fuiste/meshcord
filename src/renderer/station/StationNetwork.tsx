@@ -1,6 +1,6 @@
 import './stationNetwork.css';
 
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { DesktopContact, MapBounds, StationContactPage } from '../../shared/stationContacts';
 import type { StationDesktopApi, StationDesktopSnapshot } from '../../shared/stationDesktop';
@@ -62,6 +62,7 @@ export function StationNetwork({
 }: Props) {
   const radios = useMemo(() => {
     const all = new Map<string, string>();
+    for (const id of snapshot.directory_radios ?? []) all.set(id, id.slice(0, 12));
     for (const c of snapshot.conversations) all.set(c.radio_id, c.radio_id.slice(0, 12));
     for (const device of snapshot.devices)
       if (device.radio_id) all.set(device.radio_id, device.radio_id.slice(0, 12));
@@ -70,6 +71,7 @@ export function StationNetwork({
   }, [snapshot]);
   const [choice, setChoice] = useState('');
   const [tab, setTab] = useState(initialTab);
+  const [inspectPeer, setInspectPeer] = useState<string>();
   const active = [choice, radioId, radios[0]?.id].find((id) => radios.some((r) => r.id === id));
   const connected = snapshot.radios.some((r) => r.radio_id === active);
   return (
@@ -110,7 +112,7 @@ export function StationNetwork({
                 setTab(item);
               }}
             >
-              {item === 'cards' ? 'contact cards' : item}
+              {item === 'cards' ? 'contact cards' : item === 'friends' ? 'favorites' : item}
             </button>
           ))}
         </nav>
@@ -124,12 +126,20 @@ export function StationNetwork({
           tab={tab}
           revision={snapshot.cursor}
           openThread={onOpenConversation}
+          inspect={(key) => {
+            setInspectPeer(key);
+            setTab('contacts');
+          }}
         />
       ) : active ? (
         <Directory
           key={profile + active + mode}
           {...{ api, profile, mode, onOpenConversation, connected }}
           radio={active}
+          inspectPeer={inspectPeer}
+          inspected={() => {
+            setInspectPeer(undefined);
+          }}
           revision={snapshot.directory_revision ?? null}
         />
       ) : mode === 'map' ? (
@@ -158,10 +168,14 @@ function Directory({
   mode,
   connected,
   onOpenConversation,
+  inspectPeer,
+  inspected,
 }: Pick<Props, 'api' | 'profile' | 'mode' | 'onOpenConversation'> & {
   radio: string;
   revision: string | null;
   connected: boolean;
+  inspectPeer?: string;
+  inspected: () => void;
 }) {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
@@ -178,6 +192,25 @@ function Directory({
   const before = tokens.at(-1);
   const requestKey = JSON.stringify([radio, mode, query, bounds, before, refresh, revision]);
   const loading = settled !== requestKey;
+  useEffect(() => {
+    if (!inspectPeer) return;
+    let live = true;
+    void api.contacts(profile, radio, { search: inspectPeer }).then(
+      (result) => {
+        if (live) setSelected(result.contacts.find((c) => c.public_key === inspectPeer));
+      },
+      (error: unknown) => {
+        if (live) setFailure(fail(error));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, profile, radio, inspectPeer]);
+  function closeDetails() {
+    setSelected(undefined);
+    inspected();
+  }
   useEffect(() => {
     const id = setTimeout(() => {
       setQuery(search.trim());
@@ -200,7 +233,7 @@ function Directory({
         if (!live) return;
         setPage(result);
         setFailure('');
-        setSelected((old) => result.contacts.find((c) => c.public_key === old?.public_key));
+        setSelected((old) => result.contacts.find((c) => c.public_key === old?.public_key) ?? old);
       })
       .catch((error: unknown) => {
         if (live) setFailure(fail(error));
@@ -293,7 +326,13 @@ function Directory({
       <div className="station-net-meta" role="status">
         <span>
           {page
-            ? String(page.total) + ' contacts · ' + String(page.located) + ' located'
+            ? String(page.total) +
+              ' contacts · ' +
+              String(page.located) +
+              ' located' +
+              (page.on_radio === undefined
+                ? ''
+                : ' · ' + String(page.on_radio) + ' in radio inventory')
             : 'loading directory…'}
         </span>
         <span>
@@ -320,7 +359,7 @@ function Directory({
       )}
       <div className="station-net-list" aria-busy={loading}>
         <table>
-          <caption>{map ? 'positions in view' : 'contacts on this radio'}</caption>
+          <caption>{map ? 'positions in view' : 'known stations'}</caption>
           <thead>
             <tr>
               <th scope="col">station</th>
@@ -335,6 +374,9 @@ function Directory({
             {page?.contacts.map((peer) => (
               <tr
                 key={peer.public_key}
+                onClick={() => {
+                  setSelected(peer);
+                }}
                 className={
                   selected?.public_key === peer.public_key ? 'station-net-selected' : undefined
                 }
@@ -349,6 +391,7 @@ function Directory({
                     aria-pressed={selected?.public_key === peer.public_key}
                   >
                     {title(peer)}
+                    {peer.favorite && <span aria-label="favorite"> ★</span>}
                   </button>
                   <small>{peer.public_key.slice(0, 12)}</small>
                 </td>
@@ -359,7 +402,10 @@ function Directory({
                     type="button"
                     disabled={opening}
                     aria-label={'open conversation with ' + title(peer)}
-                    onClick={() => void open(peer)}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void open(peer);
+                    }}
                   >
                     chat
                   </button>
@@ -402,57 +448,150 @@ function Directory({
         </nav>
       )}
       {selected && (
-        <section className="station-net-detail" aria-label="selected station">
-          <div>
-            <h2>{title(selected)}</h2>
-            <button
-              type="button"
-              onClick={() => {
-                setSelected(undefined);
-              }}
-            >
-              close details
-            </button>
-          </div>
-          <dl>
-            <dt>public key</dt>
-            <dd>{selected.public_key}</dd>
-            <dt>reported position</dt>
-            <dd>{location(selected)}</dd>
-            <dt>last advert</dt>
-            <dd>{when(selected.last_advert_seconds)}</dd>
-          </dl>
-          <StationContactPermissions
-            key={radio + selected.public_key}
-            api={api}
-            profile={profile}
-            radio={radio}
-            peer={selected}
-            connected={connected}
-            refresh={() => {
-              setRefresh((n) => n + 1);
-            }}
-          />
-          {selected.latitude !== null && selected.longitude !== null && (
-            <ExportSelectionButton
-              key={selected.public_key}
-              api={api}
-              profile={profile}
-              target={{ kind: 'waypoint', radio, id: selected.public_key }}
-            />
-          )}
-          {selected.type === 2 && (
-            <StationRepeater
+        <NodeInspector modal={!map} title={title(selected)} close={closeDetails}>
+          <section className="station-net-detail" aria-label="selected station">
+            <div>
+              <h2>{title(selected)}</h2>
+              <button type="button" onClick={closeDetails}>
+                close details
+              </button>
+            </div>
+            <dl>
+              <dt>type</dt>
+              <dd>{peerTypes[selected.type] ?? 'unknown'}</dd>
+              <dt>radio inventory</dt>
+              <dd>{selected.active ? 'in last radio inventory' : 'saved in directory'}</dd>
+              <dt>public key</dt>
+              <dd>{selected.public_key}</dd>
+              <dt>reported position</dt>
+              <dd>{location(selected)}</dd>
+              <dt>last advert</dt>
+              <dd>{when(selected.last_advert_seconds)}</dd>
+            </dl>
+            {failure && !map && <p role="alert">{failure}</p>}
+            <div className="station-net-actions">
+              <button type="button" disabled={opening} onClick={() => void open(selected)}>
+                open chat
+              </button>
+              <FavoriteButton
+                key={selected.public_key}
+                peer={selected}
+                api={api}
+                profile={profile}
+                radio={radio}
+                refresh={(favorite) => {
+                  setSelected((old) =>
+                    old?.public_key === selected.public_key ? { ...old, favorite } : old,
+                  );
+                  setRefresh((n) => n + 1);
+                }}
+              />
+            </div>
+            <StationContactPermissions
               key={radio + selected.public_key}
               api={api}
               profile={profile}
               radio={radio}
-              peer={selected.public_key}
+              peer={selected}
               connected={connected}
+              refresh={() => {
+                setRefresh((n) => n + 1);
+              }}
             />
-          )}
-        </section>
+            {selected.latitude !== null && selected.longitude !== null && (
+              <ExportSelectionButton
+                key={selected.public_key}
+                api={api}
+                profile={profile}
+                target={{ kind: 'waypoint', radio, id: selected.public_key }}
+              />
+            )}
+            {selected.type === 2 && (
+              <StationRepeater
+                key={radio + selected.public_key}
+                api={api}
+                profile={profile}
+                radio={radio}
+                peer={selected.public_key}
+                connected={connected && selected.active}
+              />
+            )}
+          </section>
+        </NodeInspector>
       )}
+    </>
+  );
+}
+
+function NodeInspector({
+  modal,
+  title,
+  close,
+  children,
+}: {
+  modal: boolean;
+  title: string;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+    };
+  }, [modal]);
+  return modal ? (
+    <dialog ref={ref} className="station-node-dialog" aria-label={title} onCancel={close}>
+      {children}
+    </dialog>
+  ) : (
+    children
+  );
+}
+
+function FavoriteButton({
+  peer,
+  api,
+  profile,
+  radio,
+  refresh,
+}: {
+  peer: DesktopContact;
+  api: StationDesktopApi;
+  profile: string;
+  radio: string;
+  refresh: (pinned: boolean) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function toggle() {
+    setBusy(true);
+    setError('');
+    try {
+      await api.command(profile, {
+        kind: 'friend.set',
+        command_id: crypto.randomUUID(),
+        radio_id: radio,
+        peer_key: peer.public_key,
+        pinned: !peer.favorite,
+      });
+      refresh(!peer.favorite);
+    } catch (cause) {
+      // catch-no-log-ok the node inspector displays the command failure.
+      setError(fail(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button type="button" disabled={busy} onClick={() => void toggle()}>
+        {peer.favorite ? 'remove from favorites' : 'add to favorites'}
+      </button>
+      {error && <p role="alert">{error}</p>}
     </>
   );
 }

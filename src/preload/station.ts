@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { StationDesktopApi, StationSearchHit } from '../shared/stationDesktop';
 
 contextBridge.exposeInMainWorld('station', {
+  copyMessageText: (text) => ipcRenderer.invoke('station:copy-message-text', text),
   revealWifi: (profile, radio) => ipcRenderer.invoke('station:reveal-wifi', profile, radio),
 
   identityBackups: (profile) => ipcRenderer.invoke('station:identity-backups', profile),

@@ -2,7 +2,7 @@
 
 ## open a profile
 
-choose a local profile name at first launch. **open station** attaches to the running station for that profile or starts it on this computer. an empty profile opens **radios**. **explore offline** opens chat, and **import existing profile** opens the transfer screen. the next launch returns to your last profile. use **switch profile** to change it.
+choose a local profile name at first launch. **open station** attaches to the running station for that profile or starts it on this computer. an empty profile opens **radios**. **explore offline** opens chat, and **import existing profile** opens the transfer screen. the next launch returns to your last profile. select the station name at the top right to switch profiles.
 
 the same profile name selects the same history in the desktop and cli. closing the desktop leaves the station available for the cli.
 
@@ -15,6 +15,8 @@ chat, network and map are always available from the toolbar. open **all tools** 
 new profiles pin rooms, boards and spectrum. under **toolbar shortcuts**, choose the tools to pin on this profile. narrow windows keep the three primary destinations and the tool picker. your open conversation keeps its transcript position while you visit another view. `ctrl+k` searches retained messages.
 
 ## inspect or restart the station
+
+open **spectrum** to inspect readings for the selected receiver. select a plotted observation to see its time, strength and source. [spectrum with a selected packet](assets/station-spectrum.png)
 
 **packet inspector** shows the captured bytes, path hashes and reported signal values for the selected receiver. **observed paths** counts adjacent hashes from those packets. **activity log** pages through station changes in commit order. the cli reads the same log with `meshcord monitor activity [--before <sequence>]`.
 
@@ -55,6 +57,10 @@ choose **remember and rejoin on this computer** to save a successful login under
 
 ## move around chat
 
+![chat, channel list and composer in the night theme](assets/station-chat.png)
+
+hover over a message or tab to its actions to reply, react, copy text, or inspect delivery. replies keep their target while you compose. **send signal acknowledgement** sends the reception evidence saved for that message. **send details** shows the latest attempt and its outcome. [send details in a simulated conversation](assets/station-chat-details.png)
+
 in a channel, **scope** selects where the next message may flood. leave the field blank for the companion’s saved default, enter a region such as `#valley`, or select `unscoped`. the desktop remembers your choice for that conversation. the terminal uses `chat send <conversation> --text "check in" --scope "#valley"`. an explicit re-send retains the original message’s scope.
 
 the station serializes the temporary scope, transmission and return to the radio default. if the connection drops during restoration, the next connection repairs the temporary override before accepting work. named regions require companion protocol v8 or newer. explicit unscoped sends require v12 or newer. firmware can still reject a supported command. [companion command implementation](https://github.com/meshcore-dev/MeshCore/blob/main/examples/companion_radio/MyMesh.cpp) · [scope recovery fixture](../../src/main/station/channelScope.integration.test.ts)
@@ -63,7 +69,9 @@ open **broadcasts** to edit recurring messages or send one saved slot now. [sche
 
 use **search** or `ctrl+k` (`cmd+k` on macos) to search a radio’s retained messages. opening a match shows the message in context. **newest** returns to the live timeline. unread badges clear when the focused conversation reaches its latest message. after an outbound channel message hears no repeats, its delivery controls let you explicitly resend.
 
-**appearance** previews a theme, text size, spacing, timestamp format and sidebar width. save the changes for the current profile, or cancel the preview. settings include reduced motion and a high-contrast theme.
+use the paperclip beside the composer to open attachments. **check media radio** checks the route before you choose a photo or voice clip. closing the drawer preserves your message draft. [open attachment drawer](assets/station-chat-attachments.png)
+
+**appearance** previews a theme, text size, spacing, timestamp format and sidebar width. select the sliders at the top right to try a change, then save it for this profile or cancel. [daylight appearance editor](assets/station-appearance.png)
 
 channels, direct messages and rooms each have a collapsible group for their radio. a collapsed badge shows the total unread across that group, including conversations beyond the currently loaded page. **mute conversation** excludes its messages from that total and from desktop alerts. the conversation keeps its own unread count. the cli shares this setting through `chat mute <id>` and `chat unmute <id>`.
 

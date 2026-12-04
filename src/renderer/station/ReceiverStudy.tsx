@@ -89,8 +89,8 @@ export function ReceiverStudy({
     <main className="receiver-study">
       <header className="receiver-head">
         <div>
-          <p>receiver instruments</p>
-          <h1>channel activity</h1>
+          <p>network / monitor</p>
+          <h1>spectrum</h1>
         </div>
         <div className="receiver-controls">
           <label>
@@ -173,12 +173,12 @@ export function ReceiverStudy({
                 <h2>
                   {study.history.resolution === 'one_minute'
                     ? 'minute floor history'
-                    : 'receiver history'}
+                    : 'tuned channel activity'}
                 </h2>
                 <p>
                   {study.history.resolution === 'one_minute'
                     ? 'floor range per retained minute'
-                    : '● packet strength · ■ local floor'}{' '}
+                    : '◆ packet strength · ■ local floor'}{' '}
                   · dBm · dashed markers show gaps
                 </p>
               </div>

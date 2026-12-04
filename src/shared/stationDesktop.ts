@@ -49,6 +49,7 @@ export interface StationDesktopApi
     DesktopProfileApi,
     BoardDesktopApi,
     MediaDesktopApi {
+  copyMessageText(text: string): Promise<void>;
   conversation(profile: string, id: string): Promise<typeof StationConversationRow.Type>;
   search(
     profile: string,

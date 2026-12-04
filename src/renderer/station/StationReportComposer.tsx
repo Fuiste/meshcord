@@ -6,6 +6,7 @@ import {
   reportLabels,
   reportSeverities,
 } from '../../shared/mecp/reportDraft';
+import { StationIcon } from './StationIcon';
 
 export function StationReportComposer({
   draft,
@@ -38,7 +39,9 @@ export function StationReportComposer({
         }
       }}
     >
-      <summary>compose incident report</summary>
+      <summary title="compose incident report" aria-label="compose incident report">
+        <StationIcon name="report" />
+      </summary>
       <div className="report-fields">
         <label>
           severity

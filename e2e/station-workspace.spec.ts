@@ -116,6 +116,26 @@ test('station desktop and cli share radio ownership, chat and read marks', async
     await station.getByRole('button', { name: 'save appearance' }).click();
     await expect(station.getByRole('button', { name: 'Alpha, 1 unread' })).toHaveCount(0);
     await capture('station-chat');
+    const originalSize = await app.app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows()[0];
+      const size = win.getContentSize();
+      win.setContentSize(1340, 820);
+      return size;
+    });
+    try {
+      await station.getByRole('button', { name: 'send details', exact: true }).click();
+      await expect(station.getByRole('complementary', { name: 'message inspector' })).toBeVisible();
+      await capture('station-chat-details');
+      await station.getByRole('button', { name: 'close message details' }).click();
+      await station.getByRole('button', { name: 'attachments', exact: true }).click();
+      await expect(station.getByRole('heading', { name: 'attachments' })).toBeVisible();
+      await capture('station-chat-attachments');
+      await station.getByRole('button', { name: 'close attachments' }).click();
+    } finally {
+      await app.app.evaluate(({ BrowserWindow }, size) => {
+        BrowserWindow.getAllWindows()[0].setContentSize(size[0], size[1]);
+      }, originalSize);
+    }
     await station.getByRole('button', { name: 'appearance', exact: true }).click();
     await station.getByRole('radio', { name: 'daylight' }).check();
     await capture('station-appearance');
@@ -153,7 +173,13 @@ test('station desktop and cli share radio ownership, chat and read marks', async
     await expect(station.getByRole('button', { name: 'Ridge Mobile', exact: true })).toBeVisible();
     await station.getByRole('button', { name: 'Juniper Base', exact: true }).click();
     await expect(station.getByRole('region', { name: 'selected station' })).toContainText(juniper);
+    const inspector = station.getByRole('dialog', { name: 'Juniper Base' });
+    await inspector.getByRole('button', { name: 'add to favorites' }).click();
+    await expect(inspector.getByRole('button', { name: 'remove from favorites' })).toBeVisible();
+    await inspector.getByRole('button', { name: 'remove from favorites' }).click();
+    await expect(inspector.getByRole('button', { name: 'add to favorites' })).toBeVisible();
     await capture('station-network');
+    await station.getByRole('button', { name: 'close details' }).click();
     const remoteTiles: string[] = [];
     const countRequests = (req: { url(): string }) => {
       if (/^https?:/.test(req.url()) && !/localhost|127\.0\.0\.1/.test(req.url()))

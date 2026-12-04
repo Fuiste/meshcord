@@ -76,4 +76,5 @@ export async function verifyStationSettings(
   await detail.getByLabel('permission', { exact: true }).selectOption('location');
   await detail.getByRole('button', { name: 'allow location telemetry' }).click();
   await expect(detail.getByRole('button', { name: 'deny location telemetry' })).toBeVisible();
+  await detail.getByRole('button', { name: 'close details' }).click();
 }

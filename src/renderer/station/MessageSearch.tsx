@@ -6,6 +6,7 @@ import type {
   StationSearchHit,
 } from '../../shared/stationDesktop';
 import { radioChoices } from './radioChoices';
+import { StationIcon } from './StationIcon';
 import { describeFailure } from './StationWorkspace';
 
 export function MessageSearch({
@@ -95,13 +96,16 @@ export function MessageSearch({
     <>
       <button
         ref={opener}
+        className="station-icon-button"
+        aria-label="search messages"
+        title="search messages (ctrl+k)"
         disabled={!radio}
         onClick={() => {
           setOpen(true);
         }}
         aria-keyshortcuts="Control+K Meta+K"
       >
-        search messages
+        <StationIcon name="search" />
       </button>
       {open && (
         <dialog

@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 
 import { Schema } from 'effect';
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 
 import type { BoardSection } from '../../shared/stationBoardDesktop';
 import type { WindowSpan } from '../../shared/stationInstruments';
@@ -85,6 +85,12 @@ export function registerStationWindow() {
     if (event.sender !== station?.webContents || event.senderFrame !== event.sender.mainFrame)
       throw new Error('Station window required');
   };
+  ipcMain.handle('station:copy-message-text', (event, text: unknown) => {
+    guard(event);
+    if (typeof text !== 'string' || text.length > 256 * 1024)
+      throw new Error('Invalid message text');
+    return clipboard.writeText(text);
+  });
   ipcMain.handle('station:conversation', (event, profile: string, id: string) => {
     guard(event);
     return client.conversation(profile, id);

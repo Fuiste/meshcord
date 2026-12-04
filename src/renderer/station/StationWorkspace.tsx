@@ -15,6 +15,7 @@ import { ReceiverStudy } from './ReceiverStudy';
 import { StationBoards } from './StationBoards';
 import { StationChat } from './StationChat';
 import { StationDevices } from './StationDevices';
+import { StationBrand, StationIcon } from './StationIcon';
 import { StationIncidents } from './StationIncidents';
 import { StationMonitor } from './StationMonitor';
 import { type Destination, StationNavigation, type ToolTarget } from './StationNavigation';
@@ -74,33 +75,21 @@ export function StationWorkspace({ api }: { api: StationDesktopApi }) {
 
   return (
     <div className="station-shell">
-      <header className="station-header">
-        <div className="station-brand">
-          <span className="station-symbol" aria-hidden>
-            ⌁
-          </span>{' '}
-          meshcord <span className="station-qualifier">station</span>
-        </div>
-        <div className="station-header-actions">
-          {session && (
-            <button
-              type="button"
-              onClick={() => {
-                setSession(null);
-                setError('');
-              }}
-            >
-              switch profile
-            </button>
-          )}
+      {!session && (
+        <header className="station-header">
+          <StationBrand />
           <AppearanceControl key={appearanceProfile} profile={appearanceProfile} />
-        </div>
-      </header>
+        </header>
+      )}
       {session ? (
         <StationSession
           key={session.profile}
           api={api}
           profile={session.profile}
+          switchProfile={() => {
+            setSession(null);
+            setError('');
+          }}
           initial={session.snapshot}
           destination={session.destination}
         />
@@ -171,10 +160,12 @@ function StationSession({
   profile,
   initial,
   destination,
+  switchProfile,
 }: {
   api: StationDesktopApi;
   profile: string;
   initial: StationDesktopSnapshot;
+  switchProfile: () => void;
   destination?: Destination;
 }) {
   const [snapshot, setSnapshot] = useState(initial);
@@ -329,7 +320,8 @@ function StationSession({
   };
   return (
     <>
-      <div className="station-toolbar">
+      <header className="station-header station-toolbar">
+        <StationBrand />
         <StationNavigation
           profile={profile}
           page={page}
@@ -348,11 +340,26 @@ function StationSession({
             }}
           />
         </StationNavigation>
-        <div className="station-status">
-          <span data-connected={!connection} />
-          {profile} · {connection ? 'reconnecting' : 'station online'}
+        <div className="station-header-actions">
+          <button
+            className="station-status"
+            onClick={switchProfile}
+            aria-label="switch profile"
+            title={'switch profile · ' + profile}
+          >
+            <span data-connected={!connection} />
+            <strong>{snapshot.radios[0]?.name || profile}</strong>
+            <small>
+              {connection
+                ? 'reconnecting'
+                : snapshot.radios.length
+                  ? 'connected'
+                  : 'station online'}
+            </small>
+          </button>
+          <AppearanceControl profile={profile} />
         </div>
-      </div>
+      </header>
       {connection && (
         <p role="status" className="station-banner">
           connection lost · showing the last snapshot. {connection}{' '}
@@ -386,90 +393,166 @@ function StationSession({
           </button>
         </div>
       )}
-      {page === 'profile' ? (
-        <ProfileTransfer profile={profile} api={api} />
-      ) : page === 'rooms' ? (
-        <StationRooms
-          api={api}
-          profile={profile}
-          snapshot={snapshot}
-          radioId={chosen?.radio_id}
-          openThread={(id) => {
-            openConversation(id);
-          }}
-        />
-      ) : page === 'network' || page === 'map' ? (
-        <StationNetwork
-          key={tool?.directory ?? page}
-          initialTab={tool?.directory}
-          api={api}
-          mode={page}
-          profile={profile}
-          snapshot={snapshot}
-          radioId={chosen?.radio_id}
-          onOpenConversation={(id) => {
-            openConversation(id);
-          }}
-        />
-      ) : page === 'broadcasts' ? (
-        <StationSchedules
-          api={api}
-          profile={profile}
-          snapshot={snapshot}
-          run={run}
-          disabled={busy || !!connection}
-        />
-      ) : page === 'boards' ? (
-        <StationBoards
-          api={api}
-          profile={profile}
-          snapshot={snapshot}
-          radioId={chosen?.radio_id}
-          run={run}
-          disabled={busy || !!connection}
-        />
-      ) : page === 'incidents' ? (
-        <StationIncidents
-          api={api}
-          profile={profile}
-          snapshot={snapshot}
-          run={run}
-          disabled={busy || !!connection}
-          openChat={openConversation}
-        />
-      ) : page === 'monitor' ? (
-        <StationMonitor
-          key={[tool?.monitor ?? 'monitor', connectionEpoch].join(':')}
-          initialView={tool?.monitor}
-          api={api}
-          profile={profile}
-          snapshot={snapshot}
-        />
-      ) : page === 'spectrum' ? (
-        <ReceiverStudy profile={profile} snapshot={snapshot} api={api} />
-      ) : page === 'radios' ? (
-        <StationDevices
-          snapshot={snapshot}
-          disabled={busy || !!connection}
-          run={run}
-          listPorts={() => api.ports(profile)}
-          discover={() => api.bluetooth(profile)}
-          readSettings={readSettings}
-          revealWifi={(radio) => api.revealWifi(profile, radio)}
+      {page !== 'chat' && (
+        <div className="station-tool-workspace">
+          <aside className="station-tool-sidebar" aria-label="station shortcuts">
+            <h2>station directory</h2>
+            <button
+              onClick={() => {
+                setTool(undefined);
+                setPage('network');
+              }}
+            >
+              <StationIcon name="network" />
+              contact directory
+            </button>
+            <button
+              onClick={() => {
+                setPage('map');
+              }}
+            >
+              <StationIcon name="map" />
+              station map
+            </button>
+            <button
+              onClick={() => {
+                setPage('rooms');
+              }}
+            >
+              <StationIcon name="rooms" />
+              room servers
+            </button>
+            <h2>monitor</h2>
+            <button
+              aria-current={page === 'spectrum' ? 'page' : undefined}
+              onClick={() => {
+                setPage('spectrum');
+              }}
+            >
+              <StationIcon name="spectrum" />
+              receiver spectrum
+            </button>
+            <button
+              onClick={() => {
+                setTool({ page: 'monitor', label: 'packet log', terms: '', monitor: 'packets' });
+                setPage('monitor');
+              }}
+            >
+              <StationIcon name="tools" />
+              packet log
+            </button>
+            <h2>station</h2>
+            <button
+              onClick={() => {
+                setPage('radios');
+              }}
+            >
+              <StationIcon name="radio" />
+              radio settings
+            </button>
+            <button
+              onClick={() => {
+                setPage('profile');
+              }}
+            >
+              <StationIcon name="settings" />
+              profile transfer
+            </button>
+          </aside>
+          <div className="station-tool-view">
+            {page === 'profile' ? (
+              <ProfileTransfer profile={profile} api={api} />
+            ) : page === 'rooms' ? (
+              <StationRooms
+                api={api}
+                profile={profile}
+                snapshot={snapshot}
+                radioId={chosen?.radio_id}
+                openThread={(id) => {
+                  openConversation(id);
+                }}
+              />
+            ) : page === 'network' || page === 'map' ? (
+              <StationNetwork
+                key={tool?.directory ?? page}
+                initialTab={tool?.directory}
+                api={api}
+                mode={page}
+                profile={profile}
+                snapshot={snapshot}
+                radioId={chosen?.radio_id}
+                onOpenConversation={(id) => {
+                  openConversation(id);
+                }}
+              />
+            ) : page === 'broadcasts' ? (
+              <StationSchedules
+                api={api}
+                profile={profile}
+                snapshot={snapshot}
+                run={run}
+                disabled={busy || !!connection}
+              />
+            ) : page === 'boards' ? (
+              <StationBoards
+                api={api}
+                profile={profile}
+                snapshot={snapshot}
+                radioId={chosen?.radio_id}
+                run={run}
+                disabled={busy || !!connection}
+              />
+            ) : page === 'incidents' ? (
+              <StationIncidents
+                api={api}
+                profile={profile}
+                snapshot={snapshot}
+                run={run}
+                disabled={busy || !!connection}
+                openChat={openConversation}
+              />
+            ) : page === 'monitor' ? (
+              <StationMonitor
+                key={[tool?.monitor ?? 'monitor', connectionEpoch].join(':')}
+                initialView={tool?.monitor}
+                api={api}
+                profile={profile}
+                snapshot={snapshot}
+              />
+            ) : page === 'spectrum' ? (
+              <ReceiverStudy profile={profile} snapshot={snapshot} api={api} />
+            ) : page === 'radios' ? (
+              <StationDevices
+                snapshot={snapshot}
+                disabled={busy || !!connection}
+                run={run}
+                listPorts={() => api.ports(profile)}
+                discover={() => api.bluetooth(profile)}
+                readSettings={readSettings}
+                revealWifi={(radio) => api.revealWifi(profile, radio)}
 
-          identities={{
-            list: () => api.identityBackups(profile),
-            inspect: (device) => api.inspectIdentity(profile, device),
-          }}
+                identities={{
+                  list: () => api.identityBackups(profile),
+                  inspect: (device) => api.inspectIdentity(profile, device),
+                }}
 
-          readDevice={readDevice}
-        />
-      ) : null}
+                readDevice={readDevice}
+              />
+            ) : null}
+          </div>
+        </div>
+      )}
       <div role="main" className="station-workspace" data-detail={detail} hidden={page !== 'chat'}>
         <ConversationDirectory
           profile={profile}
           snapshot={snapshot}
           rows={all}
+          openRadios={() => {
+            setPage('radios');
+          }}
+          openBoards={() => {
+            setPage('boards');
+          }}
           selected={chosen?.conversation_id}
           open={(id) => {
             openConversation(id);

@@ -14,9 +14,10 @@ interface Props {
   radio?: string;
   tab: 'friends' | 'cards' | 'roster';
   revision: string;
+  inspect: (key: string) => void;
   openThread: (id: string) => void;
 }
-export function StationPeople({ api, profile, radio, tab, revision, openThread }: Props) {
+export function StationPeople({ api, profile, radio, tab, revision, openThread, inspect }: Props) {
   const [members, setMembers] = useState<Members | null>(null),
     [friends, setFriends] = useState<Friends | null>(null);
   const [after, setAfter] = useState<string | number | undefined>(),
@@ -109,7 +110,7 @@ export function StationPeople({ api, profile, radio, tab, revision, openThread }
       {error && <p role="alert">{error}</p>}
       {tab === 'friends' ? (
         <>
-          <h2>friends</h2>
+          <h2>favorites</h2>
           {radio ? (
             <form
               onSubmit={(event) => {
@@ -135,17 +136,24 @@ export function StationPeople({ api, profile, radio, tab, revision, openThread }
                   }}
                 />
               </label>
-              <button disabled={working}>add friend</button>
+              <button disabled={working}>add favorite</button>
             </form>
           ) : (
-            <p>choose a radio to view its friends.</p>
+            <p>choose a radio to view its favorites.</p>
           )}
-          {friends?.friends.length === 0 && <p>no friends saved for this radio.</p>}
+          {friends?.friends.length === 0 && <p>no favorites saved for this radio.</p>}
           <ul>
             {friends?.friends.map((item) => (
               <li key={item.peer_key}>
                 <div>
-                  <strong>{item.name || item.peer_key.slice(0, 12)}</strong>
+                  <button
+                    className="station-net-peer"
+                    onClick={() => {
+                      inspect(item.peer_key);
+                    }}
+                  >
+                    {item.name || item.peer_key.slice(0, 12)}
+                  </button>
                   <small>{item.peer_key}</small>
                 </div>
                 <button onClick={() => void chat(item)}>

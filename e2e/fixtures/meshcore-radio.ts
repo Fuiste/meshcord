@@ -684,12 +684,17 @@ export async function startMeshcoreRadio(selfId = 171) {
       ]);
       for (const socket of sockets) if (!socket.destroyed && socket.writable) socket.write(frame);
     },
-    receiveDirect(id: number, body: string, roomAuthor?: number) {
+    receiveDirect(
+      id: number,
+      body: string,
+      roomAuthor?: number,
+      timestamp = Math.floor(Date.now() / 1000),
+    ) {
       const payload = Buffer.concat([
         Buffer.from([7]),
         publicKey(id).subarray(0, 6),
         Buffer.from([0xff, roomAuthor == null ? 0 : 2]),
-        u32(Math.floor(Date.now() / 1000)),
+        u32(timestamp),
         roomAuthor == null ? Buffer.alloc(0) : publicKey(roomAuthor).subarray(0, 4),
         Buffer.from(body),
       ]);
@@ -708,8 +713,19 @@ export async function startMeshcoreRadio(selfId = 171) {
     deferRoomLogins(value: boolean) {
       roomGrants = !value;
     },
-    receiveChannel: (channel: number, body: string, timestamp = Math.floor(Date.now() / 1000)) => {
-      const payload = channelMessage(channel, body, timestamp);
+    receiveChannel: (
+      channel: number,
+      body: string,
+      timestamp = Math.floor(Date.now() / 1000),
+      reception?: { snr: number; hops: number },
+    ) => {
+      const payload = reception
+        ? Buffer.concat([
+            Buffer.from([17, reception.snr * 4, 0, 0, channel, reception.hops, 0]),
+            u32(timestamp),
+            Buffer.from(body),
+          ])
+        : channelMessage(channel, body, timestamp);
       const header = Buffer.from([0x3e, payload.length & 255, payload.length >> 8]);
       const frame = Buffer.concat([header, payload]);
       for (const socket of sockets) {

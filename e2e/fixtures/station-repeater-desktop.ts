@@ -25,4 +25,5 @@ export async function verifyStationRepeater(page: Page) {
   await expect(panel).toContainText('name · Evening Ridge');
   await panel.getByRole('button', { name: 'log out', exact: true }).click();
   await expect(panel).toContainText('log in to request live readings');
+  await page.getByRole('dialog').getByRole('button', { name: 'close details' }).click();
 }

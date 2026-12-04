@@ -2,6 +2,17 @@ import './navigation.css';
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
+import { StationIcon, type StationMark } from './StationIcon';
+
+const marks: Partial<Record<Destination, StationMark>> = {
+  chat: 'chat',
+  network: 'network',
+  map: 'map',
+  rooms: 'rooms',
+  boards: 'boards',
+  spectrum: 'spectrum',
+};
+
 const destinations = [
   'chat',
   'network',
@@ -139,31 +150,39 @@ export function StationNavigation({
     close();
     open(target);
   };
+  const destinationButton = (target: Destination) => (
+    <button
+      key={target}
+      aria-label={target}
+      title={target}
+      data-secondary={!core(target) || undefined}
+      aria-current={page === target ? 'page' : undefined}
+      onClick={() => {
+        open({ page: target, label: target, terms: '' });
+      }}
+    >
+      <StationIcon name={marks[target] ?? 'tools'} />
+      <span>{target}</span>
+    </button>
+  );
   return (
     <nav aria-label="station views">
-      {destinations
-        .filter((target) => core(target) || pins.includes(target) || page === target)
-        .map((target) => (
-          <button
-            key={target}
-            data-secondary={!core(target) || undefined}
-            aria-current={page === target ? 'page' : undefined}
-            onClick={() => {
-              open({ page: target, label: target, terms: '' });
-            }}
-          >
-            {target}
-          </button>
-        ))}
+      {destinations.filter(core).map(destinationButton)}
       <button
         ref={opener}
+        aria-label="all tools"
+        title="all tools (ctrl+shift+k)"
         type="button"
         onClick={show}
         aria-haspopup="dialog"
         aria-keyshortcuts="Control+Shift+K Meta+Shift+K"
       >
-        all tools
+        <StationIcon name="tools" />
+        <span>all tools</span>
       </button>
+      {destinations
+        .filter((target) => !core(target) && (pins.includes(target) || page === target))
+        .map(destinationButton)}
       {children}
       {opened && (
         <dialog

@@ -53,33 +53,3 @@
   align-items: center;
   gap: 0.25rem;
 }
-.station-toolbar > nav {
-  min-width: 0;
-  flex-wrap: wrap;
-}
-@media (max-width: 780px) {
-  .station-toolbar [data-secondary] {
-    display: none;
-  }
-  .station-toolbar {
-    flex-wrap: wrap;
-  }
-  .station-status {
-    font-size: 0.75rem;
-  }
-}
-@media (max-width: 450px) {
-  .station-tools ul {
-    grid-template-columns: 1fr;
-  }
-  .station-header-actions {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-  .station-toolbar > nav {
-    gap: 0.1rem;
-  }
-  .station-toolbar > nav > button {
-    padding-inline: 0.36rem;
-  }
-}

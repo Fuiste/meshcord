@@ -17,6 +17,8 @@ const names = [
   'boards',
   'broadcasts',
   'chat',
+  'chat-details',
+  'chat-attachments',
   'diagnostics',
   'incident',
   'map',

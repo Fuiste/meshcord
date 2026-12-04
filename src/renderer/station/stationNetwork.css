@@ -128,6 +128,31 @@
 .station-net-detail dt {
   color: var(--muted);
 }
+.station-node-dialog {
+  width: min(36rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 3rem);
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 0.6rem;
+  background: var(--panel);
+  color: var(--ink);
+}
+.station-node-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+.station-node-dialog .station-net-detail {
+  margin: 0;
+  border: 0;
+}
+.station-net-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin: 0.75rem 0;
+}
+.station-net-list tbody tr {
+  cursor: pointer;
+}
 .station-net-detail dd {
   margin: 0;
   overflow-wrap: anywhere;

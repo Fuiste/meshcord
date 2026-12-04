@@ -13,6 +13,7 @@ import {
   saveAppearance,
   verifyColors,
 } from './appearance';
+import { StationIcon } from './StationIcon';
 
 export function AppearanceControl({ profile }: { profile: string }) {
   const [stored, setStored] = useState(() => loadAppearance(profile));
@@ -94,12 +95,15 @@ export function AppearanceControl({ profile }: { profile: string }) {
     <>
       <button
         ref={opener}
+        className="station-icon-button"
+        aria-label="appearance"
+        title="appearance"
         onClick={() => {
           setDraft(stored);
           setOpened(true);
         }}
       >
-        appearance
+        <StationIcon name="settings" />
       </button>
       {opened && (
         <dialog
@@ -111,6 +115,44 @@ export function AppearanceControl({ profile }: { profile: string }) {
             close();
           }}
         >
+          <aside className="appearance-navigation">
+            <h2>desktop</h2>
+            <button
+              type="button"
+              onClick={() =>
+                dialog.current
+                  ?.querySelector<HTMLInputElement>('input[name="theme"]:checked')
+                  ?.focus()
+              }
+            >
+              <StationIcon name="settings" />
+              theme
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                dialog.current?.querySelector<HTMLInputElement>('input[type="range"]')?.focus()
+              }
+            >
+              <StationIcon name="tools" />
+              type and layout
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                dialog.current
+                  ?.querySelector<HTMLSelectElement>('.appearance-options select')
+                  ?.focus()
+              }
+            >
+              <StationIcon name="chat" />
+              messages
+            </button>
+            <span className="appearance-profile">
+              <StationIcon name="radio" />
+              {profile}
+            </span>
+          </aside>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -123,8 +165,39 @@ export function AppearanceControl({ profile }: { profile: string }) {
           >
             <header>
               <div>
-                <small>{profile}</small>
+                <small>{profile} / desktop</small>
                 <h1 id="appearance-title">appearance</h1>
+                <p>colors, type and spacing for this desktop profile</p>
+              </div>
+              <div className="appearance-files">
+                <button type="button" onClick={() => file.current?.click()}>
+                  import theme
+                </button>
+                <button type="button" disabled={!!error} onClick={exportTheme}>
+                  export theme
+                </button>
+                <input
+                  ref={file}
+                  type="file"
+                  className="station-visually-hidden"
+                  tabIndex={-1}
+                  aria-label="theme json file"
+                  accept=".json,application/json"
+                  onChange={async (e) => {
+                    const input = e.currentTarget;
+                    const data = input.files?.[0];
+                    if (!data) return;
+                    try {
+                      if (data.size > 8192) throw new Error('theme exceeds 8 kb');
+                      change({ ...draft, preset: 'custom', theme: parseTheme(await data.text()) });
+                    } catch (cause) {
+                      // catch-no-log-ok the import failure is displayed, the active palette stays readable
+                      setError(cause instanceof Error ? cause.message : 'invalid theme file');
+                    } finally {
+                      input.value = '';
+                    }
+                  }}
+                />
               </div>
               <button type="button" onClick={close} aria-label="close appearance">
                 ×
@@ -144,7 +217,12 @@ export function AppearanceControl({ profile }: { profile: string }) {
                         ['custom', 'custom'],
                       ] as const
                     ).map(([id, label]) => (
-                      <label key={id}>
+                      <label key={id} className="appearance-swatch" data-preset={id}>
+                        <span aria-hidden className="appearance-miniature">
+                          <i />
+                          <i />
+                          <i />
+                        </span>
                         <input
                           type="radio"
                           name="theme"
@@ -271,36 +349,6 @@ export function AppearanceControl({ profile }: { profile: string }) {
                   <p>−96 dBm</p>
                 </div>
               </aside>
-            </div>
-            <div className="appearance-files">
-              <button type="button" onClick={() => file.current?.click()}>
-                import theme
-              </button>
-              <button type="button" disabled={!!error} onClick={exportTheme}>
-                export theme
-              </button>
-              <input
-                ref={file}
-                type="file"
-                className="station-visually-hidden"
-                tabIndex={-1}
-                aria-label="theme json file"
-                accept=".json,application/json"
-                onChange={async (e) => {
-                  const input = e.currentTarget;
-                  const data = input.files?.[0];
-                  if (!data) return;
-                  try {
-                    if (data.size > 8192) throw new Error('theme exceeds 8 kb');
-                    change({ ...draft, preset: 'custom', theme: parseTheme(await data.text()) });
-                  } catch (cause) {
-                    // catch-no-log-ok the import failure is displayed, the active palette stays readable
-                    setError(cause instanceof Error ? cause.message : 'invalid theme file');
-                  } finally {
-                    input.value = '';
-                  }
-                }}
-              />
             </div>
             {error && (
               <p role="alert" className="station-error">

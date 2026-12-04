@@ -80,87 +80,115 @@ export function ReceiverPlot({
   };
   return (
     <>
-      <svg
-        className="receiver-plot"
-        viewBox="0 0 710 200"
-        preserveAspectRatio="none"
-        role="img"
-        aria-label="packet strength and local noise floor in dBm over time; exact readings in the observations table"
-        onPointerDown={(event) => {
-          const bounds = event.currentTarget.getBoundingClientRect();
-          choose(nearest(((event.clientX - bounds.left) / bounds.width) * 710));
-        }}
-      >
-        {[minimum, (maximum + minimum) / 2, maximum].map((v) => (
-          <g key={v}>
-            <line className="receiver-grid" x1={42} x2={690} y1={y(v)} y2={y(v)} />
-            <text x={35} y={y(v) + 4} textAnchor="end">
-              {Math.round(v)}
-            </text>
-          </g>
-        ))}
-        {ordered.map((item) => {
-          const at = x(item),
-            value = plotValue(item);
-          if (item.kind === 'gap')
-            return (
-              <line key={keyOf(item)} className="receiver-gap" x1={at} x2={at} y1={15} y2={166} />
-            );
-          if (value == null) return null;
-          if (item.kind === 'minute' && item.floor_min_dbm !== null && item.floor_max_dbm !== null)
-            return (
-              <g key={keyOf(item)}>
-                <line
-                  className="receiver-floor-range"
-                  x1={at}
-                  x2={at}
-                  y1={y(item.floor_min_dbm)}
-                  y2={y(item.floor_max_dbm)}
-                />
-                <circle className="receiver-floor" cx={at} cy={y(value)} r={3} />
+      <div className="receiver-chart-inspector">
+        <div className="receiver-chart">
+          <svg
+            className="receiver-plot"
+            viewBox="0 0 710 200"
+            preserveAspectRatio="none"
+            role="img"
+            aria-label="packet strength and local noise floor in dBm over time; exact readings in the observations table"
+            onPointerDown={(event) => {
+              const bounds = event.currentTarget.getBoundingClientRect();
+              choose(nearest(((event.clientX - bounds.left) / bounds.width) * 710));
+            }}
+          >
+            {[minimum, (maximum + minimum) / 2, maximum].map((v) => (
+              <g key={v}>
+                <line className="receiver-grid" x1={42} x2={690} y1={y(v)} y2={y(v)} />
+                <text x={35} y={y(v) + 4} textAnchor="end">
+                  {Math.round(v)}
+                </text>
               </g>
-            );
-          return item.kind === 'packet' ? (
-            <circle key={keyOf(item)} className="receiver-packet" cx={at} cy={y(value)} r={3.5} />
-          ) : (
-            <rect
-              key={keyOf(item)}
-              className="receiver-floor"
-              x={at - 3}
-              y={y(value) - 3}
-              width={6}
-              height={6}
+            ))}
+            {ordered.map((item) => {
+              const at = x(item),
+                value = plotValue(item);
+              if (item.kind === 'gap')
+                return (
+                  <line
+                    key={keyOf(item)}
+                    className="receiver-gap"
+                    x1={at}
+                    x2={at}
+                    y1={15}
+                    y2={166}
+                  />
+                );
+              if (value == null) return null;
+              if (
+                item.kind === 'minute' &&
+                item.floor_min_dbm !== null &&
+                item.floor_max_dbm !== null
+              )
+                return (
+                  <g key={keyOf(item)}>
+                    <line
+                      className="receiver-floor-range"
+                      x1={at}
+                      x2={at}
+                      y1={y(item.floor_min_dbm)}
+                      y2={y(item.floor_max_dbm)}
+                    />
+                    <circle className="receiver-floor" cx={at} cy={y(value)} r={3} />
+                  </g>
+                );
+              return item.kind === 'packet' ? (
+                <rect
+                  key={keyOf(item)}
+                  className="receiver-packet"
+                  x={at - 3}
+                  y={y(value) - 3}
+                  width={6}
+                  height={6}
+                  transform={'rotate(45 ' + String(at) + ' ' + String(y(value)) + ')'}
+                />
+              ) : (
+                <rect
+                  key={keyOf(item)}
+                  className="receiver-floor"
+                  x={at - 3}
+                  y={y(value) - 3}
+                  width={6}
+                  height={6}
+                />
+              );
+            })}
+            <line className="receiver-crosshair" x1={x(cursor)} x2={x(cursor)} y1={9} y2={171} />
+            <text x="44" y="190">
+              {clockTime(start)}
+            </text>
+            <text x="688" y="190" textAnchor="end">
+              {clockTime(end)}
+            </text>
+          </svg>
+          <label className="receiver-selection">
+            selected observation
+            <input
+              type="range"
+              min="0"
+              max={Math.max(0, ordered.length - 1)}
+              value={Math.max(0, ordered.indexOf(cursor))}
+              aria-valuetext={clockTime(observedTime(cursor)) + ' ' + cursor.kind}
+              onChange={(e) => {
+                choose(Number(e.target.value));
+              }}
             />
-          );
-        })}
-        <line className="receiver-crosshair" x1={x(cursor)} x2={x(cursor)} y1={9} y2={171} />
-        <text x="44" y="190">
-          {clockTime(start)}
-        </text>
-        <text x="688" y="190" textAnchor="end">
-          {clockTime(end)}
-        </text>
-      </svg>
-      <label className="receiver-selection">
-        selected observation
-        <input
-          type="range"
-          min="0"
-          max={Math.max(0, ordered.length - 1)}
-          value={Math.max(0, ordered.indexOf(cursor))}
-          aria-valuetext={clockTime(observedTime(cursor)) + ' ' + cursor.kind}
-          onChange={(e) => {
-            choose(Number(e.target.value));
-          }}
-        />
-      </label>
-      <output className="receiver-detail">
-        {clockTime(observedTime(cursor))} · {cursor.kind} · {receiverValues(cursor).join(' · ')}
-        <small>
-          {cursor.kind === 'minute' ? 'station minute aggregate' : cursor.source} · session{' '}
-          {cursor.session_id.slice(0, 12)}
-        </small>
-      </output>
+          </label>
+        </div>
+        <output className="receiver-detail">
+          <strong>selected {cursor.kind}</strong>
+          <b>{receiverValues(cursor)[0]}</b>
+          <span>
+            observed <time>{clockTime(observedTime(cursor))}</time>
+          </span>
+          <span>{receiverValues(cursor).slice(1).join(' · ')}</span>
+          <small>
+            {cursor.kind === 'minute' ? 'station minute aggregate' : cursor.source} · session{' '}
+            {cursor.session_id.slice(0, 12)}
+          </small>
+        </output>
+      </div>
       <details className="receiver-table">
         <summary>observations table ({ordered.length})</summary>
         <div>

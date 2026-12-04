@@ -178,18 +178,20 @@ export function StationMedia({
   const permitted = !direct || allow;
   return (
     <section className="station-media" aria-label="mediamesh attachments">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => {
-          select(open ? null : 'all');
-          setPreview(undefined);
-        }}
-      >
-        attachments
-      </button>
       {open && (
         <div className="station-media-body">
+          <header className="station-drawer-head">
+            <h2>attachments</h2>
+            <button
+              type="button"
+              aria-label="close attachments"
+              onClick={() => {
+                select(null);
+              }}
+            >
+              close
+            </button>
+          </header>
           {typeof selection === 'number' && (
             <button
               type="button"
@@ -208,7 +210,7 @@ export function StationMedia({
                 void check();
               }}
             >
-              check radio2
+              check media radio
             </button>
             <button
               type="button"

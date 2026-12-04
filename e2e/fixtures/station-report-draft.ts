@@ -17,7 +17,7 @@ export async function verifyReportDraft(
   };
   expect(expected.text).toContain('D01');
   const panel = page.locator('.report-composer');
-  await panel.getByText('compose incident report').click();
+  await panel.getByLabel('compose incident report').click();
   await expect(panel.getByLabel('severity')).toHaveValue('3');
   await expect(panel.getByLabel('details')).toHaveValue(previous);
   await panel.getByLabel('details').fill(details);
