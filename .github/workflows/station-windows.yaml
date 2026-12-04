@@ -44,6 +44,13 @@ jobs:
       - uses: ./.github/actions/setup-node-pnpm
         with:
           node-version: '24.23.0'
+      - name: Verify local station ownership and private files
+        run: >-
+          pnpm exec vitest run
+          src/main/station/localPermissions.test.ts
+          src/main/station/localServer.test.ts
+          src/main/station/wifiExport.test.ts
+          src/main/station/mapPack.test.ts
       - name: Build the standalone desktop and station
         run: node scripts/build-station-desktop.mjs --dir
       - name: Exercise the unpacked app and cli
