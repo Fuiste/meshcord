@@ -7,6 +7,7 @@ import { DirectoryCommand } from './stationDirectory';
 import { IdentityCommand } from './stationIdentity';
 import { IncidentCommand } from './stationIncidents';
 import { ProfileApply } from './stationMigration';
+import { RadioAccessCommand } from './stationRadioAccess';
 import { RepeaterCommand } from './stationRepeater';
 import { RoomCommand } from './stationRooms';
 import { ScheduleCommand } from './stationSchedules';
@@ -47,6 +48,7 @@ export const StationCommand = Schema.Union([
   ScheduleCommand,
   DirectoryCommand,
   IncidentCommand,
+  RadioAccessCommand,
   IdentityCommand,
   BoardCommand,
   ProfileApply,

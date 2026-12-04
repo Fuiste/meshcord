@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 
 import { Effect, type Scope } from 'effect';
 
+import type { ContactPermission } from '../../shared/stationRadioAccess';
+import { setContactPermission } from './contactPermissions';
 import { asMeshcoreError, MeshcoreCompanionError, MeshcoreLink } from './meshcoreByteLink';
 import {
   decodeMeshcoreAck,
@@ -61,6 +63,7 @@ export interface MeshcoreSession extends ReturnType<typeof meshcoreMediaTranspor
   readonly settings: ReturnType<typeof radioAdmin>;
   readonly rooms: ReturnType<typeof roomLink>;
   readonly repeaters: ReturnType<typeof repeaterLink>;
+  setContactPermission(command: ContactPermission): Promise<number>;
   contacts(): Promise<readonly MeshcoreStationContact[]>;
   sendDirect(
     publicKey: string,
@@ -319,6 +322,7 @@ export async function connectMeshcoreTransport(
       },
       ...meshcoreMediaTransport(link, firmwareVersion, radioId, mayPostToRoom),
       pollRadioStats: () => pollMeshcoreStats(link, firmwareVersion),
+      setContactPermission: (command) => link.serialize(() => setContactPermission(link, command)),
       contacts: () => link.serialize(() => readMeshcoreContacts(link)),
       sendDirect: (publicKey, text, timestampSeconds) =>
         sendMeshcoreDirect(link, publicKey, text, timestampSeconds, mayPostToRoom),
