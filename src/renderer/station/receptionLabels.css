@@ -1,0 +1,26 @@
+.station-reading-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 1rem;
+}
+.station-reading-settings label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.station-reading-labels {
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+.station-reading-labels [data-field] {
+  display: none;
+  margin-inline-end: 0.65rem;
+}
+:root:not([data-reception]) .station-reading-labels [data-field='hops'],
+:root[data-reception~='hops'] .station-reading-labels [data-field='hops'],
+:root[data-reception~='snr'] .station-reading-labels [data-field='snr'],
+:root[data-reception~='rssi'] .station-reading-labels [data-field='rssi'],
+:root[data-reception~='heard'] .station-reading-labels [data-field='heard'] {
+  display: inline;
+}

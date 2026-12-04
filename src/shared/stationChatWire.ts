@@ -96,6 +96,8 @@ export const StationHistory = Schema.Struct({
       reception: Schema.optional(
         Schema.Struct({
           snr_db: Schema.optional(Schema.Finite),
+          rssi_dbm: Schema.optional(Schema.Finite),
+          heard_count: Schema.optional(Schema.Int),
           hops: Schema.optional(Schema.Int),
         }),
       ),

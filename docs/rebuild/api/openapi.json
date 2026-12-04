@@ -3858,6 +3858,17 @@
                       "type": "object",
                       "properties": {
                         "snr_db": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                        "rssi_dbm": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                        "heard_count": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            { "type": "null" }
+                          ]
+                        },
                         "hops": {
                           "anyOf": [
                             {

@@ -1,4 +1,5 @@
 import './reportComposer.css';
+import './receptionLabels.css';
 
 import { useEffect, useRef, useState } from 'react';
 
@@ -490,6 +491,24 @@ export function StationChat({
                           <StationMessageText api={api} body={m.text} />
                         )}
                       </p>
+                      {m.reception && (
+                        <small className="station-reading-labels" aria-label="radio reception">
+                          {m.reception.hops != null && (
+                            <span data-field="hops">
+                              {m.reception.hops} {m.reception.hops === 1 ? 'hop' : 'hops'}
+                            </span>
+                          )}
+                          {m.reception.snr_db != null && (
+                            <span data-field="snr">snr {m.reception.snr_db} dB</span>
+                          )}
+                          {m.reception.rssi_dbm != null && (
+                            <span data-field="rssi">rssi {m.reception.rssi_dbm} dBm</span>
+                          )}
+                          {m.reception.heard_count != null && (
+                            <span data-field="heard">heard {m.reception.heard_count}×</span>
+                          )}
+                        </small>
+                      )}
                       {evidence && (
                         <div className="station-evidence" data-state={evidence.state}>
                           <button

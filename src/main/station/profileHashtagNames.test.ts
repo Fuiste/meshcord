@@ -104,7 +104,7 @@ it('recovers a retired hashtag only from exact public-key evidence in its own gr
     const old = new DatabaseSync(filename);
     try {
       old.exec(`DROP VIEW merged_channel_summary; DROP VIEW merged_channel_member; DROP INDEX channel_history_time;
-        DROP TABLE imported_channel_link; DROP TABLE observed_channel_key; DROP TABLE message_reception;
+        DROP TABLE air_reading; DROP TABLE air_message; DROP TABLE imported_channel_link; DROP TABLE observed_channel_key; DROP TABLE message_reception;
         DROP TABLE legacy_channel_name;
         UPDATE conversation SET name='channel ' || channel_index || ' (imported)' WHERE fingerprint LIKE 'legacy:%';
         PRAGMA user_version=18;`);

@@ -21,8 +21,13 @@ export function meshcoreSentGroupDigest(
   return digest(encodeMeshcoreGroupText(secret, timestampSeconds, sender + ': ' + text));
 }
 
-/** A flood path records visited repeaters. In direct routes the path names future hops. */
 export function meshcoreRxGroupDigest(raw: Uint8Array, radioId?: string): string | undefined {
+  const group = loggedGroup(raw, radioId);
+  return group?.relay ? group.digest : undefined;
+}
+
+/** A flood path records visited repeaters. In direct routes the path names future hops. */
+export function loggedGroup(raw: Uint8Array, radioId?: string) {
   const header = raw.at(0);
   if (
     header === undefined ||
@@ -33,15 +38,28 @@ export function meshcoreRxGroupDigest(raw: Uint8Array, radioId?: string): string
     return;
   try {
     const { path, hops, hashSizeBytes, pathEndOffset } = decodeMeshCorePathPrefix(raw);
-    if (hops === 0 || hashSizeBytes > 3) return;
+    if (hashSizeBytes > 3) return;
+    let relay = hops > 0;
     if (radioId) {
       if (!/^[a-f\d]{64}$/i.test(radioId)) return;
       const key = Buffer.from(radioId, 'hex');
-      if (path.every((byte, index) => byte === key[index % hashSizeBytes])) return;
+      if (path.every((byte, index) => byte === key[index % hashSizeBytes])) relay = false;
     }
     const inner = raw.subarray(pathEndOffset);
-    if (inner.length >= 19 && (inner.length - 3) % 16 === 0) return digest(inner);
+    if (inner.length >= 19 && (inner.length - 3) % 16 === 0)
+      return { digest: digest(inner), hops, relay };
   } catch {
     // catch-no-log-ok Malformed RF paths are expected and cannot count as repeat evidence.
   }
+}
+
+export function groupReading(
+  raw: Uint8Array,
+  radio: string,
+  observedAt: number,
+  snr: number,
+  rssi: number,
+) {
+  const group = loggedGroup(raw, radio);
+  return group ? { ...group, capture: digest(raw), observedAt, snr, rssi } : undefined;
 }

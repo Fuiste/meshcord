@@ -53,6 +53,7 @@ export type StationDirect = ConversationSummary & {
 export type StationConversation = StationChannel | StationDirect;
 
 export interface InboundMessage {
+  group_digest?: string;
   reception?: MessageReception;
   conversation_id: string;
   frame_id: string;

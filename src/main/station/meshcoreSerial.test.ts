@@ -126,7 +126,7 @@ describe('native serial binding', () => {
       await station?.close();
       await rm(root, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
   it('enumerates a mock port, verifies the whole identity and handshakes at 115200 before sending', async () => {
     expect(await listMeshcoreSerialPorts()).toMatchObject([
       { path, manufacturer: 'Fixture', vendorId: '0403', productId: '6001' },

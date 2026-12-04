@@ -7,9 +7,11 @@ import {
   appearanceColors,
   applyAppearance,
   type Colors,
+  defaultReception,
   defaults,
   loadAppearance,
   parseTheme,
+  receptionFields,
   saveAppearance,
   verifyColors,
 } from './appearance';
@@ -315,6 +317,36 @@ export function AppearanceControl({ profile }: { profile: string }) {
                     </select>
                   </label>
                 </div>
+                <fieldset className="station-reading-settings">
+                  <legend>message reception labels</legend>
+                  {receptionFields.map((field) => {
+                    const enabled = draft.reception ?? defaultReception;
+                    return (
+                      <label key={field}>
+                        <input
+                          type="checkbox"
+                          checked={enabled.some((f) => f === field)}
+                          onChange={(event) => {
+                            setDraft({
+                              ...draft,
+                              reception: event.target.checked
+                                ? [...enabled, field]
+                                : enabled.filter((f) => f !== field),
+                            });
+                          }}
+                        />
+                        {
+                          {
+                            hops: 'hop count',
+                            snr: 'signal-to-noise ratio (snr)',
+                            rssi: 'signal strength (rssi)',
+                            heard: 'times heard',
+                          }[field]
+                        }
+                      </label>
+                    );
+                  })}
+                </fieldset>
                 <label className="appearance-check">
                   <input
                     type="checkbox"

@@ -293,7 +293,7 @@ it('recovers imported channel names by receiver and legacy key before or after i
     // The previous desktop already imported the timeline and synchronized an identical live slot.
     const old = new DatabaseSync(filename);
     old.exec(`DROP VIEW merged_channel_summary; DROP VIEW merged_channel_member; DROP INDEX channel_history_time;
-      DROP TABLE imported_channel_link; DROP TABLE observed_channel_key; DROP TABLE IF EXISTS message_reception;
+      DROP TABLE air_reading; DROP TABLE air_message; DROP TABLE imported_channel_link; DROP TABLE observed_channel_key; DROP TABLE IF EXISTS message_reception;
       PRAGMA user_version=19;`);
     old.close();
     store = openStationStore(filename);

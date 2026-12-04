@@ -55,7 +55,7 @@ it.each(['import', 'upgrade'])(
         const old = new DatabaseSync(filename);
         old.exec(`DELETE FROM friend; DELETE FROM contact;
         DROP VIEW merged_channel_summary; DROP VIEW merged_channel_member; DROP INDEX channel_history_time;
-        DROP TABLE imported_channel_link; DROP TABLE observed_channel_key; DROP TABLE message_reception;
+        DROP TABLE air_reading; DROP TABLE air_message; DROP TABLE imported_channel_link; DROP TABLE observed_channel_key; DROP TABLE message_reception;
         PRAGMA user_version=19;`);
         old.close();
         store = openStationStore(filename);

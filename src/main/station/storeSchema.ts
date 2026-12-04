@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 
+import { restoreRetainedReadings } from './archiveReception';
 import { bleDeviceSchema } from './bleDeviceSchema';
 import { boardSchema } from './boardSchema';
 import { channelEvidenceSchema } from './channelEvidence';
@@ -9,6 +10,7 @@ import { identitySchema } from './identityStore';
 import { incidentSchema } from './incidentBook';
 import { instrumentSchema } from './instrumentStore';
 import { mediaSchema } from './mediaSchema';
+import { messageAirSchema } from './messageAir';
 import { messageReceptionSchema } from './messageReception';
 import { packetSchema } from './packetStore';
 import { profileChannelNamesSchema } from './profileChannelNames';
@@ -79,7 +81,7 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  const latestVersion = 22;
+  const latestVersion = 23;
   if (schema?.user_version === latestVersion) return;
   if (
     !schema ||
@@ -171,6 +173,10 @@ export function initializeStore(db: DatabaseSync, generation: string) {
       seedVerifiedPublicThreads((query) => db.prepare(query));
     }
     if (schema.user_version < 22) db.exec(messageReceptionSchema);
+    if (schema.user_version < 23) {
+      db.exec(messageAirSchema);
+      restoreRetainedReadings(db);
+    }
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

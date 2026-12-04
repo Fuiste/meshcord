@@ -66,18 +66,20 @@ export function StationMessageDetails({
             <dd>radio</dd>
           </>
         )}
-        {row.reception?.hops != null && (
-          <>
-            <dt>hops</dt>
-            <dd>{row.reception.hops}</dd>
-          </>
-        )}
-        {row.reception?.snr_db != null && (
-          <>
-            <dt>snr</dt>
-            <dd>{row.reception.snr_db} dB</dd>
-          </>
-        )}
+        <dt>hops</dt>
+        <dd>{row.reception?.hops ?? 'unavailable'}</dd>
+        <dt>times heard</dt>
+        <dd>{row.reception?.heard_count ?? 'unavailable'}</dd>
+        <dt>rssi</dt>
+        <dd>
+          {row.reception?.rssi_dbm == null
+            ? 'unavailable'
+            : String(row.reception.rssi_dbm) + ' dBm'}
+        </dd>
+        <dt>snr</dt>
+        <dd>
+          {row.reception?.snr_db == null ? 'unavailable' : String(row.reception.snr_db) + ' dB'}
+        </dd>
       </dl>
     </aside>
   );

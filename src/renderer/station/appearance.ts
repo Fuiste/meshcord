@@ -25,7 +25,10 @@ const portable = Schema.Struct({
   reducedMotion: Schema.Boolean,
 });
 export type PortableTheme = typeof portable.Type;
+export const receptionFields = ['hops', 'snr', 'rssi', 'heard'] as const;
+export const defaultReception = ['hops'] as const;
 const settings = Schema.Struct({
+  reception: Schema.optional(Schema.Array(Schema.Literals(receptionFields))),
   preset: Schema.Literals(['system', 'day', 'night', 'contrast', 'custom']),
   theme: portable,
   sidebarWidth: Schema.Int.check(Schema.isBetween({ minimum: 185, maximum: 360 })),
@@ -152,6 +155,7 @@ export function applyAppearance(value: Appearance, light: boolean) {
     contrastRatio(colors.canvas, '#ffffff') > contrastRatio(colors.canvas, '#000000')
       ? 'dark'
       : 'light';
+  root.dataset.reception = (value.reception ?? defaultReception).join(' ');
   root.dataset.density = value.theme.density;
   root.dataset.motion = value.theme.reducedMotion ? 'reduced' : 'system';
   if (root.dataset.clock !== value.theme.timestamps) {

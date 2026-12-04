@@ -134,6 +134,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
       .receive({
         reception: companionReception(frame.pathLength, frame.snr),
         conversation_id: channel.conversation_id,
+        group_digest: frame.groupDigest,
         frame_id: frameId,
         sender,
         text,
@@ -189,7 +190,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
           if (!entry || live.get(event.radioId) !== entry) return;
           entry.observing = true;
           entry.instrument.packet(event);
-          if (event.groupDigest && (await store.hearRepeat(event.radioId, event.groupDigest)))
+          if (event.groupReading && (await store.observeGroup(event.radioId, event.groupReading)))
             changed();
         },
         onDisconnect: () => {

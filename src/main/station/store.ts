@@ -12,6 +12,7 @@ import { identityStore } from './identityStore';
 import { incidentBook } from './incidentBook';
 import { makeInstrumentStore } from './instrumentStore';
 import { makeMediaStore } from './mediaStore';
+import { type AirReading, messageAir } from './messageAir';
 import { rememberReception } from './messageReception';
 import { packetQueries } from './packetStore';
 import { rememberLegacyChannelName } from './profileChannelNames';
@@ -432,6 +433,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     } satisfies StationMessage;
   }
 
+  const air = messageAir(sql);
   function receive(input: InboundMessage) {
     return transaction(() => {
       const destination = channel(input.conversation_id);
@@ -440,8 +442,12 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         input.conversation_id,
         input.frame_id,
       );
-      if (previous) return previous as unknown as StationMessage;
-      return append(destination, input.sender, input.text, input.timestamp, input.frame_id);
+      const message = previous
+        ? (previous as unknown as StationMessage)
+        : append(destination, input.sender, input.text, input.timestamp, input.frame_id);
+      if (input.group_digest)
+        matchAir(destination.radio_id, input.group_digest, message.message_id);
+      return message;
     });
   }
 
@@ -680,7 +686,9 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         ...(anchor ? (merged ? [anchor.timestamp, anchor.seq] : [anchor.seq]) : []),
         limit + 1,
       );
-    const messages = rows.slice(0, limit).map((row) => {
+    const page = rows.slice(0, limit);
+    const readings = air.summaries(page.map((row) => String(row.message_id)));
+    const messages = page.map((row) => {
       const {
         operation_id,
         command_id,
@@ -714,14 +722,17 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
                 ? {}
                 : { direct_receipt: { code, timeout_ms, round_trip_ms, observed_at } }),
             } as unknown as StationOperation);
+      const sample = readings.get(String(message.message_id));
       return {
         ...(message as unknown as StationMessage),
-        ...(rx_frame == null
+        ...(rx_frame == null && !sample
           ? {}
           : {
               reception: {
                 ...(typeof rx_hops === 'number' ? { hops: rx_hops } : {}),
                 ...(typeof rx_snr === 'number' ? { snr_db: rx_snr } : {}),
+                ...(rx_frame != null ? { heard_count: 1 } : {}),
+                ...sample,
               },
             }),
         conversation_id: conversationId,
@@ -907,26 +918,53 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     transaction(() => {
       const op = operation(id);
       sql('INSERT OR IGNORE INTO repeat_digest(digest,operation_id) VALUES(?,?)').run(digest, id);
-      // Distinct attempts can emit identical frames; either could account for an echo.
-      const matches = candidates(op.radio_id, digest);
-      if (matches.length > 1)
-        for (const match of matches) {
-          if (
-            match.state === 'dispatching' ||
-            match.state === 'quiet' ||
-            match.state === 'listening'
-          )
-            setState(match, 'incomplete');
-        }
+      matchAir(op.radio_id, digest, op.message_id);
     });
   }
 
-  function hearRepeat(radioId: string, digest: string) {
+  function matchAir(radioId: string, digest: string, messageId: string) {
+    const added = air.match(radioId, digest, messageId, now());
+    const owners = air.owners(radioId, digest);
+    const attempts = candidates(radioId, digest);
+    if (owners.length === 1 && attempts.length <= 1) return;
+    // A later inbox entry or send attempt can invalidate an earlier echo attribution.
+    for (const op of attempts) {
+      if (['dispatching', 'quiet', 'listening', 'heard'].includes(op.state))
+        setState(op, 'incomplete');
+    }
+    if (added && owners.length > 1) {
+      for (const owner of owners)
+        change(
+          'conversation.updated',
+          radioId,
+          String(owner.conversation_id),
+          String(owner.message_id),
+        );
+    }
+  }
+
+  function observeGroup(radioId: string, sample: AirReading) {
     return transaction(() => {
-      const matches = candidates(radioId, digest);
-      if (matches.length !== 1 || !transitions[matches[0].state].includes('heard')) return null;
-      return setState(matches[0], 'heard');
+      const row = air.observe(radioId, sample);
+      if (row)
+        change(
+          'conversation.updated',
+          radioId,
+          String(row.conversation_id),
+          String(row.message_id),
+        );
+      return Boolean((sample.relay && heardOperation(radioId, sample.digest)) || row);
     });
+  }
+  function heardOperation(radioId: string, digest: string) {
+    const matches = candidates(radioId, digest);
+    if (matches.length !== 1 || !transitions[matches[0].state].includes('heard')) return null;
+    const owners = air.owners(radioId, digest);
+    if (owners.length !== 1 || owners[0].message_id !== matches[0].message_id) return null;
+    return setState(matches[0], 'heard');
+  }
+  function hearRepeat(radioId: string, digest: string) {
+    return transaction(() => heardOperation(radioId, digest));
   }
 
   function attempts(messageId: string) {
@@ -1163,6 +1201,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     claimHandoff,
     transition,
     bindRepeat,
+    observeGroup,
     hearRepeat,
     recordStationChange: (radioId: string, deviceId: string) => {
       transaction(() => {

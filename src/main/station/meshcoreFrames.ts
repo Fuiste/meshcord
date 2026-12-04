@@ -126,7 +126,12 @@ interface ReceivedText {
 
 export type MeshcoreStationMessage = ReceivedText &
   (
-    | { readonly kind: 'channel'; readonly slot: number; readonly fingerprint: string }
+    | {
+        readonly kind: 'channel';
+        readonly slot: number;
+        readonly fingerprint: string;
+        readonly groupDigest?: string;
+      }
     | {
         readonly kind: 'unassigned';
         readonly slot: number;

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { Effect, type Scope } from 'effect';
 
+import { encodeMeshcoreGroupText } from '../../shared/meshcoreGroupText';
 import type { ContactPermission } from '../../shared/stationRadioAccess';
 import { companionScope } from './channelScope';
 import { setContactPermission } from './contactPermissions';
@@ -27,13 +28,14 @@ import {
 import { companionIdentity } from './meshcoreIdentity';
 import { decodeRadioMedia, meshcoreMediaTransport, type RadioMediaFrame } from './meshcoreMedia';
 import { remoteLease } from './meshcoreRemoteLease';
-import { meshcoreRxGroupDigest, meshcoreSentGroupDigest } from './meshcoreRepeat';
+import { groupReading, meshcoreSentGroupDigest } from './meshcoreRepeat';
 import { repeaterLink } from './meshcoreRepeater';
 import { roomLink } from './meshcoreRooms';
 import { channelRotation, nextInboxFrame, queuedSlot } from './meshcoreRotation';
 import { radioAdmin, selfQuery } from './meshcoreSettings';
 import { type MeshcoreRadioStats, pollMeshcoreStats } from './meshcoreStats';
 import type { MeshcoreByteTransport } from './meshcoreTransport';
+import type { AirReading } from './messageAir';
 
 export interface MeshcoreStationRxLog {
   readonly radioId: string;
@@ -42,6 +44,7 @@ export interface MeshcoreStationRxLog {
   readonly rssi: number;
   readonly raw: Uint8Array;
   readonly groupDigest?: string;
+  readonly groupReading?: AirReading;
 }
 
 export interface MeshcoreHandlers {
@@ -278,19 +281,34 @@ export async function connectMeshcoreTransport(
       if (frame[0] === 0x82) return handlers.onAck?.(decodeMeshcoreAck(frame, radioId, observedAt));
       if (frame[0] !== response.rxLog) {
         const message = decodeMessage(frame, radioId, channels, observedAt, transition);
-        if (!repeaters.text(message)) return handlers.onMessage(message);
+        if (!repeaters.text(message)) {
+          if (message.kind === 'channel' && message.textType === 0) {
+            const secret = secrets.get(message.slot);
+            if (secret) {
+              const groupDigest = createHash('sha256')
+                .update(encodeMeshcoreGroupText(secret, message.timestampSeconds, message.text))
+                .digest('hex');
+              return handlers.onMessage({ ...message, groupDigest });
+            }
+          }
+          return handlers.onMessage(message);
+        }
         return;
       }
       if (frame.length < 4) throw new Error('Truncated MeshCore RX log');
       if (handlers.onRxLog) {
         const raw = frame.subarray(3);
+        const snr = frame.readInt8(1) / 4,
+          rssi = frame.readInt8(2);
+        const reading = groupReading(raw, radioId, observedAt, snr, rssi);
         return handlers.onRxLog({
           radioId,
           observedAt,
-          snr: frame.readInt8(1) / 4,
-          rssi: frame.readInt8(2),
+          snr,
+          rssi,
           raw,
-          groupDigest: meshcoreRxGroupDigest(raw, radioId),
+          groupDigest: reading?.relay ? reading.digest : undefined,
+          groupReading: reading,
         });
       }
     };

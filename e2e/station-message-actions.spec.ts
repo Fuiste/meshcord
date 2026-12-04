@@ -6,6 +6,7 @@ import { join } from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
+import { encodeMeshcoreGroupText } from '../src/shared/meshcoreGroupText';
 import {
   authorizeE2eProfile,
   closeApp,
@@ -15,6 +16,7 @@ import {
   repoRoot,
 } from './electronApp';
 import { startMeshcoreRadio } from './fixtures/meshcore-radio';
+import { verifyStationWebLinks } from './fixtures/station-message-links';
 
 test('row actions transmit measured acknowledgements, replies and reactions to their selected conversation', async () => {
   test.setTimeout(90_000);
@@ -58,6 +60,24 @@ test('row actions transmit measured acknowledgements, replies and reactions to t
     const body = 'bridge observation';
     radio.receiveChannel(1, 'Juniper: ' + body, stamp, { snr: -4.5, hops: 2 });
     const row = page.locator('article[data-message-id]').filter({ hasText: body });
+    const reading = (field: string) => row.locator('[data-field="' + field + '"]');
+    await expect(reading('hops')).toHaveText('2 hops');
+    await expect(reading('snr')).toBeHidden();
+    await page.getByRole('button', { name: 'appearance', exact: true }).click();
+    await page.getByRole('checkbox', { name: /signal-to-noise/ }).check();
+    await page.getByRole('checkbox', { name: 'times heard' }).check();
+    await page.getByRole('checkbox', { name: /signal strength/ }).check();
+    await page.getByRole('button', { name: 'save appearance' }).click();
+    await expect(reading('snr')).toHaveText('snr -4.5 dB');
+    await expect(reading('heard')).toHaveText('heard 1×');
+    await expect(reading('rssi')).toHaveCount(0);
+    const payload = encodeMeshcoreGroupText(Buffer.alloc(16, 2), stamp, 'Juniper: ' + body);
+    radio.pushRxLog(Buffer.concat([Buffer.from([0x15, 2, 0x31, 0x32]), payload]), -4.5, -91);
+    await expect(reading('rssi')).toHaveText('rssi -91 dBm');
+    await expect(reading('heard')).toHaveText('heard 1×');
+    radio.pushRxLog(Buffer.concat([Buffer.from([0x15, 2, 0x31, 0x33]), payload]), -4.5, -93);
+    await expect(reading('heard')).toHaveText('heard 2×');
+    await expect(reading('rssi')).toHaveText('rssi -93 dBm');
     // Exercise the renderer, preload and guarded main handler without replacing the operator's clipboard.
     await app.app.evaluate(({ clipboard }) => {
       const recorder = clipboard as typeof clipboard & { fixtureMessage?: string };
@@ -131,6 +151,7 @@ test('row actions transmit measured acknowledgements, replies and reactions to t
         text: 'r:555d:00',
       });
     expect(radio.channelSends).toHaveLength(3);
+    await verifyStationWebLinks(app, radio);
   } finally {
     try {
       if (app) await closeApp(app);
