@@ -4,6 +4,10 @@ export async function verifyStationRepeater(page: Page) {
   await page.getByRole('button', { name: 'network', exact: true }).click();
   await page.getByRole('button', { name: 'Ridge Relay', exact: true }).click();
   const panel = page.getByRole('region', { name: 'repeater management' });
+  await panel.getByRole('button', { name: 'query public regions' }).click();
+  await expect(
+    panel.getByRole('list', { name: 'observed public regions' }).getByRole('listitem'),
+  ).toHaveText(['#valley', '#ridge']);
   await panel.getByLabel('repeater password').fill('fixture-admin');
   await panel.getByRole('button', { name: 'log in', exact: true }).click();
   await expect(panel).toContainText('access · admin');

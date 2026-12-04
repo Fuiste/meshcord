@@ -205,9 +205,9 @@ export function registerStationWindow() {
 
   ipcMain.handle(
     'station:media-list',
-    (event, profile: string, conversation: string, after?: string) => {
+    (event, profile: string, conversation: string, after?: string, sid?: number) => {
       guard(event);
-      return client.mediaList(profile, conversation, after);
+      return client.mediaList(profile, conversation, after, sid);
     },
   );
   ipcMain.handle('station:media-content', (event, profile: string, id: string) => {

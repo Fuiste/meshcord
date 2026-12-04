@@ -62,8 +62,8 @@ contextBridge.exposeInMainWorld('station', {
     ipcRenderer.invoke('station:apply-import', profile, id, capture, digest),
   exportProfile: (profile) => ipcRenderer.invoke('station:export-profile', profile),
   archive: (profile, kind, after) => ipcRenderer.invoke('station:archive', profile, kind, after),
-  mediaList: (profile, conversation, after) =>
-    ipcRenderer.invoke('station:media-list', profile, conversation, after),
+  mediaList: (profile, conversation, after, sid) =>
+    ipcRenderer.invoke('station:media-list', profile, conversation, after, sid),
   mediaContent: (profile, id) => ipcRenderer.invoke('station:media-content', profile, id),
   mediaRoute: (profile, radio) => ipcRenderer.invoke('station:media-route', profile, radio),
   contacts: (profile, radio, query) =>
