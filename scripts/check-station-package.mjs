@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -25,6 +25,70 @@ const cli = async (...args) =>
       )
     ).stdout,
   );
+
+async function verifyTerminalStation() {
+  const args = ['--profile', 'terminal'];
+  const child = spawn(
+    join(runtime, 'node.exe'),
+    [join(runtime, 'meshcord.cjs'), 'serve', ...args],
+    {
+      cwd: runtime,
+      env,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
+  const limit = 4096;
+  let diagnostics = Buffer.alloc(0);
+  const record = (chunk) => {
+    diagnostics = Buffer.concat([diagnostics, chunk.subarray(-limit)]).subarray(-limit);
+  };
+  child.stdout.on('data', record);
+  child.stderr.on('data', record);
+  child.once('error', (error) => record(Buffer.from(error.message)));
+  let exit;
+  const closed = new Promise((finish) => {
+    child.once('close', (code, signal) => {
+      exit = { code, signal };
+      finish(exit);
+    });
+  });
+  try {
+    const deadline = Date.now() + 25000;
+    let status;
+    while (!exit && Date.now() < deadline) {
+      try {
+        status = await cli('station', 'status', ...args);
+        break;
+      } catch (error) {
+        if (error.code !== 4) throw error;
+        await Promise.race([closed, delay(200)]);
+      }
+    }
+    assert.ok(status, 'bundled cli could not reach the terminal station');
+    assert.equal(status.api_version, 1);
+    assert.deepEqual(status.radios, []);
+    assert.equal((await cli('station', 'stop', ...args)).stopping, true);
+    assert.deepEqual(await Promise.race([closed, delay(10000, null, { ref: false })]), {
+      code: 0,
+      signal: null,
+    });
+    console.log('packaged terminal station started and stopped');
+  } catch (error) {
+    console.error(
+      'fixture terminal station:',
+      exit ?? 'still running',
+      diagnostics.toString('utf8'),
+    );
+    throw error;
+  } finally {
+    if (!exit) {
+      child.kill();
+      await closed;
+    }
+  }
+}
+
 let app;
 let opened = false;
 try {
@@ -56,6 +120,7 @@ try {
     options,
   );
   console.log('packaged native bindings loaded');
+  await verifyTerminalStation();
   app = await electron.launch({
     executablePath: join(appDirectory, 'meshcord.exe'),
     args: ['--user-data-dir=' + join(home, 'desktop')],
