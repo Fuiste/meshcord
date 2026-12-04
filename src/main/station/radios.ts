@@ -4,6 +4,7 @@ import { Effect, Exit, Scope, Semaphore } from 'effect';
 
 import { asFailure, StationFailure, stationIO } from './failure';
 import { startInstrument } from './instrumentCollector';
+import { authenticatedMediaFetch, makeMediaReceiver } from './mediaService';
 import { openMeshcoreSerial } from './meshcoreSerial';
 import type { MeshcoreHandlers } from './meshcoreSession';
 import {
@@ -15,6 +16,7 @@ import type { StationConversation, StationDevice } from './storeTypes';
 import type { StationStoreClient } from './storeWorker';
 
 export interface ConnectedRadio {
+  readonly media: ReturnType<typeof makeMediaReceiver>;
   readonly session: MeshcoreTcpSession;
   readonly device: StationDevice;
   readonly scope: Scope.Closeable;
@@ -40,6 +42,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     live.delete(entry.session.radioId);
     yield* Scope.close(entry.scope, Exit.void);
     yield* stationIO(() => store.interruptRadio(entry.session.radioId));
+    yield* stationIO(() => store.boardInterrupt(entry.session.radioId));
     yield* stationIO(() =>
       store.recordStationChange(entry.session.radioId, entry.device.device_id),
     );
@@ -63,6 +66,19 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
       )
       .digest('hex');
     if (frame.kind === 'direct') {
+      const request =
+        frame.textType === 0
+          ? authenticatedMediaFetch(frame.text, frame.peerPrefix, entry.session)
+          : undefined;
+      if (request && (await entry.media(entry, request, frame.peerPrefix))) return;
+      if (
+        frame.textType === 0 &&
+        frame.text.startsWith('cc1 ') &&
+        (await store.boardFromCompanion(frame.radioId, frame.peerPrefix, frame.text))
+      ) {
+        changed();
+        return;
+      }
       return store
         .receiveDirect({
           radio_id: frame.radioId,
@@ -102,6 +118,9 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     let lost = false;
     const open = Effect.gen(function* () {
       const handlers: MeshcoreHandlers = {
+        onMedia: async (frame) => {
+          if (entry && live.get(frame.radioId) === entry) await entry.media(entry, frame);
+        },
         onMessage: (frame) => entry && receive(entry, frame),
         onAck: async (event) => {
           if (!entry || live.get(event.radioId) !== entry) return;
@@ -166,6 +185,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
           message: 'companion disconnected during discovery',
         });
       entry = {
+        media: makeMediaReceiver(store, changed),
         session,
         device,
         scope: connection,

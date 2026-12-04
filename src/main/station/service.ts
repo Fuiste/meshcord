@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { Context, Effect, Layer, PubSub } from 'effect';
 
 import { STATION_API_VERSION, type StationCommand } from '../../shared/stationContract';
+import { makeBoards } from './boardService';
 import { asFailure, StationFailure, stationIO } from './failure';
+import { makeMediaCommands } from './mediaService';
 import { validateMeshcoreTcpTarget } from './meshcoreLink';
 import { listMeshcoreSerialPorts } from './meshcoreSerial';
 import { makeOutbox } from './outbox';
@@ -20,6 +22,8 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
   };
   const radios = yield* makeRadioRegistry(store, changed);
   const submit = makeOutbox(store, radios, changed);
+  const media = makeMediaCommands(store, radios, submit, changed);
+  const board = yield* makeBoards(store, radios, changed);
   const inventory = Effect.fn('Station.inventory')(function* () {
     const devices = yield* stationIO(() => store.devices());
     return { devices, radios: radios.list() };
@@ -34,6 +38,15 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
     request: StationCommand,
   ): Effect.fn.Return<unknown, StationFailure> {
     switch (request.kind) {
+      case 'board.enroll':
+      case 'board.fetch':
+      case 'board.create':
+      case 'board.reply':
+      case 'board.retry':
+        return yield* board(request);
+      case 'media.publish':
+      case 'media.fetch':
+        return yield* media(request);
       case 'chat.send':
       case 'chat.retry':
         return yield* submit(request);
@@ -94,7 +107,15 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
   const serialPorts = Effect.fn('Station.serialPorts')(function* () {
     return { ports: yield* stationIO(listMeshcoreSerialPorts) };
   });
-  return { store, wake, inventory, snapshot, command, serialPorts };
+  const mediaRoute = Effect.fn('Station.mediaRoute')(function* (radio: string) {
+    const entry = yield* radios.selected(radio);
+    return {
+      radio_id: radio,
+      ready: yield* stationIO(() => entry.session.mediaRoute()),
+      direct_confidentiality: 'unencrypted' as const,
+    };
+  });
+  return { store, wake, inventory, snapshot, command, serialPorts, mediaRoute };
 });
 
 export class Station extends Context.Service<

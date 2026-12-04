@@ -52,13 +52,16 @@ export async function stationQuery<T = unknown>(
 }
 
 export type StationChange = StationEvent | { kind: 'checkpoint'; cursor: string };
-const eventKinds = new Set([
-  'conversation.updated',
-  'message.created',
-  'operation.updated',
-  'station.updated',
-  'direct.unresolved',
-]);
+const eventKinds = {
+  'board.updated': true,
+  'media.updated': true,
+  'contacts.updated': true,
+  'conversation.updated': true,
+  'message.created': true,
+  'operation.updated': true,
+  'station.updated': true,
+  'direct.unresolved': true,
+} satisfies Record<StationEvent['kind'], boolean>;
 
 function decodeEvent(data: string, event: string, id: string): StationChange {
   const value: unknown = JSON.parse(data);
@@ -69,7 +72,7 @@ function decodeEvent(data: string, event: string, id: string): StationChange {
     event !== 'change' ||
     !('kind' in value) ||
     typeof value.kind !== 'string' ||
-    !eventKinds.has(value.kind) ||
+    !Object.hasOwn(eventKinds, value.kind) ||
     !('entity_id' in value) ||
     typeof value.entity_id !== 'string' ||
     !('radio_id' in value) ||

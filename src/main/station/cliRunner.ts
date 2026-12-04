@@ -8,6 +8,7 @@ import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
 import { cliHelp, CliUsageError, planCli } from './cliPlan';
 import { openStationApplication } from './http';
 import { acquireLocalStation, StationAlreadyRunningError } from './localServer';
+import { exportMedia, publishFile } from './mediaCli';
 import { stationDirectory } from './profile';
 import { runSpectrum } from './spectrumCli';
 
@@ -109,6 +110,34 @@ export async function runStationCli(
       return 0;
     }
     let result: unknown;
+    if (plan.action === 'media-export')
+      result = await exportMedia(dir, plan.id, plan.file, io.signal);
+    if (plan.action === 'media-publish') {
+      let radio = plan.radio;
+      if (!radio) {
+        const state = await snap();
+        if (state.radios.length !== 1)
+          throw new CliUsageError('select a radio with --radio <public key>');
+        radio = state.radios[0].radio_id;
+      }
+      const command = await publishFile(plan, radio, plan.commandId);
+      await line(io.err, 'command id ' + JSON.stringify(plan.commandId));
+      result = await stationQuery(dir, '/v1/commands', {
+        method: 'POST',
+        body: JSON.stringify(command),
+        signal: io.signal,
+      });
+    }
+    if (plan.action === 'scoped-query') {
+      let radio = plan.radio;
+      if (!radio) {
+        const state = await snap();
+        if (state.radios.length !== 1)
+          throw new CliUsageError('select a radio with --radio <public key>');
+        radio = state.radios[0].radio_id;
+      }
+      result = await stationQuery(dir, plan.path(radio), { signal: io.signal });
+    }
     if (plan.action === 'query') result = await stationQuery(dir, plan.path, { signal: io.signal });
     if (plan.action === 'mutate') {
       await line(io.err, 'command id ' + JSON.stringify(plan.commandId));

@@ -2,9 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 
 import { MS_PER_MINUTE } from '../../shared/timeConstants';
+import { makeBoardStore } from './boardStore';
 import { makeContactStore } from './contactStore';
 import { makeDirectReceipts } from './directReceipts';
 import { makeInstrumentStore } from './instrumentStore';
+import { makeMediaStore } from './mediaStore';
+import { searchMessages, type SearchPage } from './search';
 import { makeControlJournal } from './storeControl';
 import { initializeStore } from './storeSchema';
 import {
@@ -102,6 +105,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
   }
 
   let generation: string;
+  const { announceMedia, ...media } = makeMediaStore({ sql, transaction, channel, now, change });
   let instruments: ReturnType<typeof makeInstrumentStore>;
   try {
     initializeStore(db, randomUUID());
@@ -109,6 +113,18 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     instruments = makeInstrumentStore({ sql, transaction, now, generation });
     transaction(() => {
       instruments.recover();
+      if (!sql("SELECT 1 FROM metadata WHERE key='media_offers_indexed'").get()) {
+        for (const m of sql(
+          "SELECT conversation_id,sender,text,timestamp FROM message WHERE direction='inbound' AND (text GLOB 'VI1:*' OR text GLOB 'VE3:*') ORDER BY seq",
+        ).iterate())
+          announceMedia(
+            channel(String(m.conversation_id)),
+            String(m.sender),
+            String(m.text),
+            Number(m.timestamp),
+          );
+        sql("INSERT INTO metadata VALUES('media_offers_indexed','1')").run();
+      }
       sql('UPDATE contact_inventory SET verified=0').run();
       sql('DELETE FROM early_receipt').run();
       interrupt();
@@ -305,6 +321,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       conversation.conversation_id,
     );
     change('message.created', conversation.radio_id, conversation.conversation_id, id);
+    if (frame !== null) announceMedia(conversation, sender, text, timestamp);
     change(
       'conversation.updated',
       conversation.radio_id,
@@ -736,7 +753,23 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     append,
     change,
   });
+  const boards = makeBoardStore({
+    sql,
+    transaction,
+    now,
+    change: (radio, host) => {
+      change('board.updated', radio, null, host);
+    },
+  });
+  boards.boardInterrupt();
   return {
+    ...media,
+    ...boards,
+    boardFromCompanion: (radio: string, prefix: string, text: string) => {
+      const peer = directory.uniquePeer(radio, prefix);
+      return peer ? boards.boardFragment(radio, peer.public_key, text) : false;
+    },
+    search: (page: SearchPage) => searchMessages(sql, generation, page),
     getConversation: channel,
     contact: directory.contact,
     contacts: directory.contacts,

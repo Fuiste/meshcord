@@ -1,6 +1,8 @@
 import { parseArgs } from 'node:util';
 
 import type { StationCommand } from '../../shared/stationContract';
+import { boardUsage, planBoard } from './boardCli';
+import { type MediaFilePlan, mediaUsage, planMedia } from './mediaCli';
 import { validProfileName } from './profile';
 
 const options = {
@@ -8,6 +10,18 @@ const options = {
   window: { type: 'string' },
   search: { type: 'string' },
   located: { type: 'boolean' },
+  name: { type: 'string' },
+  subject: { type: 'string' },
+  section: { type: 'string' },
+  entry: { type: 'string' },
+  offset: { type: 'string' },
+  'allow-cleartext': { type: 'boolean' },
+  'serve-days': { type: 'string' },
+  kind: { type: 'string' },
+  mode: { type: 'string' },
+  measure: { type: 'string' },
+  caption: { type: 'string' },
+  conversation: { type: 'string' },
   radio: { type: 'string' },
   text: { type: 'string' },
   attempt: { type: 'string' },
@@ -24,7 +38,9 @@ const options = {
 export class CliUsageError extends Error {}
 
 type CommandPlan =
+  | MediaFilePlan
   | { action: 'serve' | 'help' }
+  | { action: 'scoped-query'; path: (radio: string) => string }
   | { action: 'query'; path: string }
   | {
       action: 'spectrum';
@@ -46,6 +62,7 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord radio disconnect --radio <key>      release a connected companion
   meshcord chat list                          list conversations and unread counts
   meshcord chat history <conversation>         read a page without marking it read
+  meshcord chat search <phrase>                search message text and senders
   meshcord chat send <conversation> --text <message>
   meshcord contacts list [--search <name>] [--located]
   meshcord contacts get <public-key>           inspect a contact and its conversation
@@ -62,6 +79,8 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord spectrum watch --ndjson              follow the selected receiver
   meshcord spectrum export --window 24h --ndjson
 
+${boardUsage}
+${mediaUsage}
   --profile <name>   select a local profile (default: default)
   --radio <key>      target the verified public key of the companion
   --command-id <id>  reuse this id to recover the same mutation after a lost reply
@@ -103,6 +122,8 @@ export function planCli(args: string[], newId: () => string) {
   const commandId = values['command-id'] ?? newId();
   const action = (): CommandPlan => {
     if (!area || values.help || area === 'help') return { action: 'help' };
+    if (area === 'media') return planMedia(verb, positionals.slice(2), values, commandId);
+    if (area === 'board') return planBoard(verb, positionals.slice(2), values, commandId);
     const command = verb ? area + ' ' + verb : area;
     const arities: Record<string, number> = {
       serve: 1,
@@ -118,6 +139,7 @@ export function planCli(args: string[], newId: () => string) {
       'radio add-tcp': 4,
       'radio connect': 3,
       'radio disconnect': 2,
+      'chat search': 3,
       'chat list': 2,
       'contacts list': 2,
       'contacts get': 3,
@@ -144,6 +166,7 @@ export function planCli(args: string[], newId: () => string) {
       'contacts get': ['radio'],
       'contacts refresh': ['radio', 'command-id'],
       'chat open-direct': ['radio', 'command-id'],
+      'chat search': ['radio', 'conversation', 'limit', 'before'],
       'chat history': ['limit', 'before'],
       'chat send': ['radio', 'text', 'command-id'],
       'chat retry': ['radio', 'attempt', 'command-id'],
@@ -211,6 +234,18 @@ export function planCli(args: string[], newId: () => string) {
         return { action: 'query', path: '/v1/radios' };
       case 'chat list':
         return { action: 'query', path: pathWithQuery('/v1/conversations', params) };
+      case 'chat search': {
+        if (values.before) params.set('before', values.before);
+        params.set('q', argument);
+        if (values.conversation) params.set('conversation', values.conversation);
+        return {
+          action: 'scoped-query',
+          path: (radio) => {
+            params.set('radio', radio);
+            return pathWithQuery('/v1/search', params);
+          },
+        };
+      }
       case 'chat history':
         if (values.before) params.set('before', values.before);
         return {

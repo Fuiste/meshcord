@@ -7,7 +7,7 @@ import { expect, it, vi } from 'vitest';
 
 import { startMeshcoreRadio } from '../../../e2e/fixtures/meshcore-radio';
 import type { StationCommand } from '../../shared/stationContract';
-import { stationQuery } from './clientApi';
+import { stationQuery, stationWatch } from './clientApi';
 import type { StationContact } from './contactStore';
 import { openStationApplication } from './http';
 import { acquireLocalStation } from './localServer';
@@ -32,6 +32,7 @@ it('imports the live directory, resolves incoming direct traffic, and follows an
     });
     const owner = await acquireLocalStation(profile, () => openStationApplication(profile, worker));
     release = () => owner.close();
+    const checkpoint = await stationQuery<{ cursor: string }>(profile, '/v1/snapshot?limit=1');
     const device = await command<{ device_id: string }>({
       kind: 'radio.add_tcp',
       command_id: 'device',
@@ -43,6 +44,16 @@ it('imports the live directory, resolves incoming direct traffic, and follows an
       command_id: 'connect',
       device_id: device.device_id,
     });
+    const changes = [];
+    for await (const update of stationWatch(
+      profile,
+      checkpoint.cursor,
+      AbortSignal.timeout(10000),
+    )) {
+      changes.push(update.kind);
+      if (update.kind === 'contacts.updated') break;
+    }
+    expect(changes).toContain('contacts.updated');
     const all = await stationQuery<{ contacts: StationContact[] }>(
       profile,
       '/v1/contacts?radio=' + radio_id + '&search=Fixture',

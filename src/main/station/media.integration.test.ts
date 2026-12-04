@@ -1,0 +1,164 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { build } from 'esbuild';
+import { expect, it, vi } from 'vitest';
+
+import { startMeshcoreRadio } from '../../../e2e/fixtures/meshcore-radio';
+import type { MediaArtifact } from '../../shared/meshcordMedia/station';
+import {
+  encodeData,
+  encodeFetch,
+  envelopeText,
+  parseData,
+  parseFetch,
+} from '../../shared/meshcordMedia/wire';
+import type { StationCommand } from '../../shared/stationContract';
+import { stationQuery } from './clientApi';
+import { openStationApplication } from './http';
+import { acquireLocalStation } from './localServer';
+import { exportMedia, publishFile } from './mediaCli';
+import type { StationConversation } from './storeTypes';
+
+it('gates media on radio2, serves advertised payload, resumes missing packets after restart, and opens the result offline', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'meshcord-media-proof-')),
+    profile = join(dir, 'profile'),
+    worker = join(dir, 'worker.cjs');
+  const fixture = await startMeshcoreRadio();
+  const key = 'ab' + '00'.repeat(31);
+  const open = () => acquireLocalStation(profile, () => openStationApplication(profile, worker));
+  let owner: Awaited<ReturnType<typeof open>> | undefined;
+  const send = <T>(command: StationCommand) =>
+    stationQuery<T>(profile, '/v1/commands', { method: 'POST', body: JSON.stringify(command) });
+  try {
+    await build({
+      entryPoints: ['src/main/station/storeWorkerEntry.ts'],
+      outfile: worker,
+      platform: 'node',
+      format: 'cjs',
+      bundle: true,
+    });
+    owner = await open();
+    const device = await send<{ device_id: string }>({
+      kind: 'radio.add_tcp',
+      host: '127.0.0.1',
+      port: fixture.port,
+      command_id: 'add',
+    });
+    const connect = (id: string) =>
+      send({ kind: 'radio.connect', device_id: device.device_id, command_id: id });
+    await connect('connect');
+    const peers = await stationQuery<{ conversations: StationConversation[] }>(
+      profile,
+      '/v1/conversations',
+    );
+    const conv = peers.conversations.find((c) => c.kind === 'channel' && c.channel_index === 0)!;
+    const list = () =>
+      stationQuery<{ artifacts: MediaArtifact[] }>(
+        profile,
+        '/v1/media?conversation=' + conv.conversation_id,
+      );
+    const publish = {
+      kind: 'media.publish' as const,
+      command_id: 'publish-failed',
+      radio_id: key,
+      conversation_id: conv.conversation_id,
+      media_kind: 'photo' as const,
+      mode: 40,
+      measure: 100,
+      caption: 'fixture',
+      body_base64: Buffer.from([1, 2, 3, 4]).toString('base64'),
+      serve_days: 7,
+      allow_cleartext: false,
+    };
+    await expect(send(publish)).rejects.toMatchObject({ code: 'unsupported' });
+    expect(fixture.channelSends).toHaveLength(0);
+    expect(fixture.mediaSends).toHaveLength(0);
+    fixture.setMediaRoute(true);
+    const tx = { ...publish, command_id: 'publish-ok' };
+    const published = await send<{ artifact_id: string }>(tx);
+    await expect(send(tx)).resolves.toEqual(published);
+    await vi.waitFor(() => {
+      expect(fixture.channelSends).toHaveLength(1);
+    });
+    const local = await stationQuery<MediaArtifact>(profile, '/v1/media/' + published.artifact_id);
+    fixture.receiveMedia(0, encodeFetch(local.sid, Buffer.alloc(32, 10)));
+    await vi.waitFor(() => {
+      expect(fixture.mediaSends.some((f) => parseData(f.bytes)?.sid === local.sid)).toBe(true);
+    });
+    const sid = 42;
+    fixture.receiveChannel(
+      0,
+      'Neighbor: ' +
+        envelopeText({
+          kind: 'photo',
+          sid,
+          mode: 40,
+          measure: 120,
+          packets: 2,
+          caption: 'incoming',
+        }),
+      111,
+    );
+    let incoming: MediaArtifact | undefined;
+    await vi.waitFor(async () => {
+      incoming = (await list()).artifacts.find((a) => a.sid === sid);
+      expect(incoming).toBeDefined();
+    });
+    const id = incoming!.artifact_id;
+    const fetch = (command_id: string) =>
+      send({
+        kind: 'media.fetch',
+        radio_id: key,
+        artifact_id: id,
+        allow_cleartext: false,
+        command_id,
+      });
+    await fetch('fetch1');
+    const first = Buffer.alloc(156, 7);
+    first[0] = 1;
+    fixture.receiveMedia(0, encodeData(sid, 0, first));
+    await vi.waitFor(async () => {
+      expect((await stationQuery<MediaArtifact>(profile, '/v1/media/' + id)).received).toBe(1);
+    });
+    await owner.close();
+    owner = await open();
+    await connect('connect-again');
+    fixture.setMediaRoute(false);
+    const count = fixture.mediaSends.length;
+    await expect(fetch('route-changed')).rejects.toMatchObject({ code: 'conflict' });
+    expect(fixture.mediaSends).toHaveLength(count);
+    fixture.setMediaRoute(true);
+    await fetch('resume');
+    expect(parseFetch(fixture.mediaSends.at(-1)!.bytes)).toMatchObject({ sid, indices: [1] });
+    fixture.receiveMedia(0, encodeData(sid, 1, Buffer.from([8, 9])));
+    const content = '/v1/media/' + id + '/content';
+    await vi.waitFor(async () => {
+      expect(await stationQuery(profile, content)).toMatchObject({
+        artifact: { status: 'available' },
+      });
+    });
+    await send({ kind: 'radio.disconnect', radio_id: key, command_id: 'detach' });
+    expect(await stationQuery(profile, content)).toMatchObject({
+      body_base64: Buffer.concat([first, Buffer.from([8, 9])]).toString('base64'),
+    });
+    expect(await fetch('already-complete')).toMatchObject({ state: 'available' });
+    const file = join(dir, 'saved.json');
+    const signal = new AbortController().signal;
+    await exportMedia(profile, id, file, signal);
+    await expect(exportMedia(profile, id, file, signal)).rejects.toMatchObject({ code: 'EEXIST' });
+    const portable = await publishFile(
+      { action: 'media-publish', conversation: conv.conversation_id, file, days: 2, allow: false },
+      key,
+      'reimport',
+    );
+    expect(portable.body_base64).toBe(
+      Buffer.concat([first, Buffer.from([8, 9])]).toString('base64'),
+    );
+  } finally {
+    await owner?.close();
+    await fixture.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 30000);

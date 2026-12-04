@@ -4,9 +4,11 @@ import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http
 import { Effect, ManagedRuntime, Option, PubSub } from 'effect';
 
 import { decodeStationCommand, type StationFailureCode } from '../../shared/stationContract';
+import { boardQuery } from './boardApi';
 import { contactQuery } from './contactHttp';
 import { StationFailure, stationIO } from './failure';
 import { instrumentQuery } from './instrumentApi';
+import { mediaQuery } from './mediaApi';
 import { Station } from './service';
 import type { StationEvent } from './storeTypes';
 
@@ -41,9 +43,9 @@ async function body(request: IncomingMessage) {
     if (!(bytes instanceof Uint8Array)) throw bad('expected a byte stream');
     const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     size += data.length;
-    if (size > 16 * 1024) {
+    if (size > 64 * 1024) {
       request.resume();
-      throw bad('command exceeds 16 kib');
+      throw bad('command exceeds 64 kib');
     }
     chunks.push(data);
   }
@@ -55,6 +57,7 @@ async function body(request: IncomingMessage) {
   }
   const command = decodeStationCommand(input);
   if (!command) throw bad('invalid station command');
+  if (command.kind !== 'media.publish' && size > 16 * 1024) throw bad('command exceeds 16 kib');
   return command;
 }
 
@@ -157,6 +160,41 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
   }
   if (path === '/v1/contacts' || path.startsWith('/v1/contacts/')) {
     json(res, 200, yield* contactQuery(url));
+    return;
+  }
+  if (path === '/v1/boards' || path.startsWith('/v1/boards/')) {
+    json(res, 200, yield* boardQuery(url));
+    return;
+  }
+  if (path === '/v1/media' || path.startsWith('/v1/media/')) {
+    json(res, 200, yield* mediaQuery(url));
+    return;
+  }
+  const summary = /^\/v1\/conversations\/([\w.:-]{1,128})$/.exec(path);
+  if (summary) {
+    if (url.searchParams.size) return yield* bad('conversation lookup takes no query parameters');
+    json(res, 200, yield* stationIO(() => station.store.getConversation(summary[1])));
+    return;
+  }
+  if (path === '/v1/search') {
+    const p = yield* Effect.try({
+      try: () => query(url, ['radio', 'q', 'conversation', 'before', 'limit']),
+      catch: () => bad('invalid search parameters'),
+    });
+    if (!p.radio_id) return yield* bad('select a radio to search');
+    json(
+      res,
+      200,
+      yield* stationIO(() =>
+        station.store.search({
+          radio_id: p.radio_id!,
+          query: url.searchParams.get('q') ?? '',
+          conversation_id: url.searchParams.get('conversation') ?? undefined,
+          before: p.before,
+          limit: p.limit,
+        }),
+      ),
+    );
     return;
   }
   const allowed =

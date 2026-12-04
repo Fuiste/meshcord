@@ -80,7 +80,7 @@ export async function readMeshcoreContacts(
   return Array.from(contacts.values());
 }
 
-export function sendMeshcoreDirect(
+export async function sendDirectTextOnLane(
   link: MeshcoreLink,
   publicKey: string,
   text: string,
@@ -98,31 +98,38 @@ export function sendMeshcoreDirect(
     return Promise.reject(
       new MeshcoreCompanionError({ code: 'invalid', message: 'Invalid MeshCore direct message' }),
     );
-  return link.serialize(async () => {
-    // Firmware addresses direct text by six bytes. Check its current complete address book
-    // inside this reservation before handing it an irreversible RF command.
-    const prefix = publicKey.slice(0, 12);
-    const candidates = (await readMeshcoreContacts(link)).filter((contact) =>
-      contact.publicKey.startsWith(prefix),
-    );
-    if (candidates.length !== 1 || candidates[0].publicKey !== publicKey)
-      throw new MeshcoreCompanionError({
-        code: 'rejected',
-        message: 'MeshCore contact is missing or its address prefix is ambiguous',
-      });
-    const command = Buffer.alloc(13 + Buffer.byteLength(text));
-    command[0] = 2;
-    command.writeUInt32LE(timestampSeconds, 3);
-    Buffer.from(prefix, 'hex').copy(command, 7);
-    command.write(text, 13);
-    const sent = await link.request(command, (code) => code === 6, true);
-    if (sent.length < 10)
-      throw new MeshcoreCompanionError({
-        code: 'unknown',
-        message: 'Radio accepted the direct message but omitted its receipt',
-      });
-    return { ackCode: sent.readUInt32LE(2), timeoutMs: sent.readUInt32LE(6), flood: sent[1] === 1 };
-  });
+  // Firmware addresses direct text by six bytes. Check its current complete address book
+  // inside this reservation before handing it an irreversible RF command.
+  const prefix = publicKey.slice(0, 12);
+  const candidates = (await readMeshcoreContacts(link)).filter((contact) =>
+    contact.publicKey.startsWith(prefix),
+  );
+  if (candidates.length !== 1 || candidates[0].publicKey !== publicKey)
+    throw new MeshcoreCompanionError({
+      code: 'rejected',
+      message: 'MeshCore contact is missing or its address prefix is ambiguous',
+    });
+  const command = Buffer.alloc(13 + Buffer.byteLength(text));
+  command[0] = 2;
+  command.writeUInt32LE(timestampSeconds, 3);
+  Buffer.from(prefix, 'hex').copy(command, 7);
+  command.write(text, 13);
+  const sent = await link.request(command, (code) => code === 6, true);
+  if (sent.length < 10)
+    throw new MeshcoreCompanionError({
+      code: 'unknown',
+      message: 'Radio accepted the direct message but omitted its receipt',
+    });
+  return { ackCode: sent.readUInt32LE(2), timeoutMs: sent.readUInt32LE(6), flood: sent[1] === 1 };
+}
+
+export function sendMeshcoreDirect(
+  link: MeshcoreLink,
+  publicKey: string,
+  text: string,
+  timestampSeconds: number,
+) {
+  return link.serialize(() => sendDirectTextOnLane(link, publicKey, text, timestampSeconds));
 }
 
 export function decodeMeshcoreAck(frame: Buffer, radioId: string, observedAt: number): MeshcoreAck {
