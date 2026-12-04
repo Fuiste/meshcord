@@ -5,6 +5,29 @@ import { openStationStore } from './store';
 const radio = '01'.repeat(32),
   other = '02'.repeat(32),
   key = 'a3'.repeat(32);
+
+it.each([
+  { callsign: 'ce\u009bdar', role: 'logistics' },
+  { callsign: 'cedar', role: 'log\u0085istics' },
+])('rejects c1 controls in team callsigns and roles without saving the member', (fields) => {
+  const store = openStationStore(':memory:');
+  try {
+    expect(() =>
+      store.directoryCommand({
+        kind: 'team.save',
+        command_id: 'save',
+        unit_id: 7,
+        is_self: false,
+        expected_revision: 0,
+        ...fields,
+      }),
+    ).toThrow(expect.objectContaining({ code: 'invalid_input' }));
+    expect(store.teamMembers(false).members).toEqual([]);
+  } finally {
+    store.close();
+  }
+});
+
 it('keeps friends radio-scoped and uses revisions to preserve independently edited contact cards', () => {
   const store = openStationStore(':memory:');
   const save = {

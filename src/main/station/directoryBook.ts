@@ -104,10 +104,7 @@ export function directoryBook({ sql, transaction, change }: Deps) {
         const revision = cmd.expected_revision + 1;
         switch (cmd.kind) {
           case 'team.save': {
-            const hasControl = Array.from(cmd.callsign + cmd.role).some(
-              (c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127,
-            );
-            if (!cmd.callsign.trim() || hasControl)
+            if (!cmd.callsign.trim() || /\p{Cc}/u.test(cmd.callsign + cmd.role))
               throw new StationStoreError('invalid_input', 'invalid callsign or role');
             if (
               cmd.is_self &&
