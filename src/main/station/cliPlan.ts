@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 
 import type { reportDraft } from '../../shared/mecp/reportDraft';
+import { isChannelScope } from '../../shared/stationChannelScope';
 import type { StationCommand } from '../../shared/stationContract';
 import { boardUsage, planBoard } from './boardCli';
 import { directoryUsage, planDirectory } from './directoryCli';
@@ -23,6 +24,7 @@ const options = {
   role: { type: 'string' },
   self: { type: 'boolean' },
   'on-roster': { type: 'boolean' },
+  scope: { type: 'string' },
   profile: { type: 'string', default: 'default' },
   digest: { type: 'string' },
   window: { type: 'string' },
@@ -126,7 +128,7 @@ ${incidentUsage}
   meshcord chat list                          list conversations and unread counts
   meshcord chat history <conversation>         read a page without marking it read
   meshcord chat search <phrase>                search message text and senders
-  meshcord chat send <conversation> --text <message>
+  meshcord chat send <conversation> --text <message> [--scope <default|unscoped|#region>]
   meshcord contacts list [--search <name>] [--located]
   meshcord contacts get <public-key>           inspect a contact and its conversation
   meshcord contacts refresh                    read the selected companion's address book
@@ -299,7 +301,7 @@ export function planCli(args: string[], newId: () => string) {
       'room forget': ['radio', 'command-id'],
       'room leave': ['radio', 'command-id'],
       'chat history': ['limit', 'before'],
-      'chat send': ['radio', 'text', 'command-id'],
+      'chat send': ['radio', 'text', 'command-id', 'scope'],
       'chat retry': ['radio', 'attempt', 'command-id'],
       'chat read': ['radio', 'through', 'command-id'],
       'radio add-ble': ['command-id'],
@@ -539,6 +541,9 @@ export function planCli(args: string[], newId: () => string) {
         };
       case 'chat send': {
         const text = required(values.text, '--text');
+        const channel_scope = values.scope === 'default' ? undefined : values.scope;
+        if (channel_scope !== undefined && !isChannelScope(channel_scope))
+          throw new CliUsageError('choose default, unscoped, or a #region up to 31 utf-8 bytes');
         return {
           action: 'mutate',
           needsRadio: true,
@@ -548,6 +553,7 @@ export function planCli(args: string[], newId: () => string) {
             radio_id,
             conversation_id: argument,
             text,
+            ...(channel_scope ? { channel_scope } : {}),
           }),
         };
       }

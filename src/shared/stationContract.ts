@@ -3,6 +3,7 @@ import { Option, Schema } from 'effect';
 import { MediaFetch, MediaPublish } from './meshcordMedia/station';
 import { BluetoothAddress } from './stationBluetooth';
 import { BoardCommand } from './stationBoards';
+import { ChannelScope } from './stationChannelScope';
 import { DirectoryCommand } from './stationDirectory';
 import { IdentityCommand } from './stationIdentity';
 import { IncidentCommand } from './stationIncidents';
@@ -25,6 +26,7 @@ export const StationSend = Schema.Struct({
   kind: Schema.Literal('chat.send'),
   conversation_id: identifier,
   text: Schema.NonEmptyString.check(Schema.isMaxLength(255)),
+  channel_scope: Schema.optional(ChannelScope),
 });
 export type StationSendCommand = typeof StationSend.Type;
 

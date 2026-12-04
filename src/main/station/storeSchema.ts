@@ -74,7 +74,7 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  const latestVersion = 17;
+  const latestVersion = 18;
   if (schema?.user_version === latestVersion) return;
   if (
     !schema ||
@@ -135,6 +135,8 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     if (schema.user_version < 15) db.exec(directorySchema);
     if (schema.user_version < 16) db.exec(incidentSchema);
     if (schema.user_version < 17) db.exec(identitySchema);
+    if (schema.user_version < 18)
+      db.exec('ALTER TABLE message ADD COLUMN channel_scope TEXT; PRAGMA user_version=18;');
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
