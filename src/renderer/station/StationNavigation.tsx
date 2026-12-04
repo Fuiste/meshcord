@@ -1,6 +1,6 @@
 import './navigation.css';
 
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { StationIcon, type StationMark } from './StationIcon';
 
@@ -98,12 +98,10 @@ export function StationNavigation({
   profile,
   page,
   open,
-  children,
 }: {
   profile: string;
   page: Destination;
   open: (target: ToolTarget) => void;
-  children: ReactNode;
 }) {
   const [pins, setPins] = useState(() => defaultPins(profile));
   const [opened, setOpened] = useState(false);
@@ -183,7 +181,6 @@ export function StationNavigation({
       {destinations
         .filter((target) => !core(target) && (pins.includes(target) || page === target))
         .map(destinationButton)}
-      {children}
       {opened && (
         <dialog
           ref={dialog}

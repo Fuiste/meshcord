@@ -25,8 +25,11 @@ export async function verifyNavigation(
   capture: (name: string) => Promise<void>,
 ) {
   const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-  await tool(page, 'packet inspector');
+  const traffic = page.getByRole('button', { name: /^open packet inspector ·/ });
+  await expect(traffic).toHaveAccessibleName(/\d+ packets in the last minute/);
+  await traffic.click();
   const inspect = page.getByRole('button', { name: /inspect packet/ }).first();
+  await expect(inspect).toHaveCSS('font-family', /mono|consolas/i);
   await inspect.click();
   await expect(page.getByLabel('received bytes')).toBeVisible();
   await capture('station-monitor');

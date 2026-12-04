@@ -22,6 +22,7 @@ import { type Destination, StationNavigation, type ToolTarget } from './StationN
 import { StationNetwork } from './StationNetwork';
 import { StationRooms } from './StationRooms';
 import { StationSchedules } from './StationSchedules';
+import { StationTraffic } from './StationTraffic';
 
 type WithoutId<T> = T extends StationCommand ? Omit<T, 'command_id'> : never;
 export type RunCommand = (input: WithoutId<StationCommand>) => Promise<boolean>;
@@ -329,7 +330,8 @@ function StationSession({
             setTool(target);
             setPage(target.page);
           }}
-        >
+        />
+        <div className="station-header-actions">
           <MessageSearch
             api={api}
             profile={profile}
@@ -339,8 +341,23 @@ function StationSession({
               openConversation(hit.conversation_id, hit);
             }}
           />
-        </StationNavigation>
-        <div className="station-header-actions">
+          {!connection && snapshot.radios[0] && (
+            <StationTraffic
+              key={snapshot.radios[0].radio_id}
+              api={api}
+              profile={profile}
+              radio={snapshot.radios[0].radio_id}
+              open={() => {
+                setTool({
+                  page: 'monitor',
+                  label: 'packet inspector',
+                  terms: '',
+                  monitor: 'packets',
+                });
+                setPage('monitor');
+              }}
+            />
+          )}
           <button
             className="station-status"
             onClick={switchProfile}

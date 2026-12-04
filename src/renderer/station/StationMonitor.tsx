@@ -32,7 +32,7 @@ const time = new Intl.DateTimeFormat(undefined, {
 });
 export function StationMonitor({ api, profile, snapshot, initialView }: Props) {
   const choices = radioChoices(snapshot);
-  const [chosen, setChosen] = useState('');
+  const [chosen, setChosen] = useState(snapshot.radios[0]?.radio_id ?? '');
   const radio = choices.has(chosen) ? chosen : (choices.keys().next().value ?? '');
   const [view, setView] = useState<Reading['view']>(initialView ?? (radio ? 'packets' : 'station'));
   const [refresh, setRefresh] = useState(0);
@@ -172,9 +172,14 @@ export function StationMonitor({ api, profile, snapshot, initialView }: Props) {
                           {time.format(p.observed_at)}
                         </button>
                       </td>
-                      <td>{p.payload?.toLowerCase() ?? 'unparsed'}</td>
+                      <td
+                        className="monitor-kind"
+                        data-payload={p.payload?.toLowerCase() ?? 'unparsed'}
+                      >
+                        {p.payload?.toLowerCase() ?? 'unparsed'}
+                      </td>
                       <td>{p.route?.toLowerCase() ?? 'unknown'}</td>
-                      <td>{p.rssi_dbm} dbm</td>
+                      <td className="monitor-signal">{p.rssi_dbm} dBm</td>
                       <td>{p.bytes}</td>
                     </tr>
                   ))}
@@ -285,7 +290,7 @@ export function StationMonitor({ api, profile, snapshot, initialView }: Props) {
                   {reading.data.events.map((e) => (
                     <tr key={e.seq}>
                       <td>{e.seq}</td>
-                      <td>{e.kind}</td>
+                      <td className="monitor-kind">{e.kind}</td>
                       <td title={e.radio_id ?? undefined}>
                         {e.radio_id?.slice(0, 12) ?? 'station'}
                       </td>

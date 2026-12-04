@@ -93,3 +93,60 @@
   margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
+
+.monitor-table,
+.monitor-edges,
+.station-monitor pre {
+  font:
+    0.84rem/1.5 'Cascadia Mono',
+    Consolas,
+    ui-monospace,
+    monospace;
+  font-variant-numeric: tabular-nums;
+}
+.monitor-table {
+  background: var(--panel);
+  border-block: 1px solid var(--rule);
+}
+.monitor-table th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  text-transform: uppercase;
+  letter-spacing: 0.075em;
+  font-size: 0.7rem;
+}
+.monitor-table td,
+.monitor-table th {
+  padding: 0.34rem 0.7rem;
+}
+.monitor-table td:first-child {
+  color: var(--muted);
+}
+.monitor-table button {
+  font: inherit;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+  padding: 0.13rem 0;
+}
+.monitor-table tr[aria-current='true'],
+.monitor-table tbody tr:hover {
+  background: var(--row);
+}
+.monitor-table .monitor-kind {
+  color: var(--accent);
+}
+.monitor-table .monitor-kind[data-payload='advert'],
+.monitor-table .monitor-kind[data-payload='path'] {
+  color: var(--muted);
+}
+.monitor-table .monitor-kind[data-payload='ack'] {
+  color: var(--ink);
+}
+.monitor-table .monitor-kind[data-payload='unparsed'] {
+  color: var(--alert);
+}
+.monitor-table .monitor-signal {
+  white-space: nowrap;
+}
