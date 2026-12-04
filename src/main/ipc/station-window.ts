@@ -124,6 +124,15 @@ export function registerStationWindow() {
   );
   registerStationTransfers(guard);
   registerMapPack(guard);
+  ipcMain.handle('station:identity-backups', (event, profile: string) => {
+    guard(event);
+    return client.identityBackups(profile);
+  });
+  ipcMain.handle('station:inspect-identity', (event, profile: string, device: string) => {
+    guard(event);
+    return client.inspectIdentity(profile, device);
+  });
+
   registerStationNotifications(guard, client);
   ipcMain.handle('station:rooms', (event, profile: string, radio: string, after?: string) => {
     guard(event);

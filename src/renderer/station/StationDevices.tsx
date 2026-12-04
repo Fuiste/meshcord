@@ -6,6 +6,7 @@ import type { RadioSettings } from '../../shared/stationSettings';
 import { BluetoothDevices } from './BluetoothDevices';
 import { deviceName } from './radioChoices';
 import type { ReadDeviceSetting } from './StationFirmwareSettings';
+import { type IdentityActions, StationIdentity } from './StationIdentity';
 import { StationRadioSettings } from './StationRadioSettings';
 import { describeFailure, type RunCommand } from './StationWorkspace';
 
@@ -16,9 +17,11 @@ export function StationDevices({
   listPorts,
   discover,
   readSettings,
+  identities,
   readDevice,
 }: {
   snapshot: StationDesktopSnapshot;
+  identities: IdentityActions;
   disabled: boolean;
   run: RunCommand;
   listPorts: () => Promise<StationSerialPorts>;
@@ -60,6 +63,15 @@ export function StationDevices({
                   disabled={disabled}
                   read={readSettings}
                   readDevice={readDevice}
+                  run={run}
+                />
+              )}
+              {d.radio_id && (
+                <StationIdentity
+                  device={d.device_id}
+                  radio={radio?.radio_id}
+                  actions={identities}
+                  disabled={disabled}
                   run={run}
                 />
               )}

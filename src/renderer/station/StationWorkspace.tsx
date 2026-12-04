@@ -455,6 +455,11 @@ function StationSession({
           listPorts={() => api.ports(profile)}
           discover={() => api.bluetooth(profile)}
           readSettings={readSettings}
+          identities={{
+            list: () => api.identityBackups(profile),
+            inspect: (device) => api.inspectIdentity(profile, device),
+          }}
+
           readDevice={readDevice}
         />
       ) : null}

@@ -584,3 +584,47 @@ textarea::placeholder {
     display: none;
   }
 }
+
+/* Electron's 200% zoom makes the minimum window narrower than a phone. */
+@media (max-width: 300px) {
+  .station-header,
+  .station-chat-head {
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    padding: 0.35rem 0.5rem;
+  }
+  .station-header-actions {
+    max-width: 100%;
+    margin-inline-start: auto;
+  }
+  .station-chat-head > div {
+    flex: 0 0 100%;
+    order: -1;
+  }
+  .station-chat-head button {
+    max-width: 100%;
+    padding: 0.25rem 0.4rem;
+  }
+  .station-transcript {
+    padding-inline: 0.5rem;
+    scrollbar-gutter: auto;
+    min-height: 4.5rem;
+  }
+  .station-compose {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin: 0.35rem 0.5rem;
+    gap: 0.25rem;
+  }
+  .station-compose textarea {
+    flex: 0 0 100%;
+    width: 100%;
+  }
+  .station-compose button {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .station-chat {
+    overflow-y: auto;
+  }
+}
