@@ -1,5 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
+import { instrumentSchema } from './instrumentStore';
+
 // This database has its own filename and version history, independent of the desktop import source.
 const versionOne = `
   CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -59,8 +61,8 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  if (schema?.user_version === 2) return;
-  if (schema?.user_version !== 0 && schema?.user_version !== 1)
+  if (schema?.user_version === 3) return;
+  if (schema?.user_version !== 0 && schema?.user_version !== 1 && schema?.user_version !== 2)
     throw new Error('Unsupported station database version');
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -68,7 +70,8 @@ export function initializeStore(db: DatabaseSync, generation: string) {
       db.exec(versionOne);
       db.prepare("INSERT INTO metadata(key,value) VALUES('generation',?)").run(generation);
     }
-    db.exec(`
+    if (schema.user_version < 2)
+      db.exec(`
       CREATE TABLE control (
         command_id TEXT PRIMARY KEY, payload TEXT NOT NULL,
         state TEXT NOT NULL CHECK (state IN ('pending','complete','failed')),
@@ -83,6 +86,8 @@ export function initializeStore(db: DatabaseSync, generation: string) {
       DROP TABLE previous_change_log;
       PRAGMA user_version=2;
     `);
+    db.exec(instrumentSchema);
+    db.exec('PRAGMA user_version=3');
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

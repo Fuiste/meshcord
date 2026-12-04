@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 
 import { MS_PER_MINUTE } from '../../shared/timeConstants';
+import { makeInstrumentStore } from './instrumentStore';
 import { makeControlJournal } from './storeControl';
 import { initializeStore } from './storeSchema';
 import {
@@ -87,10 +88,13 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
   }
 
   let generation: string;
+  let instruments: ReturnType<typeof makeInstrumentStore>;
   try {
     initializeStore(db, randomUUID());
     generation = String(sql("SELECT value FROM metadata WHERE key='generation'").get()?.value);
+    instruments = makeInstrumentStore({ sql, transaction, now, generation });
     transaction(() => {
+      instruments.recover();
       interrupt();
       sql(
         "UPDATE control SET state='failed',code='outcome_unknown',message='Station restarted before command completion' WHERE state='pending'",
@@ -656,6 +660,13 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
 
   return {
     ...makeControlJournal({ sql, transaction, register: registerDevice, markRead }),
+    instrumentStart: instruments.instrumentStart,
+    instrumentObserve: instruments.instrumentObserve,
+    instrumentObserveBatch: instruments.instrumentObserveBatch,
+    instrumentStatus: instruments.instrumentStatus,
+    instrumentHistory: instruments.instrumentHistory,
+    instrumentHistogram: instruments.instrumentHistogram,
+    instrumentWatch: instruments.instrumentWatch,
     saveChannel,
     reconcileChannels,
     saveDevice,
