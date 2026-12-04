@@ -7,6 +7,10 @@ directories:
 files:
   - dist/**/*
   - dist-electron/**/*
+  - '!dist-electron/station{,/**/*}'
+  - '!dist-electron/station-windows{,/**/*}'
+  - '!dist-electron/runtime-cache{,/**/*}'
+  - '!dist-electron/standalone{,/**/*}'
   - node_modules/**/*
   - package.json
 asarUnpack:

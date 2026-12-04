@@ -101,7 +101,7 @@ describe('packaged sidecar resources', () => {
 });
 
 describe('windows native addon packaging', () => {
-  it('includes native bindings and excludes local MSBuild intermediates', () => {
+  it('packages legacy app files and native bindings while excluding other build outputs', () => {
     const config = doMergeConfigs([yaml.load(readFileSync('electron-builder.yml', 'utf8'))]);
     const info = {
       projectDir: projectRoot,
@@ -121,6 +121,14 @@ describe('windows native addon packaging', () => {
       filters.some((filter) => filter(path.join(projectRoot, file), { isDirectory: () => false }));
     expect(inApp('dist/renderer/index.html')).toBe(true);
     expect(inApp('dist-electron/main/index.js')).toBe(true);
+    for (const output of [
+      'station/meshcord.cjs',
+      'station-windows/x64/node.exe',
+      'runtime-cache/node-win-x64.zip',
+      'standalone/app/package.json',
+    ]) {
+      expect(inApp('dist-electron/' + output), output).toBe(false);
+    }
     expect(inApp('src/renderer/index.tsx')).toBe(false);
     expect(inApp('.npmrc')).toBe(false);
 
