@@ -4,6 +4,7 @@ import type { MediaDesktopApi } from './meshcordMedia/station';
 import type { StationContactPage, StationContactQuery } from './stationContacts';
 import type { StationCommand } from './stationContract';
 import type { DirectoryDesktop } from './stationDirectory';
+import type { IncidentDesktopApi } from './stationIncidents';
 import type { ReceiverStudy, WindowSpan } from './stationInstruments';
 import type { InterchangeApi } from './stationInterchange';
 import type { MapPackApi } from './stationMapPack';
@@ -63,6 +64,7 @@ export const StationSerialPorts = Schema.Struct({
 });
 export type StationSerialPorts = typeof StationSerialPorts.Type;
 export const StationDesktopSnapshot = Schema.Struct({
+  incident_revision: Schema.optional(Schema.Int),
   directory_revision: Schema.optional(nullable),
   api_version: Schema.Literal(1),
   cursor: Schema.String,
@@ -117,6 +119,7 @@ export interface StationDesktopApi
   extends
     MonitorDesktopApi,
     DirectoryDesktop,
+    IncidentDesktopApi,
     InterchangeApi,
     MapPackApi,
     ScheduleDesktopApi,

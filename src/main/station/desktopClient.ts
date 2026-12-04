@@ -25,6 +25,7 @@ import {
 import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
 import { desktopBoards } from './desktopBoards';
 import { desktopDirectory } from './desktopDirectory';
+import { desktopIncidents } from './desktopIncidents';
 import { desktopMonitor } from './desktopMonitor';
 import { desktopSchedules } from './desktopSchedules';
 import { stationDirectory, validProfileName } from './profile';
@@ -127,6 +128,7 @@ export function createDesktopClient(
     ...desktopMonitor(profilePath),
     ...desktopDirectory(profilePath),
     ...desktopSchedules(profilePath),
+    ...desktopIncidents(profilePath),
     snapshot: getSnapshot,
     async conversation(profile: string, id: string) {
       if (typeof id !== 'string' || !/^[\w.:-]{1,128}$/.test(id))

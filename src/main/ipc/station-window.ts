@@ -121,6 +121,21 @@ export function registerStationWindow() {
   );
   registerStationTransfers(guard);
   registerMapPack(guard);
+  ipcMain.handle(
+    'station:incidents',
+    (event, profile: string, radio: string, closed: boolean, before?: number) => {
+      guard(event);
+      return client.incidents(profile, radio, closed, before);
+    },
+  );
+  ipcMain.handle(
+    'station:incident',
+    (event, profile: string, radio: string, id: string, before?: number) => {
+      guard(event);
+      return client.incident(profile, radio, id, before);
+    },
+  );
+
   ipcMain.handle('station:export-selection', async (event, profile: string, input: unknown) => {
     guard(event);
     const parent = BrowserWindow.fromWebContents(event.sender);

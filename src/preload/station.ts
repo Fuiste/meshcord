@@ -3,6 +3,11 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { StationDesktopApi } from '../shared/stationDesktop';
 
 contextBridge.exposeInMainWorld('station', {
+  incidents: (profile, radio, closed, before) =>
+    ipcRenderer.invoke('station:incidents', profile, radio, closed, before),
+  incident: (profile, radio, id, before) =>
+    ipcRenderer.invoke('station:incident', profile, radio, id, before),
+
   exportSelection: (profile, target) =>
     ipcRenderer.invoke('station:export-selection', profile, target),
   mapPack: (profile) => ipcRenderer.invoke('station:map-pack', profile),
