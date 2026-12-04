@@ -1,0 +1,83 @@
+.station-incidents {
+  padding: clamp(1rem, 3vw, 2.5rem);
+  overflow: auto;
+  min-height: 0;
+  color: var(--ink);
+  width: 100%;
+}
+.station-incidents header,
+.incident-actions,
+.station-incidents form,
+.station-incidents nav {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.station-incidents header {
+  justify-content: space-between;
+}
+.station-incidents nav {
+  margin: 0.7rem 0 1.4rem;
+}
+.incident-grid {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  gap: 1.5rem;
+}
+.incident-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.incident-list button {
+  text-align: start;
+  display: grid;
+  gap: 0.2rem;
+  overflow-wrap: anywhere;
+}
+.station-incidents h1,
+.station-incidents h2,
+.station-incidents h3 {
+  margin: 0;
+}
+.station-incidents section {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.station-incidents dl,
+.station-incidents ol {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0;
+}
+.station-incidents dt,
+.station-incidents time,
+.incident-list small {
+  color: var(--muted);
+}
+.station-incidents dd {
+  margin: 0;
+}
+.station-incidents form {
+  margin: 1.25rem 0;
+}
+.station-incidents input {
+  max-width: 100%;
+}
+.station-incidents li {
+  list-style: none;
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+@media (max-width: 760px) {
+  .incident-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .incident-list {
+    max-height: 15rem;
+    overflow: auto;
+  }
+}

@@ -2,6 +2,8 @@ import './reportComposer.css';
 
 import { useEffect, useRef, useState } from 'react';
 
+import { getByteLength } from '../../shared/mecp/engine';
+import { chatPacketBudget } from '../../shared/mecp/reportDraft';
 import { parseEnvelope } from '../../shared/meshcordMedia/wire';
 import type {
   StationDesktopApi,
@@ -41,9 +43,11 @@ export function StationChat({
   radio,
   cursor,
   disabled,
+  stationOffline,
   run,
   back,
   searchHit,
+  visible,
 }: {
   api: StationDesktopApi;
   profile: string;
@@ -51,16 +55,17 @@ export function StationChat({
   radio: string | undefined;
   cursor: string;
   disabled: boolean;
+  stationOffline: boolean;
   run: RunCommand;
   back: () => void;
   searchHit: StationSearchHit | null;
+  visible: boolean;
 }) {
   const draftKey = 'meshcord.station.draft.' + profile + '.' + conversation.conversation_id;
   const direct = conversation.kind === 'direct';
   const room = conversation.peer_type === 3;
   const role = conversation.room_role;
-  const writable =
-    !direct || conversation.peer_type === 1 || (room && (role === 'readwrite' || role === 'admin'));
+  const writable = !room || role === 'readwrite' || role === 'admin';
   const time = useClockFormat();
   const marker = direct ? '@' : '#';
   const [draft, setDraft] = useState(() => localStorage.getItem(draftKey) ?? '');
@@ -74,6 +79,7 @@ export function StationChat({
   const latest = before ? '' : cursor;
   const id = conversation.conversation_id;
   useEffect(() => {
+    if (!visible) return;
     let current = true;
     void api
       .history(profile, id, before)
@@ -96,16 +102,18 @@ export function StationChat({
     return () => {
       current = false;
     };
-  }, [api, profile, id, before, latest, draftKey]);
+  }, [api, profile, id, before, latest, draftKey, visible]);
   useEffect(() => {
     const transcript = list.current;
-    if (transcript && !before && follow.current) transcript.scrollTop = transcript.scrollHeight;
-  }, [history, before]);
+    if (visible && transcript && !before && follow.current)
+      transcript.scrollTop = transcript.scrollHeight;
+  }, [history, before, visible]);
   const newest = history?.messages[0]?.message_id;
   useEffect(() => {
     const transcript = list.current;
     if (
       !transcript ||
+      !visible ||
       !newest ||
       before ||
       disabled ||
@@ -151,6 +159,7 @@ export function StationChat({
     id,
     newest,
     run,
+    visible,
   ]);
   const messages = history ? [...history.messages].reverse() : [];
   const viewingMatch = !!searchHit && before === searchHit.message_id;
@@ -159,7 +168,10 @@ export function StationChat({
   useEffect(() => {
     if (history && viewingMatch) highlighted.current?.scrollIntoView({ block: 'nearest' });
   }, [history, viewingMatch]);
-  const canSend = !!radio && conversation.active && !disabled && writable;
+  const canTransmit = !!radio && conversation.active && writable && !stationOffline;
+  const budget = chatPacketBudget(direct, radio);
+  const bytes = getByteLength(draft.trim());
+  const canSend = canTransmit && !disabled && bytes <= budget;
   const save = (text: string) => {
     setDraft(text);
     // An explicitly cleared draft must stay empty when imported history is loaded again.
@@ -181,7 +193,7 @@ export function StationChat({
     }
   }
   return (
-    <section className="station-chat">
+    <section className="station-chat" data-conversation-id={id}>
       <header className="station-chat-head">
         <button className="station-back" onClick={back}>
           ‹ conversations
@@ -223,6 +235,20 @@ export function StationChat({
             mark read
           </button>
         )}
+        <button
+          disabled={disabled}
+          aria-pressed={!!conversation.muted}
+          onClick={async () => {
+            await run({
+              kind: 'chat.mute',
+              radio_id: conversation.radio_id,
+              conversation_id: id,
+              muted: !conversation.muted,
+            });
+          }}
+        >
+          {conversation.muted ? 'unmute conversation' : 'mute conversation'}
+        </button>
       </header>
       <div
         className="station-transcript"
@@ -286,6 +312,7 @@ export function StationChat({
             <article
               key={m.message_id}
               className="station-message"
+              data-message-id={m.message_id}
               data-grouped={grouped}
               ref={viewingMatch && searchHit?.message_id === m.message_id ? highlighted : undefined}
               data-match={viewingMatch && searchHit?.message_id === m.message_id ? true : undefined}
@@ -325,7 +352,7 @@ export function StationChat({
                   {states[evidence.state] ?? evidence.state} · attempt {evidence.attempt}
                   {evidence.state === 'quiet' && (
                     <button
-                      disabled={!canSend}
+                      disabled={!canTransmit || disabled}
                       onClick={async () => {
                         await run({
                           kind: 'chat.retry',
@@ -344,18 +371,20 @@ export function StationChat({
           );
         })}
       </div>
-      <StationMedia
-        key={draftKey + String(mediaSelection)}
-        api={api}
-        profile={profile}
-        radioId={conversation.radio_id}
-        conversationId={id}
-        direct={direct}
-        canPublish={canSend}
-        cursor={cursor}
-        selection={mediaSelection}
-        select={setMediaSelection}
-      />
+      {visible && (
+        <StationMedia
+          key={draftKey + String(mediaSelection)}
+          api={api}
+          profile={profile}
+          radioId={conversation.radio_id}
+          conversationId={id}
+          direct={direct}
+          canPublish={canTransmit}
+          cursor={cursor}
+          selection={mediaSelection}
+          select={setMediaSelection}
+        />
+      )}
       {conversation.active && writable && (
         <StationReportComposer
           draft={draft}
@@ -397,6 +426,11 @@ export function StationChat({
           send
         </button>
       </form>
+      {bytes >= budget - 20 && (
+        <p className="station-compose-note" role="status">
+          {bytes} / {budget} bytes{bytes > budget ? ' · shorten this message to send' : ''}
+        </p>
+      )}
       {(!radio || !conversation.active || !writable) && (
         <p className="station-compose-note">
           {!conversation.active

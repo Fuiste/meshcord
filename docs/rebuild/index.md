@@ -1,10 +1,19 @@
 # meshcord rebuild wiki
 
-**design proposal for review.** the first release delivers an electron desktop app, a command-line client and the headless meshcore station they share. this wiki describes the proposed rebuild. for instructions for the installed preview, use the [current operator guide](../meshcore.md).
+meshcord runs a meshcore station that keeps receiving after you close the desktop. the electron app and cli share its radios, conversations and send history. this wiki covers the rebuild branch. the released 1.x app has a [separate operator guide](../meshcore.md).
 
 start with the [product requirements](prd.md). the first acceptance test is simple: send from the desktop, watch the attempt from the cli, close both clients, receive a reply, then reopen either client to the same history.
 
-to exercise the source implementation, follow [run the station preview](station-preview.md).
+to try the rebuild, [build the windows preview](windows-package.md), [connect from the desktop](station-desktop.md), or [start a station from the terminal](station-preview.md).
+
+| i want to…                                         | guide                                                                                                                      |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| bring over cascadia or meshcord 1.x history        | [preview the import and rehearse rollback](profile-migration.md)                                                           |
+| send a voice clip, photo or recurring message      | [mediamesh](station-media.md) · [scheduled broadcasts](station-broadcasts.md)                                              |
+| find a contact, build a roster or follow a report  | [network and map](station-contacts.md) · [friends and teams](station-directory.md) · [incident desk](station-incidents.md) |
+| change a radio channel or inspect a repeater       | [companion settings](station-radio-settings.md) · [repeater administration](station-repeaters.md)                          |
+| protect a radio identity or check a firmware image | [identity backup and recovery](radio-identity.md) · [firmware maintenance](firmware-maintenance.md)                        |
+| change the code or evaluate a release              | [maintainer guide](maintaining.md) · [feature coverage](station-coverage.md) · [verification](verification.md)             |
 
 | design question                                                        | page                                                          |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------- |
@@ -23,19 +32,19 @@ to exercise the source implementation, follow [run the station preview](station-
 - give the operator a useful tuned-channel instrument even when the radio supplies only packet observations. surface measured floor, airtime or richer history when the hardware can substantiate it.
 - prepare the contract for remote use. additional clients, network listening and frequency sweeps have separate future qualification gates.
 
-## review the proposed desktop
+## see the desktop
 
-![proposed night-theme channel with a quiet send and its attempt inspector](assets/chat-study.png)
+![the standalone desktop showing a channel and its send history](assets/station-chat.png)
 
-the [desktop design](desktop.md) includes three studies using fictional stations and readings. inspect a send attempt in [night chat](assets/chat-study.png), select a measured packet in the [daylight spectrum view](assets/spectrum-study.png), or preview a theme in [appearance settings](assets/appearance-study.png). compare them with the [released chat workspace](../images/meshcord-workspace.png).
+the [desktop walkthrough](station-desktop.md) uses screenshots from the running app with a simulated companion. see the [appearance controls](assets/station-appearance.png), [receiver history](assets/station-spectrum.png) and [offline map](assets/station-map-pack.png). the [design guide](desktop.md) preserves the original studies and the rationale for navigation, themes and delivery evidence.
 
-## decisions still to validate
+## release qualification
 
-| question                                                       | evidence needed                                                                                                        | decision point                        |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| which native serial and bluetooth backends will ship?          | enumerate, pair, transfer, unplug and reconnect on the target os using a stock companion and a media-capable companion | before replacing the current driver   |
-| what telemetry can each supported model and firmware provide?  | capability probes, wire captures, known-value replay, and an independent receive test                                  | before exposing each spectrum metric  |
-| do the data and rendering budgets hold on the release machine? | reproducible archive, concurrent desktop and cli, before/after traces and the two p95 gates                            | before default profile cutover        |
-| can existing operators move safely?                            | repeated imports, identity-specific reconciliation, pending receipt recovery and a rehearsed rollback                  | before distributing the new installer |
+| question                                                        | evidence needed                                                                                                                                 | decision point                         |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| which physical serial and bluetooth combinations are qualified? | test enumeration, pairing, transfer, unplug and reconnect on the named stock companion and media-capable companion                              | before claiming support for that model |
+| what telemetry can each supported model and firmware provide?   | capability probes, wire captures, known-value replay, and an independent receive test                                                           | before exposing each spectrum metric   |
+| do the budgets hold on the release artifact?                    | reproduce the [recorded worker and desktop gates](verification.md#recorded-checks) with the candidate package                                   | before default profile cutover         |
+| can existing operators move safely?                             | repeat the [1.1.1 rollback rehearsal](profile-migration.md#backup-and-rollback) and compare identity-scoped counts, drafts and pending receipts | before distributing the new installer  |
 
 record subsequent design decisions beside the owning page. a proposal becomes a supported capability when the release verification record identifies its build, platform, hardware and passing evidence.

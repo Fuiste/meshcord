@@ -29,4 +29,6 @@ export creates a new portable file and preserves an existing destination. publis
 
 ## verification
 
+direct media can go to a chat contact or a room where the current radio session has write access. leaving a room stops further packets in an active transfer. repeater administrator credentials only grant management access. the station checks the destination again before handing an announcement or payload to the companion.
+
 the station integration fixture exercises route refusal, command replay, serving a published photo, a transfer interrupted by station restart and offline retrieval. the desktop fixture exercises a received voice announcement, a fetch and decoding through the bundled codec2 worker. qualifying interoperability on physical companions requires an independent receiver and a radio2-only route. [release verification](verification.md)

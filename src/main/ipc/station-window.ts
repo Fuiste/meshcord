@@ -7,11 +7,13 @@ import type { BoardSection } from '../../shared/stationBoardDesktop';
 import type { WindowSpan } from '../../shared/stationInstruments';
 import { ExportSelection } from '../../shared/stationInterchange';
 import type { RepeaterCommand } from '../../shared/stationRepeater';
+import type { RoomCommand } from '../../shared/stationRooms';
 import { createDesktopClient, stationLauncher } from '../station/desktopClient';
 import { selectionFile, writeSelection } from '../station/interchange';
 import { stationDirectory } from '../station/profile';
 import { assertIpcSender } from '../validate-ipc-sender';
 import { registerMapPack } from './station-map-pack';
+import { registerStationNotifications } from './station-notifications';
 import { registerStationTransfers } from './station-profile-transfer';
 
 /** Only the isolated station window can operate this bridge. No HTTP paths or credentials cross it. */
@@ -122,6 +124,37 @@ export function registerStationWindow() {
   );
   registerStationTransfers(guard);
   registerMapPack(guard);
+  registerStationNotifications(guard, client);
+  ipcMain.handle('station:rooms', (event, profile: string, radio: string, after?: string) => {
+    guard(event);
+    return client.roomHosts(profile, radio, after);
+  });
+  ipcMain.handle('station:room-operation', (event, profile: string, id: string) => {
+    guard(event);
+    return client.roomOperation(profile, id);
+  });
+  ipcMain.handle(
+    'station:room-action',
+    (event, profile: string, command: RoomCommand, password?: string) => {
+      guard(event);
+      return client.roomAction(profile, command, password);
+    },
+  );
+
+  ipcMain.handle(
+    'station:incidents',
+    (event, profile: string, radio: string, closed: boolean, before?: number) => {
+      guard(event);
+      return client.incidents(profile, radio, closed, before);
+    },
+  );
+  ipcMain.handle(
+    'station:incident',
+    (event, profile: string, radio: string, id: string, before?: number) => {
+      guard(event);
+      return client.incident(profile, radio, id, before);
+    },
+  );
   ipcMain.handle('station:repeater-role', (event, profile: string, radio: string, peer: string) => {
     guard(event);
     return client.repeaterRole(profile, radio, peer);

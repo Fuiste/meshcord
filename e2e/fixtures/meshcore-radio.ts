@@ -8,6 +8,7 @@ export async function startMeshcoreRadio(selfId = 171) {
   const directSends: { prefix: string; text: string }[] = [];
   const chatContacts = new Map<string, string>();
   const repeaterKeys = new Set<string>();
+  const repeaterPath = new Map<string, number>();
   let becomeRepeaterAfterLookup: string | null = null;
   const remoteSettings = new Map<string, string>([
     ['name', 'Fixture Ridge'],
@@ -151,7 +152,11 @@ export async function startMeshcoreRadio(selfId = 171) {
               Buffer.concat([
                 Buffer.from([3]),
                 key,
-                Buffer.from([room ? 3 : repeaterKeys.has(key.toString('hex')) ? 2 : 1, 0, 0]),
+                Buffer.from([
+                  room ? 3 : repeaterKeys.has(key.toString('hex')) ? 2 : 1,
+                  0,
+                  repeaterPath.get(key.toString('hex')) ?? 0,
+                ]),
                 Buffer.alloc(64),
                 text(name, 32),
                 Buffer.alloc(16),
@@ -386,6 +391,28 @@ export async function startMeshcoreRadio(selfId = 171) {
               ]),
           );
           break;
+        case 57: {
+          const peer = command.subarray(1, 33);
+          const expectedReturn =
+            repeaterPath.get(peer.toString('hex')) === 1
+              ? Buffer.from([0x41, 0x21, 0x22])
+              : Buffer.from([0]);
+          if (
+            !repeaterKeys.has(peer.toString('hex')) ||
+            command[33] !== 1 ||
+            !command.subarray(34).equals(expectedReturn)
+          ) {
+            send(Buffer.from([1, 2]));
+            break;
+          }
+          send(Buffer.concat([Buffer.from([6, 0]), u32(725), u32(1000)]));
+          const push = (tag: number, regions: string) =>
+            Buffer.concat([Buffer.from([0x8c, 0]), u32(tag), u32(1234), Buffer.from(regions)]);
+          send(push(0, 'wrong'));
+          send(push(888, 'wrong'));
+          send(push(725, '*,valley,#ridge,valley,$private'));
+          break;
+        }
         case 52: {
           const key = command.subarray(2);
           if (command[1] !== 0 || !repeaterKeys.has(key.toString('hex'))) {
@@ -482,6 +509,9 @@ export async function startMeshcoreRadio(selfId = 171) {
     },
     channelSends,
     directSends,
+    setRepeaterOutbound(key: string, path: number) {
+      repeaterPath.set(key, path);
+    },
     addRepeater(id: number, name: string) {
       const key = publicKey(id).toString('hex');
       repeaterKeys.add(key);

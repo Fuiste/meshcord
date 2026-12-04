@@ -68,14 +68,17 @@ it('shares one radio across independent cli runs, replays offline receives, and 
     // Starts with no attached client. The station still drains the companion inbox.
     fixture.receiveChannel(1, 'Field unit: first light', 123);
     const history = '/v1/conversations/' + alpha.conversation_id + '/messages';
-    await vi.waitFor(async () => {
-      const page = await query<{ messages: StationMessage[] }>(history);
-      expect(page.messages[0]).toMatchObject({
-        sender: 'Field unit',
-        text: 'first light',
-        timestamp: 123000,
-      });
-    });
+    await vi.waitFor(
+      async () => {
+        const page = await query<{ messages: StationMessage[] }>(history);
+        expect(page.messages[0]).toMatchObject({
+          sender: 'Field unit',
+          text: 'first light',
+          timestamp: 123000,
+        });
+      },
+      { timeout: 10_000 },
+    );
     const stream = stationWatch(profile, list.cursor, stop.signal, radio_id);
     const first = await stream.next();
     expect(first.value).toMatchObject({

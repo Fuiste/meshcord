@@ -1,0 +1,368 @@
+import { useEffect, useRef, useState } from 'react';
+
+import type { StationDesktopApi, StationDesktopSnapshot } from '../../shared/stationDesktop';
+import type { RoomDirectory, RoomOperation } from '../../shared/stationRoomDesktop';
+import { radioChoices } from './radioChoices';
+import { describeFailure } from './StationWorkspace';
+
+interface RoomProps {
+  api: StationDesktopApi;
+  profile: string;
+  openThread: (id: string) => void;
+}
+const roleNames = {
+  readonly: 'read only',
+  readwrite: 'read and write',
+  admin: 'administrator',
+} as const;
+
+export function StationRooms({
+  api,
+  profile,
+  snapshot,
+  radioId,
+  openThread,
+}: RoomProps & { snapshot: StationDesktopSnapshot; radioId?: string }) {
+  const choices = radioChoices(snapshot);
+  const [choice, setChoice] = useState('');
+  const radio = [choice, radioId, ...choices.keys()].find((id) => id && choices.has(id));
+  return (
+    <main className="station-profile">
+      <header>
+        <p>network</p>
+        <h1>rooms</h1>
+      </header>
+      {radio ? (
+        <>
+          <label>
+            room radio
+            <select
+              value={radio}
+              onChange={(event) => {
+                setChoice(event.target.value);
+              }}
+            >
+              {[...choices].map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name} · {id.slice(0, 12)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <RoomHosts
+            key={radio}
+            api={api}
+            profile={profile}
+            radio={radio}
+            live={snapshot.radios.some((r) => r.radio_id === radio)}
+            cursor={snapshot.cursor}
+            openThread={openThread}
+          />
+        </>
+      ) : (
+        <p>connect a meshcore companion to discover room hosts.</p>
+      )}
+    </main>
+  );
+}
+
+function RoomHosts({
+  api,
+  profile,
+  radio,
+  live,
+  cursor,
+  openThread,
+}: RoomProps & { radio: string; live: boolean; cursor: string }) {
+  const [page, setPage] = useState<RoomDirectory | null>(null),
+    [hostKey, setHostKey] = useState('');
+  const [pages, setPages] = useState<string[]>([]),
+    [failure, setFailure] = useState('');
+  const after = pages.at(-1);
+  useEffect(() => {
+    let current = true;
+    void api
+      .roomHosts(profile, radio, after)
+      .then((next) => {
+        if (current) {
+          setPage(next);
+          setFailure('');
+        }
+      })
+      .catch((cause: unknown) => {
+        if (current) setFailure(describeFailure(cause));
+      });
+    return () => {
+      current = false;
+    };
+  }, [api, profile, radio, cursor, after]);
+  const host = page?.hosts.find((h) => h.peer_key === hostKey);
+  const membership = page?.memberships.find((m) => m.peer_key === hostKey);
+  return (
+    <section>
+      <h2>room hosts</h2>
+      {failure && <p role="alert">{failure}</p>}
+      {page?.hosts.length === 0 && (
+        <p>
+          no saved room hosts on this page. refresh contacts in network to discover nearby hosts.
+        </p>
+      )}
+      {!!page?.hosts.length && (
+        <label>
+          room host
+          <select
+            value={host?.peer_key ?? ''}
+            onChange={(event) => {
+              setHostKey(event.target.value);
+            }}
+          >
+            <option value="">choose a room host</option>
+            {page.hosts.map((row) => (
+              <option value={row.peer_key} key={row.peer_key}>
+                {row.name || 'unnamed host'} · {row.peer_key.slice(0, 12)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="board-actions">
+        {pages.length > 0 && (
+          <button
+            onClick={() => {
+              setPages((p) => p.slice(0, -1));
+            }}
+          >
+            previous hosts
+          </button>
+        )}
+        {page?.next && (
+          <button
+            onClick={() => {
+              setPages((p) => [...p, page.next!]);
+            }}
+          >
+            more hosts
+          </button>
+        )}
+      </div>
+      {host && (
+        <RoomMembership
+          key={host.peer_key}
+          api={api}
+          profile={profile}
+          radio={radio}
+          host={host}
+          role={membership?.role}
+          live={live}
+          openThread={openThread}
+        />
+      )}
+    </section>
+  );
+}
+
+function RoomMembership({
+  api,
+  profile,
+  radio,
+  host,
+  role,
+  live,
+  openThread,
+}: RoomProps & {
+  radio: string;
+  host: RoomDirectory['hosts'][number];
+  role?: keyof typeof roleNames;
+  live: boolean;
+}) {
+  const key = ['meshcord.station.room', profile, radio, host.peer_key].join('.');
+  const [operation, setOperation] = useState(() => localStorage.getItem(key) ?? '');
+  const [result, setResult] = useState<RoomOperation | null>(null),
+    [working, setWorking] = useState(false),
+    [failure, setFailure] = useState('');
+  const [query, setQuery] = useState(0),
+    [watching, setWatching] = useState(false);
+  const password = useRef<HTMLInputElement>(null);
+  const [remember, setRemember] = useState(false);
+  useEffect(() => {
+    if (!operation) return;
+    let active = true,
+      timer: ReturnType<typeof setTimeout> | undefined;
+    async function inspect() {
+      try {
+        const row = await api.roomOperation(profile, operation);
+        if (!active) return;
+        setResult(row);
+        if (!row) {
+          setFailure('the station has no receipt for this request. you can submit it again.');
+          setWatching(false);
+          return;
+        }
+        setFailure('');
+        setWatching(row.state === 'pending');
+        if (row.state === 'pending') timer = setTimeout(() => void inspect(), 800);
+      } catch (cause) {
+        // catch-no-log-ok operation identifiers are recoverable and the operator can check again
+        if (active) {
+          setFailure(describeFailure(cause));
+          setWatching(false);
+        }
+      }
+    }
+    void inspect();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [operation, api, profile, query]);
+  const act = async (join: boolean, mode?: 'saved' | 'forget') => {
+    if (working || watching) return;
+    const id = crypto.randomUUID();
+    const secret = join ? (password.current?.value ?? '') : undefined;
+    if (secret && (new TextEncoder().encode(secret).length > 15 || secret.includes('\0'))) {
+      setFailure('password must fit 15 utf-8 bytes');
+      return;
+    }
+    if (password.current) password.current.value = '';
+    setWorking(true);
+    setFailure('');
+    setResult(null);
+    localStorage.setItem(key, id);
+    try {
+      await api.roomAction(
+        profile,
+        {
+          ...(mode === 'forget'
+            ? { kind: 'room.forget' as const }
+            : join
+              ? {
+                  kind: 'room.login' as const,
+                  credential_mode:
+                    mode === 'saved'
+                      ? ('saved' as const)
+                      : remember
+                        ? ('remember' as const)
+                        : undefined,
+                }
+              : { kind: 'room.leave' as const }),
+          command_id: id,
+          radio_id: radio,
+          peer_key: host.peer_key,
+        },
+        secret,
+      );
+    } catch (cause) {
+      // catch-no-log-ok display admission failures and reconcile against the journal
+      setFailure(describeFailure(cause));
+    } finally {
+      setWorking(false);
+      setWatching(true);
+      setOperation(id);
+    }
+  };
+  const id = host.conversation_id ?? result?.result?.conversation_id;
+  const locked = working || watching || !live || !host.active;
+  return (
+    <div className="profile-preview">
+      <h3>{host.name}</h3>
+      <p>
+        <code>{host.peer_key}</code>
+      </p>
+      <p>{live ? (role ? 'joined · ' + roleNames[role] : 'not joined') : 'radio offline'}</p>
+      {!role && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void act(true);
+          }}
+        >
+          <label>
+            room password
+            <input
+              ref={password}
+              type="password"
+              autoComplete="off"
+              maxLength={15}
+              disabled={locked}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={remember}
+              disabled={locked}
+              onChange={(e) => {
+                setRemember(e.target.checked);
+              }}
+            />{' '}
+            remember and rejoin on this computer
+          </label>
+          <p>use a guest password or leave blank if the host allows guest access.</p>
+          <button disabled={locked} className="station-primary">
+            join room
+          </button>
+        </form>
+      )}
+      {host.remembered && (
+        <div className="board-actions">
+          {!role && (
+            <button disabled={locked} onClick={() => void act(true, 'saved')}>
+              join with saved password
+            </button>
+          )}
+          <button disabled={working || watching} onClick={() => void act(false, 'forget')}>
+            forget saved password
+          </button>
+        </div>
+      )}
+      {role && (
+        <button disabled={locked} onClick={() => void act(false)}>
+          leave room
+        </button>
+      )}
+      {id && (
+        <button
+          onClick={() => {
+            openThread(id);
+          }}
+        >
+          open room chat
+        </button>
+      )}
+      {(working || watching) && <p role="status">awaiting room receipt…</p>}
+      {result?.state === 'complete' && (
+        <p role="status">
+          {result.result?.forgotten
+            ? 'saved password forgotten'
+            : result.result?.remembered === false
+              ? 'login confirmed · windows could not save this password'
+              : result.result?.joined
+                ? 'login confirmed'
+                : 'leave confirmed'}
+        </p>
+      )}
+      {result?.state === 'failed' && <p role="alert">{result.message || 'room action failed'}</p>}
+      {failure && (
+        <p role="alert">
+          {failure}{' '}
+          {operation && (
+            <button
+              disabled={working || watching}
+              onClick={() => {
+                setQuery((q) => q + 1);
+              }}
+            >
+              check receipt
+            </button>
+          )}
+        </p>
+      )}
+      {operation && (
+        <details>
+          <summary>operation receipt</summary>
+          <code>{operation}</code>
+        </details>
+      )}
+    </div>
+  );
+}

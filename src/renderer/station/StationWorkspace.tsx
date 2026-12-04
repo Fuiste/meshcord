@@ -7,28 +7,20 @@ import type {
   StationSearchHit,
 } from '../../shared/stationDesktop';
 import { AppearanceControl } from './AppearanceControl';
+import { ConversationDirectory } from './ConversationDirectory';
 import { MessageSearch } from './MessageSearch';
+import { notificationChanges, notificationPolicy } from './notificationPolicy';
 import { ProfileTransfer } from './ProfileTransfer';
 import { ReceiverStudy } from './ReceiverStudy';
 import { StationBoards } from './StationBoards';
 import { StationChat } from './StationChat';
 import { StationDevices } from './StationDevices';
+import { StationIncidents } from './StationIncidents';
 import { StationMonitor } from './StationMonitor';
+import { type Destination, StationNavigation, type ToolTarget } from './StationNavigation';
 import { StationNetwork } from './StationNetwork';
+import { StationRooms } from './StationRooms';
 import { StationSchedules } from './StationSchedules';
-
-const destinations = [
-  'chat',
-  'boards',
-  'network',
-  'map',
-  'spectrum',
-  'radios',
-  'profile',
-  'broadcasts',
-  'monitor',
-] as const;
-type Destination = (typeof destinations)[number];
 
 type WithoutId<T> = T extends StationCommand ? Omit<T, 'command_id'> : never;
 export type RunCommand = (input: WithoutId<StationCommand>) => Promise<boolean>;
@@ -45,10 +37,40 @@ export function StationWorkspace({ api }: { api: StationDesktopApi }) {
   const [session, setSession] = useState<{
     profile: string;
     snapshot: StationDesktopSnapshot;
+    destination?: Destination;
   } | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
   const appearanceProfile = session?.profile ?? (localStorage.getItem(profileKey) || 'default');
+  const opening = useRef(false);
+  const openProfile = useCallback(
+    async (name: string, destination?: Destination) => {
+      if (opening.current) return;
+      opening.current = true;
+      setWorking(true);
+      setError('');
+      try {
+        const snapshot = await api.open(name);
+        localStorage.setItem(profileKey, name);
+        setSession({ profile: name, snapshot, destination });
+      } catch (cause) {
+        // catch-no-log-ok the chooser displays the station error and lets the operator retry
+        setError(describeFailure(cause));
+      } finally {
+        opening.current = false;
+        setWorking(false);
+      }
+    },
+    [api],
+  );
+  useEffect(() => {
+    const remembered = localStorage.getItem(profileKey);
+    if (!remembered) return;
+    const resume = window.setTimeout(() => void openProfile(remembered), 0);
+    return () => {
+      window.clearTimeout(resume);
+    };
+  }, [openProfile]);
 
   return (
     <div className="station-shell">
@@ -80,6 +102,7 @@ export function StationWorkspace({ api }: { api: StationDesktopApi }) {
           api={api}
           profile={session.profile}
           initial={session.snapshot}
+          destination={session.destination}
         />
       ) : (
         <main className="station-welcome">
@@ -88,24 +111,18 @@ export function StationWorkspace({ api }: { api: StationDesktopApi }) {
           </div>
           <h1>open your station</h1>
           <p>
-            use the same profile as your cli to share conversations, radios and delivery evidence.
+            choose a profile on this computer. the desktop and cli share its chat history and
+            radios.
           </p>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
-              if (working) return;
-              setWorking(true);
-              setError('');
-              try {
-                const snapshot = await api.open(profile);
-                localStorage.setItem(profileKey, profile);
-                setSession({ profile, snapshot });
-              } catch (cause) {
-                // catch-no-log-ok shown in the profile form
-                setError(describeFailure(cause));
-              } finally {
-                setWorking(false);
-              }
+              const action = e.nativeEvent.submitter;
+              const target = action instanceof HTMLButtonElement ? action.value : '';
+              void openProfile(
+                profile,
+                target === 'chat' || target === 'profile' ? target : undefined,
+              );
             }}
           >
             <label htmlFor="station-profile">local profile</label>
@@ -125,10 +142,18 @@ export function StationWorkspace({ api }: { api: StationDesktopApi }) {
             <button className="station-primary" disabled={working}>
               {working ? 'opening station…' : 'open station'}
             </button>
+            <div className="station-welcome-options">
+              <button value="chat" disabled={working}>
+                explore offline
+              </button>
+              <button value="profile" disabled={working}>
+                import existing profile
+              </button>
+            </div>
           </form>
           <p className="station-caption">
-            opens the running station or starts it locally. the station stays available when this
-            window closes.
+            the station stays available after this window closes. connect a companion when you’re
+            ready to go on air.
           </p>
           {error && (
             <p role="alert" className="station-error">
@@ -145,18 +170,24 @@ function StationSession({
   api,
   profile,
   initial,
+  destination,
 }: {
   api: StationDesktopApi;
   profile: string;
   initial: StationDesktopSnapshot;
+  destination?: Destination;
 }) {
   const [snapshot, setSnapshot] = useState(initial);
   const [selected, setSelected] = useState<string | null>(
     initial.conversations[0]?.conversation_id ?? null,
   );
-  const [page, setPage] = useState<Destination>(initial.conversations.length ? 'chat' : 'radios');
-  const [filter, setFilter] = useState('');
+  const [page, setPage] = useState<Destination>(
+    destination ?? (initial.conversations.length ? 'chat' : 'radios'),
+  );
   const [connection, setConnection] = useState('');
+  const [connectionEpoch, setConnectionEpoch] = useState(0);
+  const [tool, setTool] = useState<ToolTarget>();
+  const [restarting, setRestarting] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
@@ -164,6 +195,11 @@ function StationSession({
   const [extra, setExtra] = useState<StationDesktopSnapshot['conversations']>([]);
   const [more, setMore] = useState(initial.next);
   const [detail, setDetail] = useState(false);
+  const visibleConversation = useRef<string | null>(null);
+  useEffect(() => {
+    visibleConversation.current =
+      page === 'chat' ? (selected ?? snapshot.conversations[0]?.conversation_id ?? null) : null;
+  }, [page, selected, snapshot.conversations]);
   const [searchHit, setSearchHit] = useState<StationSearchHit | null>(null);
   const [contextRow, setContextRow] = useState<
     StationDesktopSnapshot['conversations'][number] | null
@@ -173,6 +209,7 @@ function StationSession({
     let mounted = true;
     let cursor = initial.cursor;
     let reconnect = false;
+    let prior = initial.conversations;
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function observe() {
       while (mounted) {
@@ -182,6 +219,28 @@ function StationSession({
           const fresh = await api.snapshot(profile);
           if (!mounted) return;
           cursor = fresh.cursor;
+          const policy = notificationPolicy(profile);
+          if (!reconnect && policy.enabled) {
+            const changes = notificationChanges(prior, fresh.conversations);
+            const visible =
+              document.hasFocus() &&
+              document.querySelector('.station-chat')?.getClientRects().length
+                ? visibleConversation.current
+                : null;
+            const tasks = [
+              ...changes.clear.map((id) => api.clearNotifications(profile, id)),
+              ...changes.notify
+                .filter((row) => row.conversation_id !== visible)
+                .map((row) =>
+                  api.notify(profile, row.conversation_id, row.last_message_id!, policy.contents),
+                ),
+            ];
+            void Promise.all(tasks).catch((cause: unknown) => {
+              if (mounted) setError(describeFailure(cause));
+            });
+          }
+          prior = fresh.conversations;
+          if (reconnect) setConnectionEpoch((n) => n + 1);
           reconnect = false;
           setSnapshot(fresh);
           setExtra([]);
@@ -203,6 +262,7 @@ function StationSession({
       mounted = false;
       clearTimeout(timer);
       void api.cancelWatch().catch(() => undefined);
+      void api.clearNotifications(profile).catch(() => undefined);
     };
   }, [api, profile, initial]);
 
@@ -230,6 +290,14 @@ function StationSession({
     setDetail(true);
     setPage('chat');
   };
+  useEffect(
+    () =>
+      api.onNotificationOpen((name, hit) => {
+        if (name !== profile) return;
+        openConversation(hit.conversation_id, hit);
+      }),
+    [api, profile],
+  );
   const readSettings = useCallback(
     (radio: string) => api.radioSettings(profile, radio),
     [api, profile],
@@ -262,18 +330,14 @@ function StationSession({
   return (
     <>
       <div className="station-toolbar">
-        <nav aria-label="station views">
-          {destinations.map((destination) => (
-            <button
-              key={destination}
-              aria-current={page === destination ? 'page' : undefined}
-              onClick={() => {
-                setPage(destination);
-              }}
-            >
-              {destination}
-            </button>
-          ))}
+        <StationNavigation
+          profile={profile}
+          page={page}
+          open={(target) => {
+            setTool(target);
+            setPage(target.page);
+          }}
+        >
           <MessageSearch
             api={api}
             profile={profile}
@@ -283,7 +347,7 @@ function StationSession({
               openConversation(hit.conversation_id, hit);
             }}
           />
-        </nav>
+        </StationNavigation>
         <div className="station-status">
           <span data-connected={!connection} />
           {profile} · {connection ? 'reconnecting' : 'station online'}
@@ -291,7 +355,23 @@ function StationSession({
       </div>
       {connection && (
         <p role="status" className="station-banner">
-          connection lost · showing the last snapshot. {connection}
+          connection lost · showing the last snapshot. {connection}{' '}
+          <button
+            disabled={restarting}
+            onClick={() => {
+              setRestarting(true);
+              void api
+                .open(profile)
+                .then(setSnapshot, (cause: unknown) => {
+                  setError(describeFailure(cause));
+                })
+                .finally(() => {
+                  setRestarting(false);
+                });
+            }}
+          >
+            retry station connection
+          </button>
         </p>
       )}
       {error && (
@@ -306,8 +386,22 @@ function StationSession({
           </button>
         </div>
       )}
-      {page === 'network' || page === 'map' ? (
+      {page === 'profile' ? (
+        <ProfileTransfer profile={profile} api={api} />
+      ) : page === 'rooms' ? (
+        <StationRooms
+          api={api}
+          profile={profile}
+          snapshot={snapshot}
+          radioId={chosen?.radio_id}
+          openThread={(id) => {
+            openConversation(id);
+          }}
+        />
+      ) : page === 'network' || page === 'map' ? (
         <StationNetwork
+          key={tool?.directory ?? page}
+          initialTab={tool?.directory}
           api={api}
           mode={page}
           profile={profile}
@@ -317,8 +411,6 @@ function StationSession({
             openConversation(id);
           }}
         />
-      ) : page === 'profile' ? (
-        <ProfileTransfer api={api} profile={profile} />
       ) : page === 'broadcasts' ? (
         <StationSchedules
           api={api}
@@ -327,8 +419,6 @@ function StationSession({
           run={run}
           disabled={busy || !!connection}
         />
-      ) : page === 'monitor' ? (
-        <StationMonitor api={api} profile={profile} snapshot={snapshot} />
       ) : page === 'boards' ? (
         <StationBoards
           api={api}
@@ -337,6 +427,23 @@ function StationSession({
           radioId={chosen?.radio_id}
           run={run}
           disabled={busy || !!connection}
+        />
+      ) : page === 'incidents' ? (
+        <StationIncidents
+          api={api}
+          profile={profile}
+          snapshot={snapshot}
+          run={run}
+          disabled={busy || !!connection}
+          openChat={openConversation}
+        />
+      ) : page === 'monitor' ? (
+        <StationMonitor
+          key={[tool?.monitor ?? 'monitor', connectionEpoch].join(':')}
+          initialView={tool?.monitor}
+          api={api}
+          profile={profile}
+          snapshot={snapshot}
         />
       ) : page === 'spectrum' ? (
         <ReceiverStudy profile={profile} snapshot={snapshot} api={api} />
@@ -350,57 +457,20 @@ function StationSession({
           readSettings={readSettings}
           readDevice={readDevice}
         />
-      ) : (
-        <main className="station-workspace" data-detail={detail}>
-          <aside aria-label="conversations" className="station-directory">
-            <h2>conversations</h2>
-            <input
-              aria-label="find a conversation"
-              placeholder="find a conversation…"
-              value={filter}
-              onChange={(e) => {
-                setFilter(e.target.value);
-              }}
-            />
-            <div className="station-rows">
-              {all
-                .filter((c) => c.name.toLowerCase().includes(filter.toLowerCase()))
-                .map((c) => (
-                  <button
-                    key={c.conversation_id}
-                    className="station-row"
-                    aria-current={
-                      chosen?.conversation_id === c.conversation_id ? 'true' : undefined
-                    }
-                    aria-label={
-                      c.name + (c.unread_count ? ', ' + String(c.unread_count) + ' unread' : '')
-                    }
-                    onClick={() => {
-                      openConversation(c.conversation_id);
-                    }}
-                  >
-                    <span className="station-hash" aria-hidden>
-                      {c.kind === 'direct' ? '@' : '#'}
-                    </span>
-                    <span>
-                      <strong>{c.name || 'unnamed channel'}</strong>
-                      <small>
-                        {c.preview ||
-                          snapshot.radios.find((r) => r.radio_id === c.radio_id)?.name ||
-                          c.radio_id.slice(0, 12)}
-                      </small>
-                    </span>
-                    {c.unread_count > 0 && <b className="station-count">{c.unread_count}</b>}
-                  </button>
-                ))}
-            </div>
-            {all.length === 0 && (
-              <p className="station-caption">connect a companion to load its channels.</p>
-            )}
-            {more && (
-              <button
-                disabled={busy}
-                onClick={async () => {
+      ) : null}
+      <div role="main" className="station-workspace" data-detail={detail} hidden={page !== 'chat'}>
+        <ConversationDirectory
+          profile={profile}
+          snapshot={snapshot}
+          rows={all}
+          selected={chosen?.conversation_id}
+          open={(id) => {
+            openConversation(id);
+          }}
+          busy={busy}
+          loadMore={
+            more
+              ? async () => {
                   try {
                     const next = await api.snapshot(profile, more);
                     setExtra((rows) => [
@@ -420,41 +490,40 @@ function StationSession({
                     // catch-no-log-ok the pagination error is displayed
                     setError(describeFailure(cause));
                   }
-                }}
-              >
-                more conversations
-              </button>
-            )}
-          </aside>
-          {chosen ? (
-            <StationChat
-              key={chosen.conversation_id + '|' + (searchHit?.message_id ?? '')}
-              searchHit={searchHit}
-              api={api}
-              profile={profile}
-              conversation={chosen}
-              radio={snapshot.radios.find((r) => r.radio_id === chosen.radio_id)?.name}
-              cursor={snapshot.cursor}
-              disabled={busy || !!connection}
-              run={run}
-              back={() => {
-                setDetail(false);
+                }
+              : undefined
+          }
+        />
+        {chosen ? (
+          <StationChat
+            key={chosen.conversation_id + '|' + (searchHit?.message_id ?? '')}
+            searchHit={searchHit}
+            api={api}
+            profile={profile}
+            conversation={chosen}
+            visible={page === 'chat'}
+            stationOffline={!!connection}
+            radio={snapshot.radios.find((r) => r.radio_id === chosen.radio_id)?.name}
+            cursor={snapshot.cursor}
+            disabled={busy || !!connection}
+            run={run}
+            back={() => {
+              setDetail(false);
+            }}
+          />
+        ) : (
+          <div className="station-empty">
+            <h2>no channels yet</h2>
+            <button
+              onClick={() => {
+                setPage('radios');
               }}
-            />
-          ) : (
-            <div className="station-empty">
-              <h2>no channels yet</h2>
-              <button
-                onClick={() => {
-                  setPage('radios');
-                }}
-              >
-                set up a radio
-              </button>
-            </div>
-          )}
-        </main>
-      )}
+            >
+              set up a radio
+            </button>
+          </div>
+        )}
+      </div>
     </>
   );
 }

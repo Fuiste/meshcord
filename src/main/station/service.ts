@@ -68,7 +68,8 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
   const command = Effect.fn('Station.command')(function* (
     request: StationCommand,
   ): Effect.fn.Return<unknown, StationFailure> {
-    switch (request.kind) {
+    const kind = request.kind;
+    switch (kind) {
       case 'incident.note':
       case 'incident.state':
       case 'incident.respond': {
@@ -99,6 +100,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
       case 'repeater.logout':
       case 'repeater.get':
       case 'repeater.set':
+      case 'repeater.regions':
       case 'repeater.status':
       case 'repeater.discover':
       case 'repeater.trace':
@@ -183,6 +185,11 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
         yield* stationIO(() => store.completeControl(request.command_id, result));
         return result;
       }
+      default:
+        return yield* new StationFailure({
+          code: 'invalid_input',
+          message: 'unknown station command ' + String(kind satisfies never),
+        });
     }
   }, Effect.uninterruptible);
   const serialPorts = Effect.fn('Station.serialPorts')(function* () {

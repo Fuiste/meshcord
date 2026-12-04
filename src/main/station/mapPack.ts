@@ -26,7 +26,9 @@ const missing = (cause: unknown) => (cause as NodeJS.ErrnoException).code === 'E
 
 function openPack(path: string) {
   const db = new DatabaseSync(path, { readOnly: true, allowExtension: false });
-  db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA cache_size=-256');
+  db.exec(
+    'PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA automatic_index=OFF; PRAGMA cache_size=-256',
+  );
   return db;
 }
 
@@ -37,31 +39,52 @@ async function identity(path: string) {
   return { bytes: Number(stat.size), revision: [stat.ino, stat.size, stat.mtimeNs].join('-') };
 }
 
+const flatTiles = 'tiles WHERE ' + columns;
+const normalizedTiles = 'map JOIN images ON images.tile_id=map.tile_id WHERE ' + columns;
+
+function physicalTable(db: DatabaseSync, name: string) {
+  const table = db
+    .prepare('SELECT type FROM pragma_table_list WHERE schema=? AND name=?')
+    .get('main', name);
+  return (
+    table?.type === 'table' &&
+    !db.prepare('SELECT 1 FROM pragma_table_xinfo(?) WHERE hidden<>0 LIMIT 1').get(name)
+  );
+}
+
+function tileSource(db: DatabaseSync) {
+  if (physicalTable(db, 'tiles')) return flatTiles;
+  // Normalized MBTiles often expose a tiles view. Read known physical columns
+  // directly so that importing a pack cannot supply its own query.
+  if (physicalTable(db, 'map') && physicalTable(db, 'images')) return normalizedTiles;
+  throw Error('choose a flat or normalized raster mbtiles pack');
+}
+
 function inspect(db: DatabaseSync): Omit<MapPack, 'revision' | 'bytes'> {
-  for (const name of ['metadata', 'tiles']) {
-    const table = db
-      .prepare('SELECT type FROM pragma_table_list WHERE schema=? AND name=?')
-      .get('main', name);
-    if (
-      table?.type !== 'table' ||
-      db.prepare('SELECT 1 FROM pragma_table_xinfo(?) WHERE hidden<>0 LIMIT 1').get(name)
-    )
-      throw Error('choose an mbtiles pack with physical metadata and tiles tables');
-  }
-  const plan = db
-    .prepare('EXPLAIN QUERY PLAN SELECT tile_data FROM tiles WHERE ' + columns)
-    .all(0, 0, 0);
+  if (!physicalTable(db, 'metadata')) throw Error('mbtiles requires a physical metadata table');
+  const source = tileSource(db);
+  const plans = db
+    .prepare('EXPLAIN QUERY PLAN SELECT tile_data FROM ' + source)
+    .all(0, 0, 0)
+    .map((row) => String(row.detail));
+  const positionTable = source === flatTiles ? 'tiles' : 'map';
   if (
-    !plan.some(
-      (r) =>
-        typeof r.detail === 'string' &&
-        r.detail.startsWith('SEARCH tiles USING ') &&
-        ['zoom_level=?', 'tile_column=?', 'tile_row=?'].every((key) =>
-          String(r.detail).includes(key),
-        ),
+    !plans.some(
+      (plan) =>
+        plan.startsWith('SEARCH ' + positionTable + ' USING ') &&
+        ['zoom_level=?', 'tile_column=?', 'tile_row=?'].every((key) => plan.includes(key)),
     )
   )
     throw Error('mbtiles requires an index on zoom_level, tile_column and tile_row');
+  if (
+    source === normalizedTiles &&
+    !plans.some(
+      (plan) =>
+        plan.startsWith('SEARCH images USING ') &&
+        (plan.includes('tile_id=?') || plan.includes('INTEGER PRIMARY KEY (rowid=?)')),
+    )
+  )
+    throw Error('normalized mbtiles requires an index on images.tile_id');
   const entries = db
     .prepare('SELECT substr(name,1,80) k, substr(value,1,4097) v FROM metadata LIMIT 129')
     .all();
@@ -187,8 +210,8 @@ export async function readMapTile(
     try {
       const row = db
         .prepare(
-          "SELECT CASE WHEN typeof(tile_data)='blob' AND length(tile_data)<=? THEN tile_data END image FROM tiles WHERE " +
-            columns +
+          "SELECT CASE WHEN typeof(tile_data)='blob' AND length(tile_data)<=? THEN tile_data END image FROM " +
+            tileSource(db) +
             ' LIMIT 1',
         )
         .get(maxTileBytes, z, x, 2 ** z - 1 - y);

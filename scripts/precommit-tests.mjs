@@ -12,6 +12,7 @@
  * Logging: selected mode, file count, and projects to stderr.
  */
 import { spawnSync } from 'node:child_process';
+import { testGitEnvironment } from './test-git-environment.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -443,28 +444,7 @@ export function runVitestArgv(args, opts = {}) {
   const cwd = opts.cwd ?? ROOT;
   const vitestCli = opts.vitestCli ?? resolveVitestCli(cwd);
   const execPath = opts.execPath ?? process.execPath;
-  // Hooks export repository locations. Git fixtures must discover their own
-  // repositories instead of modifying the committing worktree and its index.
-  const localEnvVars = spawnSync('git', ['rev-parse', '--local-env-vars'], {
-    cwd: ROOT,
-    encoding: 'utf8',
-  });
-  if (localEnvVars.error || localEnvVars.status !== 0) {
-    console.error(
-      'precommit-tests: failed to identify Git environment variables:',
-      localEnvVars.error?.message ?? localEnvVars.stderr,
-    );
-    return 1;
-  }
-  // OS-specific: Windows environment names are case-insensitive, including Git's.
-  const normalizeEnvName = (name) =>
-    (opts.platform ?? process.platform) === 'win32' ? name.toUpperCase() : name;
-  const localNames = new Set(localEnvVars.stdout.trim().split(/\r?\n/).map(normalizeEnvName));
-  const env = Object.fromEntries(
-    Object.entries(opts.env ?? process.env).filter(
-      ([key]) => !localNames.has(normalizeEnvName(key)),
-    ),
-  );
+  const env = testGitEnvironment(ROOT, opts.env, opts.platform);
   // Shell-free: staged paths must stay literal argv (Windows cmd metacharacters).
   const result = spawnSyncFn(execPath, [vitestCli, ...args], {
     cwd,

@@ -1,6 +1,6 @@
 # desktop experience
 
-**v1 design proposal.** the desktop opens to a conversation you recognize, with the radio that owns it named in the window. ordinary chat should take the eye from sender to message to reply. when a send looks wrong, one action should reveal exactly what the radio heard. the electron app and cli operate the same station and read the same evidence. [product requirements](prd.md) · [client contract](clients.md)
+the desktop design starts with a conversation you recognize, with the radio that owns it named in the window. ordinary chat should take the eye from sender to message to reply. when a send looks wrong, one action should reveal exactly what the radio heard. the electron app and cli operate the same station and read the same evidence. [product requirements](prd.md) · [client contract](clients.md)
 
 ## the workspace
 

@@ -9,6 +9,7 @@ import type {
   ProfilePreview,
 } from '../../shared/stationMigration';
 import type { ArchivePage } from '../../shared/stationProfileDesktop';
+import { NotificationPreferences } from './NotificationPreferences';
 import { describeFailure } from './StationWorkspace';
 
 const kinds = {
@@ -240,6 +241,7 @@ export function ProfileTransfer({ api, profile }: { api: StationDesktopApi; prof
           </p>
         )}
       </section>
+      <NotificationPreferences api={api} profile={profile} />
     </main>
   );
 }
