@@ -291,6 +291,9 @@ textarea::placeholder {
   display: grid;
   grid-template-columns: min(var(--station-sidebar, 248px), 36vw) minmax(0, 1fr);
 }
+.station-workspace[hidden] {
+  display: none;
+}
 .station-directory {
   background: var(--panel);
   border-right: 1px solid var(--rule);
@@ -306,6 +309,33 @@ textarea::placeholder {
 }
 .station-rows {
   margin: 0.65rem 0;
+}
+.station-directory-radio {
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin: 1rem 0.45rem 0.15rem;
+  overflow-wrap: anywhere;
+}
+.station-folder {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.4rem 0.42rem;
+  margin-top: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 650;
+  text-align: left;
+  border: 0;
+  color: var(--muted);
+}
+.station-folder .station-count {
+  margin-left: auto;
+}
+.station-row[data-muted] .station-count {
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--rule);
 }
 .station-row {
   display: flex;

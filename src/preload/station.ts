@@ -1,8 +1,26 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
-import type { StationDesktopApi } from '../shared/stationDesktop';
+import type { StationDesktopApi, StationSearchHit } from '../shared/stationDesktop';
 
 contextBridge.exposeInMainWorld('station', {
+  notify: (profile, conversation, message, contents) =>
+    ipcRenderer.invoke('station:notify', profile, conversation, message, contents),
+  clearNotifications: (profile, conversation) =>
+    ipcRenderer.invoke('station:clear-notifications', profile, conversation),
+  onNotificationOpen: (handler) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      profile: string,
+      hit: StationSearchHit,
+    ) => {
+      handler(profile, hit);
+    };
+    ipcRenderer.on('station:notification-target', listener);
+    return () => {
+      ipcRenderer.off('station:notification-target', listener);
+    };
+  },
+
   roomHosts: (profile, radio, after) => ipcRenderer.invoke('station:rooms', profile, radio, after),
   roomOperation: (profile, id) => ipcRenderer.invoke('station:room-operation', profile, id),
   roomAction: (profile, command, password) =>

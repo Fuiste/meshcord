@@ -5,6 +5,7 @@ import type {
   StationDesktopSnapshot,
   StationSearchHit,
 } from '../../shared/stationDesktop';
+import { radioChoices } from './radioChoices';
 import { describeFailure } from './StationWorkspace';
 
 export function MessageSearch({
@@ -20,9 +21,7 @@ export function MessageSearch({
   selectedRadio?: string;
   choose: (hit: StationSearchHit) => void;
 }) {
-  const radios = new Map(snapshot.conversations.map((c) => [c.radio_id, c.radio_id.slice(0, 12)]));
-  for (const d of snapshot.devices) if (d.radio_id) radios.set(d.radio_id, deviceName(d));
-  for (const r of snapshot.radios) radios.set(r.radio_id, r.name);
+  const radios = radioChoices(snapshot);
   const [chosenRadio, setRadio] = useState('');
   const radio = [chosenRadio, selectedRadio, ...radios.keys()].find((id) => id && radios.has(id));
   const dialog = useRef<HTMLDialogElement>(null),
@@ -60,6 +59,7 @@ export function MessageSearch({
     const key = (e: KeyboardEvent) => {
       if (
         (e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
         e.key.toLowerCase() === 'k' &&
         radio &&
         !document.querySelector('dialog[open]')
@@ -200,4 +200,3 @@ export function MessageSearch({
     </>
   );
 }
-import { deviceName } from './radioChoices';

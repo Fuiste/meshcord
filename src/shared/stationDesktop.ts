@@ -1,6 +1,12 @@
-import { Schema } from 'effect';
-
 import type { MediaDesktopApi } from './meshcordMedia/station';
+import type { BoardDesktopApi } from './stationBoardDesktop';
+import type {
+  StationConversationRow,
+  StationHistory as StationDesktopHistory,
+  StationSearchResults,
+  StationSerialPorts,
+  StationSnapshot as StationDesktopSnapshot,
+} from './stationChatWire';
 import type { StationContactPage, StationContactQuery } from './stationContacts';
 import type { StationCommand } from './stationContract';
 import type { DirectoryDesktop } from './stationDirectory';
@@ -8,118 +14,27 @@ import type { IncidentDesktopApi } from './stationIncidents';
 import type { ReceiverStudy, WindowSpan } from './stationInstruments';
 import type { InterchangeApi } from './stationInterchange';
 import type { MapPackApi } from './stationMapPack';
+import type { StationNotificationApi } from './stationNotifications';
 import type { MonitorDesktopApi } from './stationPackets';
 import type { DesktopProfileApi } from './stationProfileDesktop';
 import type { RoomDesktopApi } from './stationRoomDesktop';
 
-const nullable = Schema.NullOr(Schema.String);
-export const StationConversationRow = Schema.Struct({
-  peer_type: Schema.optional(Schema.NullOr(Schema.Int)),
-  room_role: Schema.optional(Schema.NullOr(Schema.Literals(['readonly', 'readwrite', 'admin']))),
-  conversation_id: Schema.String,
-  radio_id: Schema.String,
-  name: Schema.String,
-  kind: Schema.optional(Schema.Literals(['channel', 'direct'])),
-  channel_index: Schema.NullOr(Schema.Int),
-  active: Schema.Boolean,
-  preview: nullable,
-  last_message_id: nullable,
-  unread_count: Schema.Int,
-});
-const radio = Schema.Struct({
-  radio_id: Schema.String,
-  device_id: Schema.String,
-  name: Schema.String,
-});
-const device = Schema.Union([
-  Schema.Struct({
-    device_id: Schema.String,
-    radio_id: Schema.optional(nullable),
-    transport: Schema.Literal('ble'),
-    address: Schema.String,
-  }),
-  Schema.Struct({
-    device_id: Schema.String,
-    radio_id: Schema.optional(nullable),
-    transport: Schema.optional(Schema.Literal('tcp')),
-    host: Schema.String,
-    port: Schema.Int,
-  }),
-  Schema.Struct({
-    device_id: Schema.String,
-    transport: Schema.Literal('serial'),
-    radio_id: Schema.optional(nullable),
-    path: Schema.String,
-  }),
-]);
-export const StationSerialPorts = Schema.Struct({
-  ports: Schema.Array(
-    Schema.Struct({
-      path: Schema.String,
-      manufacturer: Schema.optional(Schema.String),
-      serialNumber: Schema.optional(Schema.String),
-      vendorId: Schema.optional(Schema.String),
-      productId: Schema.optional(Schema.String),
-    }),
-  ),
-});
-export type StationSerialPorts = typeof StationSerialPorts.Type;
-export const StationDesktopSnapshot = Schema.Struct({
-  incident_revision: Schema.optional(Schema.Int),
-  directory_revision: Schema.optional(nullable),
-  api_version: Schema.Literal(1),
-  cursor: Schema.String,
-  conversations: Schema.Array(StationConversationRow),
-  radios: Schema.Array(radio),
-  devices: Schema.Array(device),
-  next: nullable,
-});
-export type StationDesktopSnapshot = typeof StationDesktopSnapshot.Type;
-export const StationDesktopHistory = Schema.Struct({
-  imported_draft: Schema.optional(Schema.NullOr(Schema.String)),
-  messages: Schema.Array(
-    Schema.Struct({
-      message_id: Schema.String,
-      conversation_id: Schema.String,
-      sender: Schema.String,
-      text: Schema.String,
-      timestamp: Schema.Number,
-      direction: Schema.Literals(['inbound', 'outbound']),
-      latest_attempt: Schema.NullOr(
-        Schema.Struct({
-          state: Schema.String,
-          attempt: Schema.Int,
-          operation_id: Schema.String,
-        }),
-      ),
-    }),
-  ),
-  next: nullable,
-});
-export type StationDesktopHistory = typeof StationDesktopHistory.Type;
-import type { BoardDesktopApi } from './stationBoardDesktop';
+export {
+  StationConversationRow,
+  StationHistory as StationDesktopHistory,
+  StationSnapshot as StationDesktopSnapshot,
+  type StationSearchHit,
+  StationSearchResults,
+  StationSerialPorts,
+} from './stationChatWire';
 
-export const StationSearchResults = Schema.Struct({
-  messages: Schema.Array(
-    Schema.Struct({
-      message_id: Schema.String,
-      conversation_id: Schema.String,
-      conversation_name: Schema.String,
-      sender: Schema.String,
-      text: Schema.String,
-      timestamp: Schema.Number,
-      direction: Schema.Literals(['inbound', 'outbound']),
-    }),
-  ),
-  next: Schema.NullOr(Schema.String),
-});
-export type StationSearchHit = (typeof StationSearchResults.Type.messages)[number];
 import type { ScheduleDesktopApi } from './stationSchedules';
 
 export interface StationDesktopApi
   extends
     MonitorDesktopApi,
     DirectoryDesktop,
+    StationNotificationApi,
     RoomDesktopApi,
     IncidentDesktopApi,
     InterchangeApi,

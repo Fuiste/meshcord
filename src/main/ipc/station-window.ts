@@ -12,6 +12,7 @@ import { selectionFile, writeSelection } from '../station/interchange';
 import { stationDirectory } from '../station/profile';
 import { assertIpcSender } from '../validate-ipc-sender';
 import { registerMapPack } from './station-map-pack';
+import { registerStationNotifications } from './station-notifications';
 import { registerStationTransfers } from './station-profile-transfer';
 
 /** Only the isolated station window can operate this bridge. No HTTP paths or credentials cross it. */
@@ -122,6 +123,7 @@ export function registerStationWindow() {
   );
   registerStationTransfers(guard);
   registerMapPack(guard);
+  registerStationNotifications(guard, client);
   ipcMain.handle('station:rooms', (event, profile: string, radio: string, after?: string) => {
     guard(event);
     return client.roomHosts(profile, radio, after);
