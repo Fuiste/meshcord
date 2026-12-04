@@ -68,6 +68,44 @@ it('upgrades retained repeat packets using their complete outbound digest and pr
     db = openStationStore(path);
     const expected = { heard_count: 2, hops: 2, snr_db: -2.5, rssi_dbm: -93.5 };
     expect(db.history(channel.conversation_id).messages[0].reception).toEqual(expected);
+    const evidence = {
+      groups: [
+        {
+          attempt: 1,
+          relays: ['46', '45'].map((prefix) => ({
+            prefix,
+            name: null,
+            captures: 1,
+            resolution: 'unknown',
+          })),
+        },
+      ],
+    };
+    expect(db.heardRelays(op.message_id)).toEqual(evidence);
+    db.close();
+    const v23 = new DatabaseSync(path);
+    try {
+      v23.exec('ALTER TABLE air_reading DROP COLUMN relay_prefix; PRAGMA user_version=23;');
+      // Retention can discard the raw path while a message still has its measured reception.
+      v23.prepare('DELETE FROM rf_packet WHERE observed_at=?').run(now + 2);
+    } finally {
+      v23.close();
+    }
+    db = openStationStore(path);
+    const partiallyRetained = {
+      groups: [
+        {
+          attempt: 1,
+          relays: [null, '45'].map((prefix) => ({
+            prefix,
+            name: null,
+            captures: 1,
+            resolution: 'unknown',
+          })),
+        },
+      ],
+    };
+    expect(db.heardRelays(op.message_id)).toEqual(partiallyRetained);
     const repeat = new DatabaseSync(path);
     try {
       restoreRetainedReadings(repeat);
@@ -75,6 +113,7 @@ it('upgrades retained repeat packets using their complete outbound digest and pr
       repeat.close();
     }
     expect(db.history(channel.conversation_id).messages[0].reception).toEqual(expected);
+    expect(db.heardRelays(op.message_id)).toEqual(partiallyRetained);
   } finally {
     db.close();
     rmSync(root, { recursive: true, force: true });

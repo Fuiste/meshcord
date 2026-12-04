@@ -419,6 +419,11 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     json(res, 200, yield* station.conversations(params));
     return;
   }
+  const relays = /^\/v1\/messages\/([\w.:-]{1,128})\/heard-relays$/.exec(path);
+  if (relays) {
+    json(res, 200, yield* stationIO(() => station.store.heardRelays(relays[1])));
+    return;
+  }
   const operation = /^\/v1\/operations\/([\w.:-]{1,128})$/.exec(path);
   if (operation) {
     json(res, 200, yield* stationIO(() => station.store.operation(operation[1])));

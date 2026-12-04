@@ -1,14 +1,22 @@
+import type { StationDesktopApi } from '../../shared/stationDesktop';
+import { HeardRepeaterList } from './HeardRepeaterList';
 import { StationIcon } from './StationIcon';
 import { type ChatRow } from './stationMessageWire';
 
 export function StationMessageDetails({
   row,
+  api,
+  profile,
+  channelSend,
   radio,
   channel,
   state,
   close,
 }: {
   row: ChatRow;
+  api: StationDesktopApi;
+  profile: string;
+  channelSend: boolean;
   radio: string;
   channel: string;
   state: string;
@@ -46,6 +54,16 @@ export function StationMessageDetails({
           )}
           {attempt.state === 'heard' && <p>the radio heard a matching repeat on the mesh.</p>}
         </section>
+      )}
+      {channelSend && (
+        <HeardRepeaterList
+          key={row.message_id}
+          api={api}
+          profile={profile}
+          message={row.message_id}
+          count={row.reception?.heard_count}
+          attempt={attempt}
+        />
       )}
       <dl>
         <dt>radio</dt>

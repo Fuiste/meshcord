@@ -21,6 +21,7 @@ import { StationCommand, StationErrorBody } from '../../shared/stationContract';
 import { DeviceValue } from '../../shared/stationDeviceSetting';
 import { Friends, Members } from '../../shared/stationDirectory';
 import { StationCheckpoint, StationEvent } from '../../shared/stationEvents';
+import { HeardRelays } from '../../shared/stationHeardRelays';
 import { IdentityArchives } from '../../shared/stationIdentity';
 import { IncidentPage, IncidentTimeline } from '../../shared/stationIncidents';
 import {
@@ -67,6 +68,7 @@ export const wireSchemas = {
   Snapshot: StationSnapshot,
 
   History: StationHistory,
+  HeardRelays,
   SearchResults: StationSearchResults,
   Inventory: Schema.Struct({ radios, devices }),
   ConversationPage: Schema.Struct({
@@ -188,6 +190,7 @@ export const stationRoutes: readonly Route[] = [
   get('conversations', 'ConversationPage', ['radio', 'limit', 'after']),
   get('conversations/{id}', 'Conversation'),
   get('conversations/{id}/messages', 'History', ['before', 'limit']),
+  get('messages/{message_id}/heard-relays', 'HeardRelays'),
   get('search', 'SearchResults', ['!radio', '!q', 'conversation', 'before', 'limit']),
   get('contacts', 'ContactPage', ['radio', 'after', 'search', 'located', 'limit', 'bbox']),
   get('contacts/{peer}', 'Contact', ['radio']),

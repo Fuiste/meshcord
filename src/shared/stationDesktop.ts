@@ -12,6 +12,7 @@ import type { StationContactPage, StationContactQuery } from './stationContacts'
 import type { StationCommand } from './stationContract';
 import type { DeviceValue } from './stationDeviceSetting';
 import type { DirectoryDesktop } from './stationDirectory';
+import type { HeardRelays } from './stationHeardRelays';
 import type { IdentityArchives } from './stationIdentity';
 import type { IncidentDesktopApi } from './stationIncidents';
 import type { ReceiverStudy, WindowSpan } from './stationInstruments';
@@ -81,6 +82,7 @@ export interface StationDesktopApi
   ): Promise<ReceiverStudy>;
   receiverChanged(profile: string, radio: string, after: string): Promise<boolean>;
   history(profile: string, conversation: string, before?: string): Promise<StationDesktopHistory>;
+  heardRelays(profile: string, message: string): Promise<HeardRelays>;
   command(profile: string, command: StationCommand): Promise<void>;
   changed(profile: string, cursor: string): Promise<void>;
   cancelWatch(): Promise<void>;

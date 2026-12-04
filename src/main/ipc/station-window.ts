@@ -317,6 +317,10 @@ export function registerStationWindow() {
       return client.history(profile, conversation, before);
     },
   );
+  ipcMain.handle('station:heard-relays', (event, profile: string, message: string) => {
+    guard(event);
+    return client.heardRelays(profile, message);
+  });
   ipcMain.handle('station:broadcasts', (event, profile: string) => {
     guard(event);
     return client.schedules(profile);

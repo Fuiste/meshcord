@@ -81,7 +81,7 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  const latestVersion = 23;
+  const latestVersion = 24;
   if (schema?.user_version === latestVersion) return;
   if (
     !schema ||
@@ -173,8 +173,11 @@ export function initializeStore(db: DatabaseSync, generation: string) {
       seedVerifiedPublicThreads((query) => db.prepare(query));
     }
     if (schema.user_version < 22) db.exec(messageReceptionSchema);
-    if (schema.user_version < 23) {
-      db.exec(messageAirSchema);
+    if (schema.user_version < 23) db.exec(messageAirSchema);
+    if (schema.user_version < 24) {
+      db.exec(`ALTER TABLE air_reading ADD COLUMN relay_prefix TEXT;
+        CREATE INDEX IF NOT EXISTS repeat_by_operation ON repeat_digest(operation_id);
+        PRAGMA user_version=24;`);
       restoreRetainedReadings(db);
     }
     db.exec('COMMIT');

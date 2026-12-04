@@ -9,6 +9,7 @@ export interface AirReading {
   rssi: number;
   snr: number;
   relay: boolean;
+  relayPrefix?: string;
 }
 export const messageAirSchema = `
   CREATE TABLE air_message(radio_id TEXT NOT NULL,digest TEXT NOT NULL,message_id TEXT NOT NULL REFERENCES message(message_id),PRIMARY KEY(radio_id,digest,message_id)) STRICT;
@@ -21,7 +22,10 @@ export function messageAir(sql: Sql) {
   // RX logs and the companion inbox can arrive in either order. Unmatched logs stay in RAM.
   const pending: { radio: string; sample: AirReading }[] = [];
   const put = (radio: string, s: AirReading) =>
-    sql('INSERT OR IGNORE INTO air_reading VALUES(?,?,?,?,?,?,?,?)').run(
+    sql(`INSERT INTO air_reading(radio_id,digest,at,capture,hops,rssi,snr,relay,relay_prefix)
+      VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(radio_id,digest,at,capture) DO UPDATE
+      SET relay_prefix=excluded.relay_prefix
+      WHERE air_reading.relay_prefix IS NULL AND excluded.relay_prefix IS NOT NULL`).run(
       radio,
       s.digest,
       s.observedAt,
@@ -30,6 +34,7 @@ export function messageAir(sql: Sql) {
       s.rssi,
       s.snr,
       Number(s.relay),
+      s.relayPrefix ?? null,
     ).changes;
   function match(radio: string, digest: string, message: string, now: number) {
     const inserted = sql('INSERT OR IGNORE INTO air_message VALUES(?,?,?)').run(

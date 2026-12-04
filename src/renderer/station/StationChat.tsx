@@ -687,6 +687,9 @@ export function StationChat({
         {detail && (
           <StationMessageDetails
             row={detail}
+            api={api}
+            profile={profile}
+            channelSend={!direct && detail.direction === 'outbound'}
             radio={radio || conversation.radio_id.slice(0, 12)}
             channel={conversation.name}
             state={

@@ -8,6 +8,7 @@ import { makeChannelEvidence } from './channelEvidence';
 import { makeContactStore } from './contactStore';
 import { directoryBook } from './directoryBook';
 import { makeDirectReceipts } from './directReceipts';
+import { heardRelays } from './heardRelays';
 import { identityStore } from './identityStore';
 import { incidentBook } from './incidentBook';
 import { makeInstrumentStore } from './instrumentStore';
@@ -1198,6 +1199,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     findAccepted,
     operation,
     attempts,
+    heardRelays: (messageId: string) => heardRelays(sql, messageId),
     claimHandoff,
     transition,
     bindRepeat,

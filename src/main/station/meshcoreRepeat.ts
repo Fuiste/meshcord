@@ -47,7 +47,13 @@ export function loggedGroup(raw: Uint8Array, radioId?: string) {
     }
     const inner = raw.subarray(pathEndOffset);
     if (inner.length >= 19 && (inner.length - 3) % 16 === 0)
-      return { digest: digest(inner), hops, relay };
+      return {
+        digest: digest(inner),
+        hops,
+        relay,
+        // Only the last flood hop transmitted the copy received by this companion.
+        relayPrefix: relay ? Buffer.from(path.slice(-hashSizeBytes)).toString('hex') : undefined,
+      };
   } catch {
     // catch-no-log-ok Malformed RF paths are expected and cannot count as repeat evidence.
   }

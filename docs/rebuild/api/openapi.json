@@ -618,6 +618,34 @@
         }
       }
     },
+    "/v1/messages/{message_id}/heard-relays": {
+      "get": {
+        "operationId": "get_messages_message_id_heard_relays",
+        "parameters": [
+          { "name": "message_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/HeardRelays" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
     "/v1/search": {
       "get": {
         "operationId": "get_search",
@@ -3923,6 +3951,54 @@
           "next": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
         },
         "required": ["messages", "next"],
+        "additionalProperties": true
+      },
+      "HeardRelays": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "attempt": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "relays": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "prefix": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                      "captures": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "resolution": {
+                        "type": "string",
+                        "enum": ["matched", "unknown", "ambiguous"]
+                      },
+                      "name": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                    },
+                    "required": ["prefix", "captures", "resolution", "name"],
+                    "additionalProperties": true
+                  }
+                }
+              },
+              "required": ["attempt", "relays"],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": ["groups"],
         "additionalProperties": true
       },
       "SearchResults": {

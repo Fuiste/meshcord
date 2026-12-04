@@ -99,6 +99,7 @@ it('checks the published query paths against a station on a synthetic radio', as
     }
     const args: Record<string, string> = {
       device_id: device.device_id,
+      message_id: receipt.message_id,
       radio: radio_id,
       peer,
       slot: '1',
@@ -153,6 +154,7 @@ it('checks the published query paths against a station on a synthetic radio', as
       'Snapshot',
       'OpenApi',
       'History',
+      'HeardRelays',
       'Conversation',
       'ChatOperation',
       'Contact',

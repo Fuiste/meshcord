@@ -17,6 +17,7 @@ import {
   StationSerialPorts,
 } from '../../shared/stationDesktop';
 import { DeviceValue } from '../../shared/stationDeviceSetting';
+import { HeardRelays } from '../../shared/stationHeardRelays';
 import { IdentityArchives } from '../../shared/stationIdentity';
 import {
   ReceiverChanges,
@@ -280,6 +281,16 @@ export function createDesktopClient(
         '/messages?limit=60' +
         (before ? '&before=' + token(before) : '');
       return historyDecoder(await stationQuery(profilePath(profile), path));
+    },
+    async heardRelays(profile: string, message: string) {
+      if (typeof message !== 'string' || !/^[\w.:-]{1,128}$/.test(message))
+        throw new Error('Invalid message');
+      return Schema.decodeUnknownSync(HeardRelays)(
+        await stationQuery(
+          profilePath(profile),
+          '/v1/messages/' + token(message) + '/heard-relays',
+        ),
+      );
     },
     async command(profile: string, input: unknown) {
       const command = decodeStationCommand(input);

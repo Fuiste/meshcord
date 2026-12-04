@@ -100,6 +100,7 @@ contextBridge.exposeInMainWorld('station', {
   snapshot: (profile, after) => ipcRenderer.invoke('station:snapshot', profile, after),
   history: (profile, conversation, before) =>
     ipcRenderer.invoke('station:history', profile, conversation, before),
+  heardRelays: (profile, message) => ipcRenderer.invoke('station:heard-relays', profile, message),
   command: (profile, command) => ipcRenderer.invoke('station:command', profile, command),
   changed: (profile, cursor) => ipcRenderer.invoke('station:changed', profile, cursor),
   cancelWatch: () => ipcRenderer.invoke('station:cancel-watch'),
