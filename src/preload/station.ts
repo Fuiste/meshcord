@@ -3,6 +3,10 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { StationDesktopApi, StationSearchHit } from '../shared/stationDesktop';
 
 contextBridge.exposeInMainWorld('station', {
+  identityBackups: (profile) => ipcRenderer.invoke('station:identity-backups', profile),
+  inspectIdentity: (profile, device) =>
+    ipcRenderer.invoke('station:inspect-identity', profile, device),
+
   notify: (profile, conversation, message, contents) =>
     ipcRenderer.invoke('station:notify', profile, conversation, message, contents),
   clearNotifications: (profile, conversation) =>

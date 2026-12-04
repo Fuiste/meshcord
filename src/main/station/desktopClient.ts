@@ -17,6 +17,7 @@ import {
   StationSerialPorts,
 } from '../../shared/stationDesktop';
 import { DeviceValue } from '../../shared/stationDeviceSetting';
+import { IdentityArchives } from '../../shared/stationIdentity';
 import {
   ReceiverChanges,
   ReceiverHistogram,
@@ -221,6 +222,22 @@ export function createDesktopClient(
           '/v1/radios/' + token(radio) + '/device-settings/' + token(key),
         ),
       );
+    },
+    async identityBackups(profile: string) {
+      return Schema.decodeUnknownSync(IdentityArchives)(
+        await stationQuery(profilePath(profile), '/v1/identity-backups'),
+      );
+    },
+    async inspectIdentity(profile: string, device: string) {
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(device))
+        throw new Error('invalid registered device');
+      const info = await stationQuery<{ radio_id: string; device_id: string }>(
+        profilePath(profile),
+        '/v1/devices/' + device + '/identity',
+      );
+      if (info.device_id !== device || !/^[a-f0-9]{64}$/.test(info.radio_id))
+        throw new Error('invalid inspected identity');
+      return info;
     },
     async ports(profile: string) {
       return Schema.decodeUnknownSync(StationSerialPorts)(
