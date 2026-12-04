@@ -17,6 +17,16 @@ export async function verifyStationSettings(
       return (await problem.count()) ? await problem.innerText() : 'reading settings';
     })
     .toBe('ready');
+  const firmwareImage = panel.locator('details').filter({ hasText: 'inspect firmware image' });
+  await firmwareImage.locator('summary').click();
+  await firmwareImage.getByLabel('companion firmware file').setInputFiles({
+    name: 'other-board.uf2',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.alloc(512),
+  });
+  await expect(firmwareImage.getByRole('alert')).toContainText('select a cataloged');
+  await firmwareImage.getByLabel('companion firmware file').setInputFiles([]);
+  await firmwareImage.locator('summary').click();
   await companion.getByLabel('setting', { exact: true }).selectOption('power');
   await companion.getByLabel('transmit power (dbm)').fill('16');
   await companion.getByRole('button', { name: 'apply radio setting' }).click();
