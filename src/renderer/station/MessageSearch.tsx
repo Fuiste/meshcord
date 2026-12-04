@@ -1,4 +1,7 @@
+import './messageSearch.css';
+
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import type {
   StationDesktopApi,
@@ -82,7 +85,7 @@ export function MessageSearch({
     try {
       const result = await api.search(profile, radio, query, before);
       if (ticket !== generation.current) return;
-      setHits(result.messages);
+      setHits((previous) => (before ? [...previous, ...result.messages] : result.messages));
       setNext(result.next);
       setSearched(true);
     } catch (cause) {
@@ -107,100 +110,102 @@ export function MessageSearch({
       >
         <StationIcon name="search" />
       </button>
-      {open && (
-        <dialog
-          ref={dialog}
-          className="station-appearance station-search"
-          onCancel={(e) => {
-            e.preventDefault();
-            close();
-          }}
-          aria-labelledby="station-search-title"
-        >
-          <header>
-            <h1 id="station-search-title">search messages</h1>
-            <button onClick={close} aria-label="close search">
-              ×
-            </button>
-          </header>
-          <form
-            onSubmit={(e) => {
+      {open &&
+        createPortal(
+          <dialog
+            ref={dialog}
+            className="station-search"
+            onCancel={(e) => {
               e.preventDefault();
-              void find();
+              close();
             }}
+            aria-labelledby="station-search-title"
           >
-            <label>
-              radio
-              <select
-                value={radio ?? ''}
-                onChange={(e) => {
-                  setRadio(e.target.value);
-                  invalidate();
-                }}
-              >
-                {[...radios].map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              search phrase
-              <input
-                type="search"
-                ref={input}
-                maxLength={128}
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  invalidate();
-                }}
-                placeholder="words from a message or sender"
-                required
-              />
-            </label>
-            <button className="station-primary" disabled={loading || !query.trim()}>
-              search
-            </button>
-          </form>
-          {error && (
-            <p className="station-error" role="alert">
-              {error}
-            </p>
-          )}
-          {loading && <p role="status">searching…</p>}
-          {searched && !hits.length && <p role="status">no matching messages</p>}
-          <div className="station-results">
-            {hits.map((m) => (
-              <button
-                key={m.message_id}
-                onClick={() => {
-                  close();
-                  choose(m);
-                }}
-              >
-                <small>
-                  {m.conversation_name} ·{' '}
-                  {m.direction === 'outbound' ? 'you' : m.sender || 'unknown sender'} ·{' '}
-                  {new Date(m.timestamp).toLocaleString()}
-                </small>
-                <strong>{m.text}</strong>
+            <header>
+              <h1 id="station-search-title">search messages</h1>
+              <button className="station-icon-button" onClick={close} aria-label="close search">
+                <StationIcon name="close" />
               </button>
-            ))}
-          </div>
-          {next && (
-            <button
-              disabled={loading}
-              onClick={() => {
-                void find(next);
+            </header>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void find();
               }}
             >
-              older matches
-            </button>
-          )}
-        </dialog>
-      )}
+              <label>
+                radio
+                <select
+                  value={radio ?? ''}
+                  onChange={(e) => {
+                    setRadio(e.target.value);
+                    invalidate();
+                  }}
+                >
+                  {[...radios].map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                search phrase
+                <input
+                  type="search"
+                  ref={input}
+                  maxLength={128}
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    invalidate();
+                  }}
+                  placeholder="words from a message or sender"
+                  required
+                />
+              </label>
+              <button className="station-primary" disabled={loading || !query.trim()}>
+                search
+              </button>
+            </form>
+            {error && (
+              <p className="station-error" role="alert">
+                {error}
+              </p>
+            )}
+            {loading && <p role="status">searching…</p>}
+            {searched && !hits.length && <p role="status">no matching messages</p>}
+            <div className="station-results">
+              {hits.map((m) => (
+                <button
+                  key={m.message_id}
+                  onClick={() => {
+                    close();
+                    choose(m);
+                  }}
+                >
+                  <small>
+                    {m.conversation_name} ·{' '}
+                    {m.direction === 'outbound' ? 'you' : m.sender || 'unknown sender'} ·{' '}
+                    {new Date(m.timestamp).toLocaleString()}
+                  </small>
+                  <strong>{m.text}</strong>
+                </button>
+              ))}
+            </div>
+            {next && (
+              <button
+                disabled={loading}
+                onClick={() => {
+                  void find(next);
+                }}
+              >
+                older matches
+              </button>
+            )}
+          </dialog>,
+          document.body,
+        )}
     </>
   );
 }

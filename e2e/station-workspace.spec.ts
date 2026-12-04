@@ -147,7 +147,14 @@ test('station desktop and cli share radio ownership, chat and read marks', async
     await verifyReportDraft(station, radio, command);
     await verifyStationReflow(app.app, station);
     await station.getByRole('button', { name: 'search messages' }).click();
-    await station.getByRole('searchbox', { name: 'search phrase' }).fill('next check-in');
+    const searchDialog = station.getByRole('dialog', { name: 'search messages' });
+    const searchBox = searchDialog.getByRole('searchbox', { name: 'search phrase' });
+    const bounds = await searchDialog.boundingBox();
+    const inputBounds = await searchBox.boundingBox();
+    expect(bounds!.width).toBeLessThan(900);
+    expect(inputBounds!.height).toBeLessThan(80);
+    await expect(searchBox).toBeFocused();
+    await searchBox.fill('next check-in');
     await station.getByRole('button', { name: 'search', exact: true }).click();
     await station
       .locator('.station-results')

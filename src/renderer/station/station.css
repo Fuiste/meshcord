@@ -12,47 +12,6 @@
   --accent-ink: #16301a;
   --alert: #ffc4a4;
 }
-.station-search {
-  padding: 1rem;
-}
-.station-search header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.station-search form {
-  display: flex;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  padding: 0.85rem 0;
-}
-.station-search label {
-  display: grid;
-  gap: 0.25rem;
-  color: var(--muted);
-  font-size: 0.82rem;
-}
-.station-search label:has(input) {
-  flex: 1;
-  min-width: 12rem;
-}
-.station-results {
-  display: grid;
-  gap: 0.35rem;
-  max-height: 48vh;
-  overflow: auto;
-}
-.station-results button {
-  min-width: 0;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.station-results strong,
-.station-results small {
-  display: block;
-}
-.station-results small,
 .station-message[data-match] small {
   color: var(--muted);
   font-size: 0.76rem;
