@@ -1,5 +1,6 @@
 import { open } from 'node:fs/promises';
 
+import { accessModes, filterNames, privacyKinds } from '../../shared/stationPreferences';
 import type { ChannelChange, RadioChange, SettingsCommand } from '../../shared/stationSettings';
 import { CliUsageError } from './cliPlan';
 
@@ -9,6 +10,10 @@ export const settingsUsage = `  meshcord settings show --radio <key>           l
   meshcord settings tune <Hz> <bandwidth-Hz> <SF> <CR>
   meshcord settings position <latitude> <longitude>
   meshcord settings path-hash <1–3> | sync-clock | advertise <zero-hop|flood>
+  meshcord settings privacy <base|location|environment> <deny|selected|all>
+  meshcord settings advert-location <on|off> | contact-mode <all|selected>
+  meshcord settings contact-filter <chats|repeaters|rooms|sensors|overwrite> <on|off>
+  meshcord settings contact-hops <0–64> | default-scope <#region|clear>
   meshcord channel list                         read slots and key fingerprints
   meshcord channel unresolved                   inspect slot-only frames from a key change
   meshcord channel hashtag <slot> <#name>       derive the standard hashtag channel key
@@ -95,7 +100,44 @@ export function planSettings(area: string, verb: string, args: string[], flags: 
     return { action: 'mutate' as const, needsRadio: true, command: (r: string) => make(r, change) };
   }
   let change: RadioChange;
+  function choice<T extends string>(value: string, choices: readonly T[]): T {
+    const match = choices.find((c) => c === value);
+    if (match === undefined) throw new CliUsageError('choose one of ' + choices.join(', '));
+    return match;
+  }
   switch (verb) {
+    case 'privacy':
+      check(2);
+      change = {
+        type: 'privacy',
+        category: choice(args[0], privacyKinds),
+        access: choice(args[1], accessModes),
+      };
+      break;
+    case 'advert-location':
+      check(1);
+      change = { type: 'advert_location', enabled: choice(args[0], ['on', 'off']) === 'on' };
+      break;
+    case 'contact-mode':
+      check(1);
+      change = { type: 'contact_mode', mode: choice(args[0], ['all', 'selected'] as const) };
+      break;
+    case 'contact-filter':
+      check(2);
+      change = {
+        type: 'contact_filter',
+        filter: choice(args[0], filterNames),
+        enabled: choice(args[1], ['on', 'off']) === 'on',
+      };
+      break;
+    case 'contact-hops':
+      check(1);
+      change = { type: 'contact_hops', hops: Number(args[0]) };
+      break;
+    case 'default-scope':
+      check(1);
+      change = { type: 'default_scope', name: args[0] === 'clear' ? '' : args[0] };
+      break;
     case 'name':
       check(1);
       change = { type: 'name', name: args[0] };

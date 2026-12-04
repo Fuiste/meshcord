@@ -90,6 +90,41 @@ it('reads and verifies the selected radio, preserves tuning flags, protects stal
       change: { type: 'name', name: 'Trail' },
     });
     expect(named.settings.name).toBe('Trail');
+    let config = named.settings;
+    const pref = async (...args: string[]) => {
+      const plan = planCli(
+        ['settings', ...args, '--radio', radio, '--expect', config.revision],
+        () => args.join('-').replace(/#/g, ''),
+      );
+      if (plan.action !== 'mutate') throw new Error('Expected a settings command');
+      const command = plan.command(radio);
+      config = (await send<{ settings: RadioSettings }>(command)).settings;
+      return config.preferences;
+    };
+    expect((await pref('privacy', 'location', 'selected')).telemetry_modes).toBe(4);
+    expect((await pref('privacy', 'environment', 'all')).telemetry_modes).toBe(36);
+    expect(await pref('advert-location', 'on')).toMatchObject({
+      telemetry_modes: 36,
+      advert_location: true,
+    });
+    expect(await pref('contact-mode', 'selected')).toMatchObject({
+      manual_flags: 1,
+      telemetry_modes: 36,
+      advert_location: true,
+    });
+    expect((await pref('contact-filter', 'repeaters', 'on')).auto_add).toEqual({
+      flags: 132,
+      max_hops: 2,
+    });
+    expect((await pref('contact-hops', '4')).auto_add).toEqual({ flags: 132, max_hops: 4 });
+    expect((await pref('default-scope', '#valley')).default_scope).toMatchObject({
+      name: '#valley',
+      fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
+    });
+    expect((await pref('default-scope', 'clear')).default_scope).toEqual({
+      name: '',
+      fingerprint: null,
+    });
     const key = 'f29ac2ea91b7aace2cd34ebfe836a1be';
     const keyfile = join(dir, 'fixture.key');
     await writeFile(keyfile, key + '\n');

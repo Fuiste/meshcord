@@ -1,5 +1,7 @@
 import { Schema } from 'effect';
 
+import { CompanionPreferences, PreferenceChange } from './stationPreferences';
+
 const integer = (minimum: number, maximum: number) =>
   Schema.Int.check(Schema.isBetween({ minimum, maximum }));
 const coordinate = (limit: number) =>
@@ -17,6 +19,7 @@ const tuning = {
   coding: integer(5, 8),
 };
 export const RadioChange = Schema.Union([
+  PreferenceChange,
   Schema.Struct({ type: Schema.Literal('name'), name }),
   Schema.Struct({
     type: Schema.Literal('position'),
@@ -77,6 +80,7 @@ export const RadioSettings = Schema.Struct({
   longitude: Schema.Number,
   repeat_enabled: Schema.NullOr(Schema.Boolean),
   path_hash_bytes: Schema.NullOr(Schema.Int),
+  preferences: CompanionPreferences,
   channels: Schema.Array(
     Schema.Struct({ slot: Schema.Int, name: Schema.String, fingerprint: hash, revision: hash }),
   ),

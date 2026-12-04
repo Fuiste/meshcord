@@ -44,6 +44,9 @@ export async function startMeshcoreRadio(selfId = 171) {
   let repeat = true,
     pathWidth = 0,
     clock = 0;
+  let contactFlags = 0x80,
+    contactHops = 2,
+    scope: Buffer = Buffer.alloc(0);
   let self = Buffer.concat([
     Buffer.from([5, 1, 22, 22]),
     publicKey(selfId),
@@ -116,6 +119,28 @@ export async function startMeshcoreRadio(selfId = 171) {
         case 8:
           self = Buffer.concat([self.subarray(0, 58), command.subarray(1)]);
           send(Buffer.from([0]));
+          break;
+        case 38:
+          self[47] = command[1];
+          if (command.length >= 3) self[46] = command[2];
+          if (command.length >= 4) self[45] = command[3];
+          if (command.length >= 5) self[44] = command[4];
+          send(Buffer.from([0]));
+          break;
+        case 58:
+          contactFlags = command[1];
+          if (command.length >= 3) contactHops = command[2];
+          send(Buffer.from([0]));
+          break;
+        case 59:
+          send(Buffer.from([25, contactFlags, contactHops]));
+          break;
+        case 63:
+          scope = Buffer.from(command.subarray(1));
+          send(Buffer.from([0]));
+          break;
+        case 64:
+          send(Buffer.concat([Buffer.from([28]), scope]));
           break;
         case 11:
           command.copy(self, 48, 1, 11);
@@ -278,9 +303,6 @@ export async function startMeshcoreRadio(selfId = 171) {
           break;
         case 20:
           send(Buffer.from([12, 0x68, 0x10]));
-          break;
-        case 59:
-          send(Buffer.from([25, 0, 3]));
           break;
         case 56:
           send(
