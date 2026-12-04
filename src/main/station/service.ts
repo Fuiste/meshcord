@@ -7,6 +7,7 @@ import { STATION_API_VERSION, type StationCommand } from '../../shared/stationCo
 import { makeBoards } from './boardService';
 import { asFailure, StationFailure, stationIO } from './failure';
 import { makeHostCredentials } from './hostCredentials';
+import { makeIdentities } from './identityService';
 import { makeMediaCommands } from './mediaService';
 import { pairBluetooth, scanBluetooth } from './meshcoreBluetooth';
 import { validateMeshcoreTcpTarget } from './meshcoreLink';
@@ -36,6 +37,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
   const media = makeMediaCommands(store, radios, submit, changed);
   const board = yield* makeBoards(store, radios, changed);
   const credentials = yield* makeHostCredentials();
+  const identities = makeIdentities(store, radios, profileDirectory);
   const rooms = yield* makeRooms(store, radios, changed, credentials, roomVault(profileDirectory));
   const repeaters = yield* makeRepeaters(store, radios, changed, credentials);
   const settings = makeSettings(store, radios, changed);
@@ -104,6 +106,9 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
       case 'repeater.trace':
       case 'repeater.telemetry':
         return yield* repeaters.submit(request);
+      case 'identity.backup':
+      case 'identity.restore':
+        return yield* identities.command(request);
       case 'room.forget':
       case 'room.login':
       case 'room.leave':
@@ -211,6 +216,8 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
     mediaRoute,
     bluetooth,
     repeaters,
+    identities,
+    inspectIdentity: radios.inspectIdentity,
     rooms,
     settings,
   };
