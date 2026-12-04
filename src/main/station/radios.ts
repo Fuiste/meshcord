@@ -1,0 +1,195 @@
+import { createHash } from 'node:crypto';
+
+import { Effect, Exit, Scope, Semaphore } from 'effect';
+
+import { asFailure, StationFailure, stationIO } from './failure';
+import {
+  type MeshcoreStationMessage,
+  type MeshcoreTcpSession,
+  openMeshcoreTcp,
+} from './meshcoreTcp';
+import type { StationConversation, StationDevice } from './storeTypes';
+import type { StationStoreClient } from './storeWorker';
+
+export interface ConnectedRadio {
+  readonly session: MeshcoreTcpSession;
+  readonly device: StationDevice;
+  readonly scope: Scope.Closeable;
+  readonly channels: Map<number, StationConversation>;
+  observing: boolean;
+}
+
+export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function* (
+  store: StationStoreClient,
+  changed: () => void,
+) {
+  const stationScope = yield* Effect.scope;
+  const admission = yield* Semaphore.make(1);
+  const live = new Map<string, ConnectedRadio>();
+
+  const disconnected = Effect.fn('Radio.disconnect')(function* (entry: ConnectedRadio) {
+    if (live.get(entry.session.radioId) !== entry) return;
+    live.delete(entry.session.radioId);
+    yield* Scope.close(entry.scope, Exit.void);
+    yield* stationIO(() => store.interruptRadio(entry.session.radioId));
+    yield* stationIO(() =>
+      store.recordStationChange(entry.session.radioId, entry.device.device_id),
+    );
+    changed();
+  });
+
+  function receive(entry: ConnectedRadio, frame: MeshcoreStationMessage) {
+    if (live.get(frame.radioId) !== entry) return Promise.resolve();
+    const source = frame.kind === 'channel' ? frame.fingerprint : frame.peerPrefix;
+    const frameId = createHash('sha256')
+      .update(
+        JSON.stringify([
+          frame.kind,
+          frame.radioId,
+          source,
+          frame.kind === 'direct' ? frame.senderPrefix : frame.slot,
+          frame.timestampSeconds,
+          frame.textType,
+          frame.text,
+        ]),
+      )
+      .digest('hex');
+    if (frame.kind === 'direct') {
+      return store
+        .saveUnresolvedDirect({
+          radio_id: frame.radioId,
+          peer_prefix: frame.peerPrefix,
+          sender_prefix: frame.senderPrefix,
+          text: frame.text,
+          text_type: frame.textType,
+          timestamp: frame.timestampSeconds * 1000,
+          frame_id: frameId,
+        })
+        .then(changed);
+    }
+    const channel = entry.channels.get(frame.slot);
+    if (channel?.fingerprint !== frame.fingerprint)
+      throw new Error('companion reported an unverified channel');
+    const separator = frame.text.indexOf(': ');
+    const sender = separator > 0 ? frame.text.slice(0, separator) : '';
+    const text = separator > 0 ? frame.text.slice(separator + 2) : frame.text;
+    return store
+      .receive({
+        conversation_id: channel.conversation_id,
+        frame_id: frameId,
+        sender,
+        text,
+        timestamp: frame.timestampSeconds * 1000,
+      })
+      .then(changed);
+  }
+
+  const connect = Effect.fn('Radio.connect')(function* (device: StationDevice) {
+    const existing = Array.from(live.values()).find(
+      (entry) => entry.device.device_id === device.device_id,
+    );
+    if (existing) return existing.session.radioId;
+    const connection = yield* Scope.fork(stationScope, 'sequential');
+    let entry: ConnectedRadio | undefined;
+    let lost = false;
+    const open = Effect.gen(function* () {
+      const session = yield* openMeshcoreTcp(device, {
+        onMessage: (frame) => entry && receive(entry, frame),
+        onRxLog: async (event) => {
+          if (!entry || live.get(event.radioId) !== entry) return;
+          entry.observing = true;
+          if (event.groupDigest && (await store.hearRepeat(event.radioId, event.groupDigest)))
+            changed();
+        },
+        onDisconnect: () => {
+          lost = true;
+          if (entry)
+            Effect.runFork(
+              admission
+                .withPermit(disconnected(entry))
+                .pipe(
+                  Effect.catch((error) =>
+                    Effect.logError('station disconnect cleanup failed', error.code),
+                  ),
+                ),
+            );
+        },
+      }).pipe(Effect.mapError(asFailure));
+      if (live.has(session.radioId))
+        return yield* new StationFailure({
+          code: 'conflict',
+          message: 'another connection owns this radio',
+        });
+      yield* stationIO(() => store.verifyDeviceRadio(device.device_id, session.radioId));
+      const saved = yield* stationIO(() =>
+        store.reconcileChannels(
+          session.radioId,
+          session.channels.map((channel) => ({
+            radio_id: session.radioId,
+            channel_index: channel.slot,
+            fingerprint: channel.fingerprint,
+            name: channel.name,
+          })),
+        ),
+      );
+      yield* stationIO(() => store.recordStationChange(session.radioId, device.device_id));
+      if (lost)
+        return yield* new StationFailure({
+          code: 'unavailable',
+          message: 'companion disconnected during discovery',
+        });
+      entry = {
+        session,
+        device,
+        scope: connection,
+        observing: false,
+        channels: new Map(saved.map((channel) => [channel.channel_index, channel])),
+      };
+      live.set(session.radioId, entry);
+      session.startReceiving();
+      changed();
+      return session.radioId;
+    });
+    return yield* open.pipe(
+      Effect.provideService(Scope.Scope, connection),
+      Effect.onError(() => Scope.close(connection, Exit.void)),
+    );
+  });
+
+  const describe = () =>
+    Array.from(live.values(), ({ session, device, observing }) => ({
+      radio_id: session.radioId,
+      name: session.name,
+      device_id: device.device_id,
+      transport: 'tcp' as const,
+      capabilities: { channel_chat: true, repeat_observations: observing },
+    }));
+  const selected = (key: string) => {
+    const entry = live.get(key);
+    return entry
+      ? Effect.succeed(entry)
+      : Effect.fail(
+          new StationFailure({
+            code: 'unavailable',
+            message: 'the selected radio is disconnected',
+          }),
+        );
+  };
+  yield* Effect.addFinalizer(() =>
+    Effect.forEach(
+      Array.from(live.values()),
+      (entry) =>
+        disconnected(entry).pipe(
+          Effect.catch((error) => Effect.logError('station cleanup failed', error.code)),
+        ),
+      { discard: true },
+    ),
+  );
+  return {
+    list: describe,
+    selected,
+    current: (entry: ConnectedRadio) => live.get(entry.session.radioId) === entry,
+    connect: (device: StationDevice) => admission.withPermit(connect(device)),
+    disconnect: (key: string) => admission.withPermit(Effect.flatMap(selected(key), disconnected)),
+  };
+});

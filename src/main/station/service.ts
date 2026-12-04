@@ -1,0 +1,110 @@
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+
+import { Context, Effect, Layer, PubSub } from 'effect';
+
+import { STATION_API_VERSION, type StationCommand } from '../../shared/stationContract';
+import { asFailure, StationFailure, stationIO } from './failure';
+import { validateMeshcoreTcpTarget } from './meshcoreLink';
+import { makeOutbox } from './outbox';
+import { makeRadioRegistry } from './radios';
+import { startStationStoreWorker, type StationStoreClient } from './storeWorker';
+
+export const makeStation = Effect.fn('Station.initialize')(function* (store: StationStoreClient) {
+  // A signal wakes readers. Rows and cursors live in SQLite so a dropped wake loses no data.
+  const wake = yield* PubSub.sliding<undefined>(1);
+  yield* Effect.addFinalizer(() => PubSub.shutdown(wake));
+  const changed = () => {
+    PubSub.publishUnsafe(wake, undefined);
+  };
+  const radios = yield* makeRadioRegistry(store, changed);
+  const submit = makeOutbox(store, radios, changed);
+  const inventory = Effect.fn('Station.inventory')(function* () {
+    const devices = yield* stationIO(() => store.devices());
+    return { devices, radios: radios.list() };
+  });
+  const snapshot = Effect.fn('Station.snapshot')(function* (
+    options: { radio_id?: string; limit?: number; after?: string } = {},
+  ) {
+    const state = yield* stationIO(() => store.snapshot(options));
+    return { ...state, ...(yield* inventory()), api_version: STATION_API_VERSION };
+  });
+  const command = Effect.fn('Station.command')(function* (
+    request: StationCommand,
+  ): Effect.fn.Return<unknown, StationFailure> {
+    switch (request.kind) {
+      case 'chat.send':
+      case 'chat.retry':
+        return yield* submit(request);
+      case 'radio.add_tcp':
+      case 'chat.read': {
+        if (request.kind === 'radio.add_tcp')
+          yield* Effect.try({
+            try: () => {
+              validateMeshcoreTcpTarget(request);
+            },
+            catch: asFailure,
+          });
+        const { entry } = yield* stationIO(() => store.applyLocalControl(request, randomUUID()));
+        if (entry.state === 'failed')
+          return yield* new StationFailure({
+            code: entry.code ?? 'internal',
+            message: entry.message ?? 'command failed',
+          });
+        changed();
+        return entry.result;
+      }
+      case 'radio.connect':
+      case 'radio.disconnect': {
+        const reserved = yield* stationIO(() => store.beginControl(request));
+        if (!reserved.created) {
+          if (reserved.entry.state === 'complete') return reserved.entry.result;
+          return yield* new StationFailure({
+            code: reserved.entry.code ?? 'busy',
+            message: reserved.entry.message ?? 'command in progress',
+          });
+        }
+        const execute = Effect.gen(function* () {
+          if (request.kind === 'radio.disconnect') {
+            yield* radios.disconnect(request.radio_id);
+            return { radio_id: request.radio_id, connected: false };
+          }
+          const devices = yield* stationIO(() => store.devices());
+          const device = devices.find((item) => item.device_id === request.device_id);
+          if (!device)
+            return yield* new StationFailure({ code: 'not_found', message: 'unknown device' });
+          const id = yield* radios.connect(device);
+          return { radio_id: id, connected: true };
+        });
+        const result = yield* execute.pipe(
+          Effect.tapError((error) =>
+            stationIO(() => store.failControl(request.command_id, error.code, error.message)),
+          ),
+        );
+        yield* stationIO(() => store.completeControl(request.command_id, result));
+        return result;
+      }
+    }
+  }, Effect.uninterruptible);
+  return { store, wake, inventory, snapshot, command };
+});
+
+export class Station extends Context.Service<
+  Station,
+  Effect.Success<ReturnType<typeof makeStation>>
+>()('meshcord/Station') {
+  static layer(profileDirectory: string, workerPath: string) {
+    return Layer.effect(
+      Station,
+      Effect.gen(function* () {
+        const store = yield* Effect.acquireRelease(
+          stationIO(() =>
+            startStationStoreWorker(join(profileDirectory, 'station.sqlite'), workerPath),
+          ),
+          (db) => Effect.promise(() => db.close()),
+        );
+        return yield* makeStation(store);
+      }),
+    );
+  }
+}

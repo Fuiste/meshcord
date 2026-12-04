@@ -1,0 +1,231 @@
+import { once } from 'node:events';
+import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
+
+import { Effect, ManagedRuntime, Option, PubSub } from 'effect';
+
+import { decodeStationCommand, type StationFailureCode } from '../../shared/stationContract';
+import { StationFailure, stationIO } from './failure';
+import { Station } from './service';
+import type { StationEvent } from './storeTypes';
+
+const statuses: Record<StationFailureCode, number> = {
+  invalid_input: 400,
+  denied: 403,
+  not_found: 404,
+  conflict: 409,
+  resync_required: 410,
+  busy: 429,
+  unavailable: 503,
+  unsupported: 422,
+  outcome_unknown: 409,
+  internal: 500,
+};
+const bad = (message: string) => new StationFailure({ code: 'invalid_input', message });
+function json(res: ServerResponse, status: number, value: unknown) {
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  });
+  res.end(JSON.stringify(value));
+}
+async function body(request: IncomingMessage) {
+  if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')
+    throw bad('expected application/json');
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    const bytes: unknown = chunk;
+    if (!(bytes instanceof Uint8Array)) throw bad('expected a byte stream');
+    const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    size += data.length;
+    if (size > 16 * 1024) {
+      request.resume();
+      throw bad('command exceeds 16 kib');
+    }
+    chunks.push(data);
+  }
+  let input: unknown;
+  try {
+    input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw bad('malformed json');
+  }
+  const command = decodeStationCommand(input);
+  if (!command) throw bad('invalid station command');
+  return command;
+}
+
+function query(url: URL, allowed: readonly string[]) {
+  for (const key of url.searchParams.keys())
+    if (!allowed.includes(key) || url.searchParams.getAll(key).length !== 1)
+      throw bad('unsupported or repeated query parameter');
+  const get = (name: string) => url.searchParams.get(name) ?? undefined;
+  const radio_id = get('radio'),
+    after = get('after'),
+    before = get('before'),
+    raw = get('limit');
+  if (radio_id !== undefined && !/^[a-f0-9]{64}$/.test(radio_id)) throw bad('invalid radio key');
+  if ([after, before].some((token) => token !== undefined && (!token || token.length > 512)))
+    throw bad('invalid cursor');
+  const limit = raw === undefined ? undefined : Number(raw);
+  if (raw !== undefined && (!/^\d+$/.test(raw) || limit! < 1 || limit! > 200))
+    throw bad('limit must be from 1 to 200');
+  return { radio_id, after, before, limit };
+}
+
+const writeStream = (res: ServerResponse, data: string) =>
+  Effect.tryPromise({
+    try: async (signal) => {
+      if (res.destroyed) throw new Error('client disconnected');
+      if (!res.write(data))
+        await once(res, 'drain', {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+        });
+    },
+    catch: () =>
+      new StationFailure({ code: 'unavailable', message: 'event subscriber disconnected' }),
+  });
+
+const events = Effect.fn('Station.events')(function* (
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+) {
+  const station = yield* Station;
+  const { after, radio_id } = yield* Effect.try({
+    try: () => query(url, ['after', 'radio']),
+    catch: () => bad('invalid watch parameters'),
+  });
+  const header = req.headers['last-event-id'];
+  if (header && typeof header !== 'string') return yield* bad('invalid last-event-id');
+  if (after && header && after !== header) return yield* bad('conflicting event cursors');
+  const sub = yield* PubSub.subscribe(station.wake);
+  let cursor =
+    after ?? header ?? (yield* stationIO(() => station.store.snapshot({ limit: 1 }))).cursor;
+  let page = yield* stationIO(() => station.store.events(cursor, { limit: 128 }));
+  res.writeHead(200, {
+    'content-type': 'text/event-stream',
+    'cache-control': 'no-store',
+    connection: 'keep-alive',
+  });
+  res.flushHeaders();
+  while (true) {
+    if (page.events.length) {
+      const batch = page.events.filter((e: StationEvent) => !radio_id || e.radio_id === radio_id);
+      for (const event of batch)
+        yield* writeStream(
+          res,
+          'id: ' + event.cursor + '\nevent: change\ndata: ' + JSON.stringify(event) + '\n\n',
+        );
+      cursor = page.cursor;
+      if (batch.length !== page.events.length)
+        yield* writeStream(
+          res,
+          'id: ' + cursor + '\nevent: checkpoint\ndata: ' + JSON.stringify({ cursor }) + '\n\n',
+        );
+    } else {
+      const ping = yield* PubSub.take(sub).pipe(Effect.timeoutOption('15 seconds'));
+      if (Option.isNone(ping)) yield* writeStream(res, ': keepalive\n\n');
+    }
+    page = yield* stationIO(() => station.store.events(cursor, { limit: 128 }));
+  }
+}, Effect.scoped);
+
+const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res: ServerResponse) {
+  const url = yield* Effect.try({
+    try: () => new URL(req.url ?? '/', 'http://localhost'),
+    catch: () => bad('invalid url'),
+  });
+  const station = yield* Station;
+  const path = url.pathname;
+  if (req.method === 'POST' && path === '/v1/commands') {
+    yield* Effect.try({ try: () => query(url, []), catch: () => bad('invalid command path') });
+    const command = yield* stationIO(() => body(req));
+    const result = yield* station.command(command);
+    json(res, command.kind === 'chat.send' || command.kind === 'chat.retry' ? 202 : 200, result);
+    return;
+  }
+  if (req.method !== 'GET')
+    return yield* new StationFailure({ code: 'not_found', message: 'unknown station route' });
+  if (path === '/v1/events') return yield* events(req, res, url);
+  const allowed =
+    path === '/v1/conversations' || path === '/v1/snapshot'
+      ? ['radio', 'after', 'limit']
+      : path.endsWith('/messages')
+        ? ['before', 'limit']
+        : [];
+  const params = yield* Effect.try({
+    try: () => query(url, allowed),
+    catch: (e) => (e instanceof StationFailure ? e : bad('invalid query')),
+  });
+  if (path === '/v1/snapshot') {
+    json(res, 200, yield* station.snapshot(params));
+    return;
+  }
+  if (path === '/v1/radios') {
+    json(res, 200, yield* station.inventory());
+    return;
+  }
+  if (path === '/v1/conversations') {
+    json(res, 200, yield* stationIO(() => station.store.snapshot(params)));
+    return;
+  }
+  const operation = /^\/v1\/operations\/([\w.:-]{1,128})$/.exec(path);
+  if (operation) {
+    json(res, 200, yield* stationIO(() => station.store.operation(operation[1])));
+    return;
+  }
+  const conversation = /^\/v1\/conversations\/([\w.:-]{1,128})\/messages$/.exec(path);
+  if (conversation) {
+    json(res, 200, yield* stationIO(() => station.store.history(conversation[1], params)));
+    return;
+  }
+  return yield* new StationFailure({ code: 'not_found', message: 'unknown station route' });
+});
+
+export async function openStationApplication(profileDirectory: string, workerPath: string) {
+  const runtime = ManagedRuntime.make(Station.layer(profileDirectory, workerPath));
+  try {
+    await runtime.runPromise(Station);
+  } catch (cause) {
+    await runtime.dispose();
+    throw cause;
+  }
+  const handler: RequestListener = (req, res) => {
+    const abort = new AbortController();
+    const cancel = () => {
+      abort.abort();
+    };
+    res.once('close', cancel);
+    void runtime
+      .runPromise(
+        dispatch(req, res).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              if (res.destroyed || res.writableEnded) return;
+              if (res.headersSent) {
+                res.destroy();
+                return;
+              }
+              json(res, statuses[error.code], {
+                error: {
+                  code: error.code,
+                  message: error.message,
+                  ...(error.code === 'resync_required' ? { snapshot: '/v1/snapshot' } : {}),
+                },
+              });
+            }),
+          ),
+        ),
+        { signal: abort.signal },
+      )
+      .catch(() => {
+        if (!res.destroyed && !res.headersSent)
+          json(res, 500, { error: { code: 'internal', message: 'station request failed' } });
+        else if (!res.writableEnded) res.destroy();
+      })
+      .finally(() => res.off('close', cancel));
+  };
+  return { handler, close: () => runtime.dispose() };
+}
