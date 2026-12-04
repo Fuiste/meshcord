@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { isPreference } from '../../shared/stationPreferences';
 import type { ChannelChange, RadioChange, RadioSettings } from '../../shared/stationSettings';
+import { StationFirmwareImage } from './StationFirmwareImage';
 import { type ReadDeviceSetting, StationFirmwareSettings } from './StationFirmwareSettings';
 import { PreferenceFields, preferenceInput, PreferenceOptions } from './StationPreferences';
 import { describeFailure, type RunCommand } from './StationWorkspace';
@@ -389,6 +390,7 @@ export function StationRadioSettings({
               </p>
               <SelfForm {...context} />
               <ChannelForm {...context} />
+              <StationFirmwareImage model={settings.model} />
               {settings.protocol >= 14 && (
                 <StationFirmwareSettings
                   radio={radio}
