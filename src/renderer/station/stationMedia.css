@@ -1,0 +1,42 @@
+.station-media {
+  padding: 0.3rem 1rem;
+  border-top: 1px solid var(--rule);
+}
+.station-media > button {
+  font-size: 0.85rem;
+}
+.station-media-body {
+  max-height: 42vh;
+  overflow: auto;
+  padding: 0.6rem 0;
+}
+.station-media-controls,
+.station-media li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.station-media label,
+.station-media small {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.station-media ul {
+  list-style: none;
+  padding: 0;
+}
+.station-media li {
+  justify-content: space-between;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.station-media img {
+  max-width: min(100%, 440px);
+  max-height: 25vh;
+  display: block;
+}
+.station-media audio {
+  max-width: 100%;
+  display: block;
+}

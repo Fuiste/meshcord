@@ -121,6 +121,21 @@ export function registerStationWindow(mainWindow: () => BrowserWindow | null) {
     },
   );
   registerStationTransfers(guard);
+  ipcMain.handle(
+    'station:media-list',
+    (event, profile: string, conversation: string, after?: string) => {
+      guard(event);
+      return client.mediaList(profile, conversation, after);
+    },
+  );
+  ipcMain.handle('station:media-content', (event, profile: string, id: string) => {
+    guard(event);
+    return client.mediaContent(profile, id);
+  });
+  ipcMain.handle('station:media-route', (event, profile: string, radio: string) => {
+    guard(event);
+    return client.mediaRoute(profile, radio);
+  });
   ipcMain.handle('station:open', (event, profile: string) => {
     guard(event);
     return client.open(profile);

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { parseEnvelope } from '../../shared/meshcordMedia/wire';
 import type {
   StationDesktopApi,
   StationDesktopHistory,
   StationDesktopSnapshot,
   StationSearchHit,
 } from '../../shared/stationDesktop';
+import { StationMedia } from './StationMedia';
 import { describeFailure, type RunCommand } from './StationWorkspace';
 import { useClockFormat } from './useClockFormat';
 
@@ -52,12 +54,17 @@ export function StationChat({
 }) {
   const draftKey = 'meshcord.station.draft.' + profile + '.' + conversation.conversation_id;
   const direct = conversation.kind === 'direct';
+  const room = conversation.peer_type === 3;
+  const role = conversation.room_role;
+  const writable =
+    !direct || conversation.peer_type === 1 || (room && (role === 'readwrite' || role === 'admin'));
   const time = useClockFormat();
   const marker = direct ? '@' : '#';
   const [draft, setDraft] = useState(() => localStorage.getItem(draftKey) ?? '');
   const [before, setBefore] = useState<string | undefined>(searchHit?.message_id);
   const [history, setHistory] = useState<StationDesktopHistory | null>(null);
   const [failure, setFailure] = useState('');
+  const [mediaSelection, setMediaSelection] = useState<'all' | number | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const readAttempt = useRef<string | undefined>(undefined);
@@ -70,6 +77,13 @@ export function StationChat({
       .then((result) => {
         if (current) {
           setHistory(result);
+          if (
+            typeof result.imported_draft === 'string' &&
+            localStorage.getItem(draftKey) === null
+          ) {
+            localStorage.setItem(draftKey, result.imported_draft);
+            setDraft(result.imported_draft);
+          }
           setFailure('');
         }
       })
@@ -79,7 +93,7 @@ export function StationChat({
     return () => {
       current = false;
     };
-  }, [api, profile, id, before, latest]);
+  }, [api, profile, id, before, latest, draftKey]);
   useEffect(() => {
     const transcript = list.current;
     if (transcript && !before && follow.current) transcript.scrollTop = transcript.scrollHeight;
@@ -142,11 +156,11 @@ export function StationChat({
   useEffect(() => {
     if (history && viewingMatch) highlighted.current?.scrollIntoView({ block: 'nearest' });
   }, [history, viewingMatch]);
-  const canSend = !!radio && conversation.active && !disabled;
+  const canSend = !!radio && conversation.active && !disabled && writable;
   const save = (text: string) => {
     setDraft(text);
-    if (text) localStorage.setItem(draftKey, text);
-    else localStorage.removeItem(draftKey);
+    // An explicitly cleared draft must stay empty when imported history is loaded again.
+    localStorage.setItem(draftKey, text);
   };
   async function submit() {
     if (!draft.trim() || !canSend) return;
@@ -176,9 +190,17 @@ export function StationChat({
           <p>
             {radio || conversation.radio_id.slice(0, 12)} ·{' '}
             {conversation.active
-              ? direct
-                ? 'direct message'
-                : 'channel ' + String(conversation.channel_index)
+              ? room
+                ? role === 'admin'
+                  ? 'room · administrator'
+                  : role === 'readwrite'
+                    ? 'room · read and write'
+                    : role === 'readonly'
+                      ? 'room · read only'
+                      : 'room · not joined'
+                : direct
+                  ? 'direct message'
+                  : 'channel ' + String(conversation.channel_index)
               : 'archived conversation'}
           </p>
         </div>
@@ -256,6 +278,7 @@ export function StationChat({
             m.timestamp - prior.timestamp < 300000;
           const author = m.direction === 'outbound' ? 'you' : m.sender || 'unknown sender';
           const evidence = m.latest_attempt;
+          const media = parseEnvelope(m.text);
           return (
             <article
               key={m.message_id}
@@ -277,7 +300,22 @@ export function StationChat({
                 </header>
               )}
               <p aria-label={grouped ? author + ' at ' + time.format(m.timestamp) : undefined}>
-                {m.text}
+                {media ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMediaSelection(media.sid);
+                    }}
+                  >
+                    {media.kind === 'photo' ? 'photo' : 'voice clip'} ·{' '}
+                    {media.caption ||
+                      (media.kind === 'voice'
+                        ? String(media.measure) + ' s'
+                        : String(media.packets) + ' packets')}
+                  </button>
+                ) : (
+                  m.text
+                )}
               </p>
               {evidence && (
                 <div className="station-evidence" data-state={evidence.state}>
@@ -303,6 +341,18 @@ export function StationChat({
           );
         })}
       </div>
+      <StationMedia
+        key={draftKey + String(mediaSelection)}
+        api={api}
+        profile={profile}
+        radioId={conversation.radio_id}
+        conversationId={id}
+        direct={direct}
+        canPublish={canSend}
+        cursor={cursor}
+        selection={mediaSelection}
+        select={setMediaSelection}
+      />
       <form
         className="station-compose"
         onSubmit={async (e) => {
@@ -333,9 +383,15 @@ export function StationChat({
           send
         </button>
       </form>
-      {(!radio || !conversation.active) && (
+      {(!radio || !conversation.active || !writable) && (
         <p className="station-compose-note">
-          {!conversation.active ? 'archived channel · read only' : 'connect this radio to send'}
+          {!conversation.active
+            ? 'archived conversation · read only'
+            : !radio
+              ? 'connect this radio to send'
+              : role === 'readonly'
+                ? 'this room granted read-only access'
+                : 'join this host in rooms to send'}
         </p>
       )}
     </section>

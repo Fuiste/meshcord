@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { Schema } from 'effect';
 import { app } from 'electron';
 
+import { MediaContent, MediaPage, MediaRoute } from '../../shared/meshcordMedia/station';
 import { StationContactPage, StationContactQuery } from '../../shared/stationContacts';
 import { decodeStationCommand } from '../../shared/stationContract';
 import {
@@ -191,6 +192,24 @@ export function createDesktopClient(
     async ports(profile: string) {
       return Schema.decodeUnknownSync(StationSerialPorts)(
         await stationQuery(profilePath(profile), '/v1/serial-ports'),
+      );
+    },
+    async mediaList(profile: string, conversation: string, after?: string) {
+      return Schema.decodeUnknownSync(MediaPage)(
+        await stationQuery(
+          profilePath(profile),
+          '/v1/media?conversation=' + token(conversation) + (after ? '&after=' + token(after) : ''),
+        ),
+      );
+    },
+    async mediaContent(profile: string, id: string) {
+      return Schema.decodeUnknownSync(MediaContent)(
+        await stationQuery(profilePath(profile), '/v1/media/' + token(id) + '/content'),
+      );
+    },
+    async mediaRoute(profile: string, radio: string) {
+      return Schema.decodeUnknownSync(MediaRoute)(
+        await stationQuery(profilePath(profile), '/v1/media/route?radio=' + token(radio)),
       );
     },
     async history(profile: string, conversation: string, before?: string) {

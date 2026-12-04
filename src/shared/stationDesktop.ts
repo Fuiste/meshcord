@@ -1,5 +1,6 @@
 import { Schema } from 'effect';
 
+import type { MediaDesktopApi } from './meshcordMedia/station';
 import type { StationContactPage, StationContactQuery } from './stationContacts';
 import type { StationCommand } from './stationContract';
 import type { ReceiverStudy, WindowSpan } from './stationInstruments';
@@ -7,6 +8,8 @@ import type { DesktopProfileApi } from './stationProfileDesktop';
 
 const nullable = Schema.NullOr(Schema.String);
 export const StationConversationRow = Schema.Struct({
+  peer_type: Schema.optional(Schema.NullOr(Schema.Int)),
+  room_role: Schema.optional(Schema.NullOr(Schema.Literals(['readonly', 'readwrite', 'admin']))),
   conversation_id: Schema.String,
   radio_id: Schema.String,
   name: Schema.String,
@@ -60,6 +63,7 @@ export const StationDesktopSnapshot = Schema.Struct({
 });
 export type StationDesktopSnapshot = typeof StationDesktopSnapshot.Type;
 export const StationDesktopHistory = Schema.Struct({
+  imported_draft: Schema.optional(Schema.NullOr(Schema.String)),
   messages: Schema.Array(
     Schema.Struct({
       message_id: Schema.String,
@@ -97,7 +101,7 @@ export const StationSearchResults = Schema.Struct({
   next: Schema.NullOr(Schema.String),
 });
 export type StationSearchHit = (typeof StationSearchResults.Type.messages)[number];
-export interface StationDesktopApi extends DesktopProfileApi, BoardDesktopApi {
+export interface StationDesktopApi extends DesktopProfileApi, BoardDesktopApi, MediaDesktopApi {
   conversation(profile: string, id: string): Promise<typeof StationConversationRow.Type>;
   search(
     profile: string,
