@@ -451,7 +451,7 @@ esac
       fs.writeFileSync(
         path.join(bin, 'pnpm'),
         `#!/usr/bin/env bash
-printf '%s\\n' "$*" >> ${JSON.stringify(pnpmLog)}
+printf '%s\\n' "$*" >> "$RELEASE_FIXTURE_LOG"
 # Fail after recording so preflight cannot mutate the repo.
 exit 1
 `,
@@ -463,22 +463,37 @@ exit 1
       fs.writeFileSync(
         path.join(bin, 'node'),
         `#!/usr/bin/env bash
-printf '%s\\n' "$*" >> ${JSON.stringify(pnpmLog)}
+printf '%s\\n' "$*" >> "$RELEASE_FIXTURE_LOG"
 exit 1
 `,
         { mode: 0o755 },
       );
 
-      const r = spawnSync('bash', [RELEASE_SH, '--yes', '--skip-dep-update', 'patch'], {
-        cwd: ROOT,
-        encoding: 'utf8',
-        timeout: 15_000,
-        env: {
-          ...process.env,
-          PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}`,
-          MESH_CLIENT_RELEASE_YES: '1',
+      // Git Bash prepends its own utilities when it starts on Windows. Select the
+      // fixture executables inside the shell so the real release tools cannot run.
+      const r = spawnSync(
+        'bash',
+        [
+          '-c',
+          'export PATH="$(cd "$1" && pwd):$PATH"; shift; exec bash "$@"',
+          'fixture',
+          bin,
+          RELEASE_SH,
+          '--yes',
+          '--skip-dep-update',
+          'patch',
+        ],
+        {
+          cwd: ROOT,
+          encoding: 'utf8',
+          timeout: 15_000,
+          env: {
+            ...process.env,
+            RELEASE_FIXTURE_LOG: pnpmLog.split(path.sep).join('/'),
+            MESH_CLIENT_RELEASE_YES: '1',
+          },
         },
-      });
+      );
       expect(r.error).toBeUndefined();
       expect(r.status).not.toBe(0);
       const log = fs.existsSync(pnpmLog) ? fs.readFileSync(pnpmLog, 'utf8') : '';

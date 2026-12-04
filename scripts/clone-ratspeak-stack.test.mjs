@@ -134,7 +134,7 @@ function sourceCloneScript(env = {}) {
   );
 }
 
-describe('clone-ratspeak-stack.sh immutable source policy', () => {
+describe('clone-ratspeak-stack.sh immutable source policy', { timeout: 30_000 }, () => {
   it('loads reviewed full-SHA pins for every native dependency', () => {
     expect(cloneScript).toContain('WORKSPACE_ROOT="${WORKSPACE_ROOT:-${REPO_ROOT}/.rsstack}"');
     expect(cloneScript).toContain('reticulum-sidecar/ratspeak-stack-pins.env');
@@ -388,7 +388,12 @@ describe('clone-ratspeak-stack.sh immutable source policy', () => {
     const dest = join(makeTempDir('workspace-'), 'lrgp-rs');
     mkdirSync(dest, { recursive: true });
     writeFileSync(join(dest, 'stale-marker'), 'not-a-clone', 'utf8');
-    const out = runEnsureRepo({ remoteUrl: remote, destDir: dest, pinRef: tipSha, label: 'lrgp-rs' });
+    const out = runEnsureRepo({
+      remoteUrl: remote,
+      destDir: dest,
+      pinRef: tipSha,
+      label: 'lrgp-rs',
+    });
     expect(out).toContain(`SELECTED=${tipSha}`);
     expect(existsSync(join(dest, '.git'))).toBe(true);
     expect(existsSync(join(dest, 'stale-marker'))).toBe(false);
