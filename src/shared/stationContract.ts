@@ -37,6 +37,12 @@ export const StationCommand = Schema.Union([
   BoardCommand,
   ProfileApply,
   StationSend,
+  Schema.Struct({
+    ...target,
+    kind: Schema.Literal('chat.mute'),
+    conversation_id: identifier,
+    muted: Schema.Boolean,
+  }),
   StationRetry,
   Schema.Struct({ ...target, kind: Schema.Literal('chat.open_direct'), peer_key: radioKey }),
   Schema.Struct({ ...target, kind: Schema.Literal('contacts.refresh') }),

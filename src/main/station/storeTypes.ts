@@ -31,6 +31,9 @@ interface ConversationSummary {
   name: string;
   conversation_id: string;
   unread_count: number;
+  muted: boolean;
+  last_message_imported: boolean;
+  last_message_direction: 'inbound' | 'outbound' | null;
   last_message_id: string | null;
   preview: string | null;
   active: boolean;
@@ -43,6 +46,7 @@ export type StationDirect = ConversationSummary & {
   channel_index: null;
   fingerprint: null;
   peer_key: string;
+  peer_type: number;
 };
 export type StationConversation = StationChannel | StationDirect;
 
