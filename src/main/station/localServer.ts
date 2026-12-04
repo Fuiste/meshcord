@@ -1,0 +1,202 @@
+import { generateKeyPair, randomBytes, timingSafeEqual } from 'node:crypto';
+import { chmod, lstat, mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import type { RequestListener } from 'node:http';
+import { createServer } from 'node:https';
+import type { Socket } from 'node:net';
+import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { promisify } from 'node:util';
+
+import * as forge from 'node-forge';
+
+import {
+  endpointFilename,
+  type LocalDescriptor,
+  localSocketPath,
+  pipeName,
+  runtimeDirectory,
+  stationHostname,
+} from './localEndpoint';
+import { privateDirectory, restrictWindowsPipe } from './localPermissions';
+
+const generateRsaKey = promisify(generateKeyPair);
+export class StationAlreadyRunningError extends Error {
+  constructor() {
+    super('A station already owns this profile');
+    this.name = 'StationAlreadyRunningError';
+  }
+}
+
+interface StationApplication {
+  readonly handler: RequestListener;
+  readonly close: () => Promise<void>;
+}
+
+function acquireProfileLock(directory: string): DatabaseSync {
+  // SQLite holds a real kernel writer lock, which is released even on SIGKILL.
+  // The station database and the lock use separate connections and files.
+  const lock = new DatabaseSync(join(directory, 'ownership.sqlite'));
+  try {
+    lock.exec('BEGIN IMMEDIATE');
+    return lock;
+  } catch (cause) {
+    lock.close();
+    if (cause instanceof Error && 'errcode' in cause && cause.errcode === 5) {
+      throw new StationAlreadyRunningError();
+    }
+    throw cause;
+  }
+}
+
+async function createServerIdentity() {
+  const { privateKey, publicKey } = await generateRsaKey('rsa', {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  });
+  const cert = forge.pki.createCertificate();
+  cert.publicKey = forge.pki.publicKeyFromPem(publicKey);
+  cert.serialNumber = '01' + randomBytes(15).toString('hex');
+  cert.validity.notBefore = new Date(Date.now() - 60_000);
+  cert.validity.notAfter.setUTCFullYear(cert.validity.notAfter.getUTCFullYear() + 10);
+  const subject = [{ name: 'commonName', value: stationHostname }];
+  cert.setSubject(subject);
+  cert.setIssuer(subject);
+  cert.setExtensions([
+    { name: 'basicConstraints', cA: false },
+    { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
+    { name: 'extKeyUsage', serverAuth: true },
+    { name: 'subjectAltName', altNames: [{ type: 2, value: stationHostname }] },
+  ]);
+  cert.sign(forge.pki.privateKeyFromPem(privateKey), forge.md.sha256.create());
+  return { key: privateKey, cert: forge.pki.certificateToPem(cert) };
+}
+
+async function prepareUnixSocket(path: string) {
+  await privateDirectory(dirname(path), true);
+  const prior = await lstat(path).catch((cause: unknown) => {
+    if (cause instanceof Error && 'code' in cause && cause.code === 'ENOENT') return undefined;
+    throw cause;
+  });
+  if (!prior) return;
+  if (!prior.isSocket() || prior.uid !== process.getuid?.())
+    throw new Error('Unsafe station socket path');
+  await rm(path);
+}
+
+/** Acquire ownership before constructing any database, radio or subscriber state. */
+export async function acquireLocalStation(
+  profileDirectory: string,
+  openApplication: () => Promise<StationApplication>,
+): Promise<{ close(): Promise<void> }> {
+  const directory = runtimeDirectory(profileDirectory);
+  await mkdir(dirname(profileDirectory), { recursive: true, mode: 0o700 });
+  await privateDirectory(profileDirectory, true);
+  await privateDirectory(directory, true);
+  const lock = acquireProfileLock(directory);
+  const discovery = join(directory, endpointFilename);
+  const generation = randomBytes(16).toString('hex');
+  const pending = join(directory, generation + '.tmp');
+  const socketPath = localSocketPath(directory, generation);
+  const sockets = new Set<Socket>();
+  let server: ReturnType<typeof createServer> | undefined;
+  let app: StationApplication | undefined;
+  let published = false;
+  let closing: Promise<void> | undefined;
+
+  async function shutdown() {
+    try {
+      try {
+        if (server?.listening) {
+          const stopped = new Promise<void>((done) =>
+            server!.close(() => {
+              done();
+            }),
+          );
+          for (const socket of sockets) socket.destroy();
+          await stopped;
+        }
+      } finally {
+        await app?.close();
+      }
+    } finally {
+      try {
+        if (published) await rm(discovery, { force: true });
+        await rm(pending, { force: true });
+      } finally {
+        lock.close();
+      }
+    }
+  }
+
+  try {
+    // Invalidate a descriptor left by a killed station before acquiring any devices.
+    await rm(discovery, { force: true });
+    if (process.platform !== 'win32') await prepareUnixSocket(socketPath);
+    const identity = await createServerIdentity();
+    const secret = randomBytes(32).toString('hex');
+    const expected = Buffer.from('Bearer ' + secret);
+    server = createServer(
+      {
+        ...identity,
+        minVersion: 'TLSv1.3',
+        handshakeTimeout: 5000,
+        maxHeaderSize: 8 * 1024,
+        headersTimeout: 10000,
+        requestTimeout: 30000,
+      },
+      (request, response) => {
+        const presented = Buffer.from(request.headers.authorization ?? '');
+        if (
+          !published ||
+          presented.length !== expected.length ||
+          !timingSafeEqual(presented, expected)
+        ) {
+          response.writeHead(401, { 'content-type': 'application/json', connection: 'close' });
+          response.end(
+            JSON.stringify({
+              code: 'unauthorized',
+              message: 'Local station authorization required',
+            }),
+          );
+          return;
+        }
+        app!.handler(request, response);
+      },
+    );
+    server.maxConnections = 128;
+    server.on('connection', (socket) => {
+      sockets.add(socket);
+      socket.once('close', () => sockets.delete(socket));
+    });
+    await new Promise<void>((resolve, reject) => {
+      server!.once('error', reject);
+      server!.listen(socketPath, () => {
+        server!.off('error', reject);
+        resolve();
+      });
+    });
+    if (process.platform === 'win32') await restrictWindowsPipe(pipeName(generation));
+    else await chmod(socketPath, 0o600);
+    app = await openApplication();
+    const descriptor: LocalDescriptor = {
+      version: 1,
+      generation,
+      secret,
+      certificate: identity.cert,
+    };
+    await writeFile(pending, JSON.stringify(descriptor), { flag: 'wx', mode: 0o600 });
+    await rename(pending, discovery);
+    published = true;
+    return { close: () => (closing ??= shutdown()) };
+  } catch (cause) {
+    await shutdown();
+    throw cause;
+  }
+}
+
+export function startLocalStation(profileDirectory: string, handler: RequestListener) {
+  return acquireLocalStation(profileDirectory, () =>
+    Promise.resolve({ handler, close: () => Promise.resolve() }),
+  );
+}
