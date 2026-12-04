@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 
 import type { StationCommand } from '../../shared/stationContract';
 import { boardUsage, planBoard } from './boardCli';
+import { type MediaFilePlan, mediaUsage, planMedia } from './mediaCli';
 import { validProfileName } from './profile';
 
 const options = {
@@ -14,6 +15,12 @@ const options = {
   section: { type: 'string' },
   entry: { type: 'string' },
   offset: { type: 'string' },
+  'allow-cleartext': { type: 'boolean' },
+  'serve-days': { type: 'string' },
+  kind: { type: 'string' },
+  mode: { type: 'string' },
+  measure: { type: 'string' },
+  caption: { type: 'string' },
   radio: { type: 'string' },
   text: { type: 'string' },
   attempt: { type: 'string' },
@@ -30,6 +37,7 @@ const options = {
 export class CliUsageError extends Error {}
 
 type CommandPlan =
+  | MediaFilePlan
   | { action: 'serve' | 'help' }
   | { action: 'scoped-query'; path: (radio: string) => string }
   | { action: 'query'; path: string }
@@ -70,6 +78,7 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord spectrum export --window 24h --ndjson
 
 ${boardUsage}
+${mediaUsage}
   --profile <name>   select a local profile (default: default)
   --radio <key>      target the verified public key of the companion
   --command-id <id>  reuse this id to recover the same mutation after a lost reply
@@ -111,6 +120,7 @@ export function planCli(args: string[], newId: () => string) {
   const commandId = values['command-id'] ?? newId();
   const action = (): CommandPlan => {
     if (!area || values.help || area === 'help') return { action: 'help' };
+    if (area === 'media') return planMedia(verb, positionals.slice(2), values, commandId);
     if (area === 'board') return planBoard(verb, positionals.slice(2), values, commandId);
     const command = verb ? area + ' ' + verb : area;
     const arities: Record<string, number> = {

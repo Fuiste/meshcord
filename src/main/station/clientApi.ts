@@ -54,6 +54,7 @@ export async function stationQuery<T = unknown>(
 export type StationChange = StationEvent | { kind: 'checkpoint'; cursor: string };
 const eventKinds = {
   'board.updated': true,
+  'media.updated': true,
   'contacts.updated': true,
   'conversation.updated': true,
   'message.created': true,

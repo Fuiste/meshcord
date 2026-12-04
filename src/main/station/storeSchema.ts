@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { boardSchema } from './boardSchema';
 import { contactsSchema } from './contactsSchema';
 import { instrumentSchema } from './instrumentStore';
+import { mediaSchema } from './mediaSchema';
 import { serialDeviceSchema } from './serialDeviceSchema';
 
 // This database has its own filename and version history, independent of the desktop import source.
@@ -64,12 +65,12 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  if (schema?.user_version === 6) return;
+  if (schema?.user_version === 7) return;
   if (
     !schema ||
     typeof schema.user_version !== 'number' ||
     schema.user_version < 0 ||
-    schema.user_version > 5
+    schema.user_version > 6
   )
     throw new Error('Unsupported station database version');
   db.exec('BEGIN IMMEDIATE');
@@ -103,6 +104,10 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     if (schema.user_version < 6) {
       db.exec(boardSchema);
       db.exec('PRAGMA user_version=6');
+    }
+    if (schema.user_version < 7) {
+      db.exec(mediaSchema);
+      db.exec('PRAGMA user_version=7');
     }
     db.exec('COMMIT');
   } catch (error) {

@@ -8,6 +8,7 @@ import { boardQuery } from './boardApi';
 import { contactQuery } from './contactHttp';
 import { StationFailure, stationIO } from './failure';
 import { instrumentQuery } from './instrumentApi';
+import { mediaQuery } from './mediaApi';
 import { Station } from './service';
 import type { StationEvent } from './storeTypes';
 
@@ -42,9 +43,9 @@ async function body(request: IncomingMessage) {
     if (!(bytes instanceof Uint8Array)) throw bad('expected a byte stream');
     const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     size += data.length;
-    if (size > 16 * 1024) {
+    if (size > 64 * 1024) {
       request.resume();
-      throw bad('command exceeds 16 kib');
+      throw bad('command exceeds 64 kib');
     }
     chunks.push(data);
   }
@@ -56,6 +57,7 @@ async function body(request: IncomingMessage) {
   }
   const command = decodeStationCommand(input);
   if (!command) throw bad('invalid station command');
+  if (command.kind !== 'media.publish' && size > 16 * 1024) throw bad('command exceeds 16 kib');
   return command;
 }
 
@@ -162,6 +164,10 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
   }
   if (path === '/v1/boards' || path.startsWith('/v1/boards/')) {
     json(res, 200, yield* boardQuery(url));
+    return;
+  }
+  if (path === '/v1/media' || path.startsWith('/v1/media/')) {
+    json(res, 200, yield* mediaQuery(url));
     return;
   }
   const allowed =

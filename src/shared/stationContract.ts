@@ -1,5 +1,6 @@
 import { Option, Schema } from 'effect';
 
+import { MediaFetch, MediaPublish } from './meshcordMedia/station';
 import { BoardCommand } from './stationBoards';
 
 /** Executable wire contract shared by the headless station, desktop and terminal. */
@@ -27,6 +28,8 @@ export const StationRetry = Schema.Struct({
 export type StationRetryCommand = typeof StationRetry.Type;
 
 export const StationCommand = Schema.Union([
+  MediaPublish,
+  MediaFetch,
   BoardCommand,
   StationSend,
   StationRetry,
