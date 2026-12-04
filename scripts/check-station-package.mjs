@@ -35,6 +35,13 @@ try {
     'station',
   ]);
   assert.match((await exec(join(runtime, 'node.exe'), ['--version'], options)).stdout, /^v24\./);
+  const { stdout: help } = await exec(
+    join(runtime, 'node.exe'),
+    [join(runtime, 'meshcord.cjs'), '--help'],
+    options,
+  );
+  assert.doesNotMatch(help, /^undefined$/m, 'every command group renders in the bundled cli');
+  assert.match(help, /meshcord settings show/);
   assert.match(
     (await exec(join(runtime, 'meshcord-ble.exe'), ['version'], options)).stdout,
     /^meshcord-ble 1/,
