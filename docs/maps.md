@@ -1,6 +1,8 @@
 # Maps and offline maps
 
-The **Map** tab shows node positions, emergency incidents, weather forecasts, sensor values, and (on Reticulum) RMAP discovery interfaces on a shared basemap. This guide covers basemaps, overlays, custom tile sources, offline caching, your own position, SAR tools, and the protocol differences that matter on the map. For wilderness / no-WAN QA, see [Troubleshooting — Map tab without internet](troubleshooting.md#map-tab-without-internet-offline--no-wan). Developer tile-cache detail lives in [Offline maps](development/offline-maps.md).
+open **map** in meshcord to see stations with reported positions. if a contact has no coordinates, you can still find it in **network**. before going offline, cache tiles for the area and zoom levels you plan to use.
+
+this guide covers the shared map controls, layers, tile sources, and offline cache. protocol-specific sections are labeled. [offline map troubleshooting](troubleshooting.md#map-tab-without-internet-offline--no-wan) · [tile-cache internals](development/offline-maps.md)
 
 ---
 

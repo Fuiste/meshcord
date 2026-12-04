@@ -1,6 +1,8 @@
 # Settings, launcher, and shortcuts
 
-Mesh-client settings are split between the always-visible **App** tab (this computer) and protocol **Device** panels such as **Radio** (the connected companion). This guide covers where each kind of setting lives, the Ctrl/Cmd+K launcher and pins, App and Radio groups at a glance, keyboard shortcuts verified in source, contact groups on all three protocols, and data/storage. Specialized topics link out rather than duplicating full guides.
+in meshcord, open **all tools** and choose **app** for settings on this computer or **radio** for the connected companion. the launcher also opens individual tools and settings.
+
+the tables below describe settings and shortcuts shared with mesh client. use the meshcore entries for meshcord. [meshcore operator guide](meshcore.md)
 
 ---
 

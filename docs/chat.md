@@ -1,6 +1,8 @@
 # Chat
 
-The **Chat** tab is where you read and send messages on Meshtastic, MeshCore, and Reticulum. This guide covers what Chat is on each protocol, how conversations are organized, the composer, searching and the unified inbox, scheduled send, and how to read delivery status honestly. For developer internals (storage, ingest, dedup), see [Chat panel (developer reference)](development/chat.md). For stuck or missing messages, see [Troubleshooting — Chat, nodes, and notifications](troubleshooting.md#chat-nodes-and-notifications).
+in meshcord, open **chat** and select a channel, contact, or joined room in the sidebar. a channel message can show **repeat heard** when your radio hears a relay. a recipient acknowledgement is a separate event. see the [meshcore operator guide](meshcore.md) for sending, retrying, and using radio boards.
+
+the sections below document the shared chat panel. use the meshcore entries for meshcord. the meshtastic and reticulum entries describe mesh client. [chat troubleshooting](troubleshooting-meshcore.md) · [developer reference](development/chat.md)
 
 ---
 
