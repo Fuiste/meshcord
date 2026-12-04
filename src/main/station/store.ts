@@ -7,6 +7,7 @@ import { makeContactStore } from './contactStore';
 import { makeDirectReceipts } from './directReceipts';
 import { makeInstrumentStore } from './instrumentStore';
 import { makeMediaStore } from './mediaStore';
+import { makeProfileImportStore } from './profileImportStore';
 import { searchMessages, type SearchPage } from './search';
 import { makeControlJournal } from './storeControl';
 import { initializeStore } from './storeSchema';
@@ -533,7 +534,14 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
             } as unknown as StationOperation);
       return { ...(message as unknown as StationMessage), latest_attempt };
     });
-    return { messages, next: rows.length > limit ? messages[limit - 1].message_id : null };
+    const imported = sql('SELECT body FROM migration_draft WHERE conversation_id=?').get(
+      conversationId,
+    );
+    return {
+      messages,
+      next: rows.length > limit ? messages[limit - 1].message_id : null,
+      ...(imported ? { imported_draft: String(imported.body) } : {}),
+    };
   }
 
   function operation(id: string) {
@@ -765,6 +773,14 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
   return {
     ...media,
     ...boards,
+    ...makeProfileImportStore({
+      sql,
+      transaction,
+      databasePath,
+      notify: (id, radio) => {
+        change('station.updated', radio, null, id);
+      },
+    }),
     boardFromCompanion: (radio: string, prefix: string, text: string) => {
       const peer = directory.uniquePeer(radio, prefix);
       return peer ? boards.boardFragment(radio, peer.public_key, text) : false;
