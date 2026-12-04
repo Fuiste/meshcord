@@ -1,6 +1,6 @@
 # desktop and cli contract
 
-the windows x64 preview includes an electron desktop, the `meshcord` cli and a headless station. the station owns radio connections, writes chat history and records delivery evidence while either client is closed. the installer includes its own node runtime. [windows package](windows-package.md) · [server architecture](architecture.md)
+the windows x64 release includes an electron desktop, the `meshcord` cli and a headless station. the station owns radio connections, writes chat history and records delivery evidence while either client is closed. the installer includes its own node runtime. [windows package](windows-package.md) · [server architecture](architecture.md)
 
 ## attach two clients
 
@@ -60,7 +60,7 @@ run `meshcord --help` for the full grammar. below, replace angle-bracketed argum
 
 ## wire interface
 
-the desktop main process and cli use authenticated http/json and server-sent events over a current-user named pipe on windows. the unix transport uses a user-owned socket directory. clients verify the station’s local tls identity before sending the discovery credential. the electron renderer calls a typed preload bridge. operator-selected local files, including map packs, stay on that client machine. the packaged windows preview supplies local access for one operating-system user. a network listener, remotely provisioned clients and per-user roles are future work. [local transport](../../src/main/station/localClient.ts) · [product scope](prd.md)
+the desktop main process and cli use authenticated http/json and server-sent events over a current-user named pipe on windows. the unix transport uses a user-owned socket directory. clients verify the station’s local tls identity before sending the discovery credential. the electron renderer calls a typed preload bridge. operator-selected local files, including map packs, stay on that client machine. the packaged windows release supplies local access for one operating-system user. a network listener, remotely provisioned clients and per-user roles are future work. [local transport](../../src/main/station/localClient.ts) · [product scope](prd.md)
 
 the running station serves its [openapi 3.1 description](api/openapi.json) at `GET /v1/openapi.json` over that authenticated transport. the `x-command-results` table on `POST /v1/commands` maps each request’s `kind` to its success status and reply schema. the [wire fixtures](api/wire-fixtures.json) include a send, its acceptance, a snapshot, an error and both event types.
 

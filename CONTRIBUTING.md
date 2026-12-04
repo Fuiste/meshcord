@@ -1,44 +1,31 @@
 # contributing to meshcord
 
-start with the [meshcord build guide](docs/meshcord-build.md) to run the desktop app and its tests. for your first contribution, follow the [development environment setup](docs/development-environment.md#first-run-humans-and-ais) to install the repository tools and git hooks. the [architecture guide](docs/meshcord-architecture.md) describes the electron workspace, effect v4 services, and companion connection.
+## first build
 
-## Code style & standards
+use windows x64 for the packaged desktop and bluetooth helper. install node 24 (the release runtime is 24.23.0), pnpm 12.17.0 and the windows 10 or 11 sdk. clone the project and open a terminal at its root. if you already have a station running, give your development copy a disposable station home to keep real radios and message history separate.
 
-- **Prettier:** Semi always, single quotes, trailing commas, print width 100, tab 2, LF.
-- **TypeScript:** Strict; avoid `any`; prefer `unknown` + guards; export types; prefer interfaces over type aliases.
-- **React:** Function components only; `exhaustive-deps` is errors; `?.` in JSX; **every interactive control needs `aria-label`**.
-- **Colors:** Use Tailwind CSS utility classes (e.g., `text-green-400`, `bg-ink-800`; neutrals are the ink scale, see [`docs/style-guide.md`](docs/style-guide.md)). Custom theme colors via CSS custom properties from `styles.css` (`--color-brand-green`, `--color-deep-black`, etc.). Avoid inline hex colors in JSX. End users can also customize theme tokens (including message action colors) under **App → Appearance → Colors**.
-- **Zustand:** Module-level defaults for stable refs; prefer `useStore(s => s.field)` over broad subscriptions; avoid subscribing to whole Maps when one id suffices; `persist` for localStorage, IPC from an effect for SQLite; extract time constants to `src/renderer/lib/timeConstants.ts` (e.g. `MS_PER_SECOND`).
-- **Performance:** No hot-path O(n); lazy cleanup when collections grow large.
+```powershell
+git clone https://github.com/Fuiste/meshcord.git
+cd meshcord
+pnpm install --frozen-lockfile
+$env:MESHCORD_STATION_HOME = Join-Path $env:TEMP "meshcord-dev-stations"
+pnpm dev
+```
 
-## Testing protocols
+select **explore offline** to navigate without hardware. run `pnpm build` for the standalone desktop and cli or `pnpm build:station` for the headless station and cli.
 
-See [Test harness setup and local quality checks](docs/development-environment.md#4-test-harness-setup-and-local-quality-checks) for Vitest projects, pre-PR commands, and browser dev stub behavior.
+## make a change
 
-- Renderer: jsdom (`src/renderer/**/*.test.{ts,tsx}`). Main (node project): `src/main/**/*.test.ts`, plus `src/shared/**`, `src/preload/**`, `src/architecture/**`, `scripts/**/*.test.mjs`, and `vitest.harness.test.ts` (see `vitest.config.mts`).
-- **Reticulum sidecar (Rust):** when editing `reticulum-sidecar/**`, run `pnpm run reticulum:sidecar:clippy:full` before PR; CI enforces line coverage in `tests.yaml` when sidecar paths change (see [docs/development-environment.md](docs/development-environment.md#lint-and-coverage-sidecar)).
-- Mock console before spying logged errors (e.g. `vi.spyOn(console, 'warn').mockImplementation(() => {})`; use `beforeEach` when shared).
-- Update `src/main/index.contract.test.ts` when CSP, build config, IPC limits, or log filters change.
-- Accessibility: vitest-axe in component tests; see **Accessibility / axe** in [AGENTS.md](AGENTS.md#5-testing).
+start with the [architecture overview](ARCHITECTURE.md) and [maintainer guide](docs/rebuild/maintaining.md). a device connection lives in a station service. expose its operations through the shared contract so the graphical and terminal clients see the same result. use the pinned effect v4 dependency’s guidance for service lifetimes, typed failures and interruption.
 
-## Protocol scope
+use small conventional commits. include a regression test when changing observable behavior. desktop fixtures start disposable stations and simulated companions. inspect your own changes before staging them and run the relevant checks.
 
-meshcord currently ships meshcore. keep new radio operations in the meshcore service layer and exercise them through the desktop workspace. the repository also contains protocol implementations inherited from mesh client cascadia. see the [meshcore parity guide](docs/meshcord-parity.md) for the destinations and radio behavior covered in meshcord.
+```sh
+pnpm test:run
+pnpm test:e2e
+pnpm check:pr
+```
 
-## PR process
+for release changes, follow the [windows packaging guide](docs/rebuild/windows-package.md). include the operating system, firmware or fixture, steps to reproduce and commands run in the pull request. redact private keys, passwords, exact coordinates and message history from issue reports and screenshots.
 
-1. Describe your changes and what you tested
-2. Update docs if needed. **New user-facing pages** need all three: a README feature bullet (when the change is user-visible), a section or link in the matching top-level user guide under `docs/`, and a `mkdocs.yml` nav entry (plus `src/shared/docsSite.ts` when in-app doc links apply). Prefer editing an existing guide over adding a new top-level page. Developer notes go under `docs/development/` and a matching row in [`AGENTS.md` §8](AGENTS.md#8-subsystem-quick-reference) / [`docs/development/index.md`](docs/development/index.md).
-3. Run the checks you need before review — at minimum the [local quality checks](docs/development-environment.md#4-test-harness-setup-and-local-quality-checks) and what the [pre-commit hook](docs/development-environment.md#6-git-hooks-and-pre-commit-behavior) runs
-4. Keep PR scope tight
-5. A maintainer will review
-
-## AI-assisted contributions
-
-Follow [AGENTS.md](AGENTS.md) for mesh-specific and security expectations, and this file for code style and testing conventions. Review every line of AI-generated code before merging. Do not accept AI-generated IPC or preload changes without understanding them (Electron IPC is a common weak spot). You may note briefly in the PR if you used an AI tool.
-
-Avoid duplicating always-on Cursor or editor rules with this repo's docs; merge overlaps and prefer **requestable** rules over always-on where possible to reduce fixed context size.
-
----
-
-By contributing, you agree to license under the [GPL-3.0-or-later License](LICENSE).
+[code of conduct](CODE_OF_CONDUCT.md) · [security reporting](SECURITY.md) · [license](LICENSE)

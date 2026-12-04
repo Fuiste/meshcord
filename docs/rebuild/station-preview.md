@@ -1,4 +1,4 @@
-# run the station preview
+# use the station cli
 
 for first launch, data transfer and room access, follow the [desktop operator guide](./station-desktop.md).
 
@@ -6,11 +6,11 @@ to configure the connected companion or join a channel, use the [radio settings 
 
 to request live repeater status or administer a remote repeater through its companion, see [repeater management](./station-repeaters.md).
 
-the station owns each meshcore connection, history, unread counts and send attempts. desktop and cli clients attach to the same profile. use a separate profile to try it. the [windows package](windows-package.md) includes the runtime and both clients.
+the station owns each meshcore connection, history, unread counts and send attempts. desktop and cli clients attach to the same profile. choose a separate profile for experiments. the [windows package](windows-package.md) includes the runtime and both clients.
 
 ## start the station
 
-for an installed preview, open **meshcord station terminal** and run `meshcord serve --profile field`. to run the host from source, use node 24 and the pnpm version pinned in `package.json`. run the following commands from the root of the checkout.
+for a desktop installation, open **meshcord station terminal** and run `meshcord serve --profile field`. to run the host from source, use node 24 and the pnpm version pinned in `package.json`. run the following commands from the root of the checkout.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -49,6 +49,6 @@ the station owns the gatt connection while desktop and cli clients come and go. 
 | `operation get <operation-id> --json`                            | inspect the latest radio evidence                                |
 | `chat retry <message> --attempt 1 --command-id field-002`        | request a second transmission after a quiet observation window   |
 
-prefix each command with `node dist-electron/station/meshcord.cjs --profile field`. specify `--radio <public-key>` when selecting between companions. if a send response is lost, repeat the _same_ command id, text, conversation and radio to recover the operation. `chat retry` explicitly requests a new attempt. a heard channel repeat is relay evidence. a recipient acknowledgement is separate evidence.
+prefix each command with `meshcord --profile field` in the station terminal. in the portable cli directory use `.\meshcord.cmd --profile field` instead. specify `--radio <public-key>` when selecting between companions. if a send response is lost, repeat the _same_ command id, text, conversation and radio to recover the operation. `chat retry` explicitly requests a new attempt. a heard channel repeat is relay evidence. a recipient acknowledgement is separate evidence.
 
 ctrl-c on a watch detaches that client. ctrl-c in the serving terminal stops the station and releases its radio. its database survives a restart. the [release checklist](verification.md) tracks the evidence required for broader distribution.

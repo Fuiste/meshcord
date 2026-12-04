@@ -2,7 +2,7 @@
 
 to take one reported position into an offline mapping app, select the contact under **map** or **network** and choose **export waypoint (.gpx)**. choose a new file. the gpx 1.1 waypoint includes the selected name, latitude and longitude. its description identifies the last advert time when available. contacts without coordinates have no export action. the cli equivalent is `meshcord map export-point <contact-key> <new-file.gpx> --radio <receiver-key>`.
 
-this file exchange is available with retained data while the radio is disconnected. live cot streams, tak client certificates, remote relay and two-way chat from the earlier gateway need a separately qualified network service. [1.x gateway reference](../tak.md)
+this file exchange is available with retained data while the radio is disconnected. live cot streams, tak client certificates, remote relay and two-way chat from the earlier gateway need a separately qualified network service. [1.x gateway reference](https://github.com/Fuiste/meshcord/blob/095e5dfae136dc7344304ea06ed01290b0d5e0f3/docs/tak.md)
 
 connect a companion, then run `meshcord contacts list`. add `--radio <full-key>` when multiple radios are connected or to read a disconnected radio's cached directory. `--search` matches a name or public-key prefix. `--located` selects contacts with reported coordinates. a page contains a continuation token for `--after`.
 

@@ -1,6 +1,6 @@
 # what the meshcore station supports
 
-use this page when deciding whether to move a profile from meshcord 1.x or mesh client cascadia. the windows x64 desktop and cli connect to one local station. the checks below use disposable profiles and simulated companions unless the entry names a packaged binary or a native windows facility. the [1.x inventory](../meshcord-parity.md) records the original destinations and capabilities.
+use this page when deciding whether to move a profile from meshcord 1.x or mesh client cascadia. the windows x64 desktop and cli connect to one local station. the checks below use disposable profiles and simulated companions unless the entry names a packaged binary or a native windows facility. the [1.x inventory](https://github.com/Fuiste/meshcord/blob/095e5dfae136dc7344304ea06ed01290b0d5e0f3/docs/meshcord-parity.md) records the original destinations and capabilities.
 
 ## find a familiar screen
 

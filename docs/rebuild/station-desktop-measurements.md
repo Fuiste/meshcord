@@ -48,7 +48,9 @@ on the same windows machine, the packaged 1.1.1 desktop took **163.36 ms p95** t
 | meshcord 1.1.1   | 129.10 | 163.36 | 172.17 |
 | station preview  |  36.39 |  38.99 |  41.10 |
 
-the [1.x harness](../../scripts/bench-legacy-chat.mjs) launches a temporary copy of the previous binary with a fresh user-data directory. it seeds that version’s own database with 100,000 messages, 1,000 contacts, 32 channel histories and two radio identities. it connects the desktop to a loopback companion and alternates between two populated channels. both versions use the same main-process click clock and frame capture. the 1.x probe checks the unique seeded message text and its visible row key. the station probe checks the persisted message id. the 1.x package used electron 45.4.1 and its `app.asar` sha-256 was `2ad031d99833cfc87837324bcdf8aa403dec2c7b4262c1c6720cb8db45ec583a`.
+the [1.x harness](https://github.com/Fuiste/meshcord/blob/a569e6f6db6f101860c9cc40bd0c8bfa740a3fcb/scripts/bench-legacy-chat.mjs) launches a temporary copy of the previous binary with a fresh user-data directory. it seeds that version’s own database with 100,000 messages, 1,000 contacts, 32 channel histories and two radio identities. it connects the desktop to a loopback companion and alternates between two populated channels. both versions use the same main-process click clock and frame capture. the 1.x probe checks the unique seeded message text and its visible row key. the station probe checks the persisted message id. the 1.x package used electron 45.4.1 and its `app.asar` sha-256 was `2ad031d99833cfc87837324bcdf8aa403dec2c7b4262c1c6720cb8db45ec583a`.
+
+to reproduce the historical baseline, run the command below in a separate checkout of the linked harness revision.
 
 ```powershell
 $env:MESHCORD_BENCH_LEGACY_PACKAGE = 'c:\fixtures\meshcord-1.1.1\win-unpacked'

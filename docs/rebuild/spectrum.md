@@ -4,13 +4,13 @@ the station lets an operator inspect what one companion heard on its tuned frequ
 
 ## lessons from cairnos
 
-the cairnos app describes a live channel display with traffic, floor, airtime and selectable time markers. it offers five presentations of the channel data. with compatible cairn firmware it also advertises a trace, heat map and 24-hour floor history from the radio. for meshcord, the valuable interaction is selecting a moment and reading the actual observation, its age and its source. v1 prioritizes that interaction and an accessible table. a 24-hour meshcord view can use samples the server itself retained, with its offline intervals visible. [publisher’s app overview](https://www.cvhvisuals.com/cairn.html) · [developer’s app store listing](https://apps.apple.com/us/app/cairnos/id6819076554)
+the cairnos app describes a live channel display with traffic, floor, airtime and selectable time markers. it offers five presentations of the channel data. with compatible cairn firmware it also advertises a trace, heat map and 24-hour floor history from the radio. for meshcord, the valuable interaction is selecting a moment and reading the actual observation, its age and its source. v2 prioritizes that interaction and an accessible table. a 24-hour meshcord view can use samples the server itself retained, with its offline intervals visible. [publisher’s app overview](https://www.cvhvisuals.com/cairn.html) · [developer’s app store listing](https://apps.apple.com/us/app/cairnos/id6819076554)
 
 the cairn wio tracker l2 pro handheld documents a sweep across frequencies with a waterfall on the device. displaying that view on the handheld and exposing those bins through a companion protocol are separate capabilities. meshcord has yet to qualify either a sweep interface or a cairn history import. [cairn handheld guide](https://github.com/cvhviz/CAIRN/blob/main/docs/boards/wio-tracker-l2-pro.md#features)
 
 the [station sampler](../../src/main/station/instrumentCollector.ts) gathers observations while both clients are closed. the [history store](../../src/main/station/instrumentStore.ts) keeps samples by radio and observation interval. the desktop and cli read those records through the same [receiver api](../../src/main/station/instrumentApi.ts).
 
-## what v1 measures
+## what v2 measures
 
 | metric                       | evidence and interpretation                                                                                                                                                                                                                                                                                                  |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -41,9 +41,9 @@ meshcord spectrum watch --ndjson
 
 all three accept `--radio <id>`. status lists available measurements and the reason for each unavailable one. history returns a bounded page with its time range, resolution, coverage and continuation cursor. watch emits typed observations and gaps. closing a watch releases only its subscription. a disconnected radio can serve retained history with its last observed time. [desktop design](desktop.md) · [client contract](clients.md)
 
-## frequency sweeps after v1
+## frequency sweeps after v2
 
-a true frequency waterfall requires measured bins with center frequency, bandwidth or effective resolution, time, level and dwell metadata from a qualified adapter. v1 offers tuned-frequency time series. a firmware name, working mediamesh radio2 route, or long list of chat channels supplies no evidence of a sweep capability. hardware-native history and sdr input are also later adapters.
+a true frequency waterfall requires measured bins with center frequency, bandwidth or effective resolution, time, level and dwell metadata from a qualified adapter. v2 offers tuned-frequency time series. a firmware name, working mediamesh radio2 route, or long list of chat channels supplies no evidence of a sweep capability. hardware-native history and sdr input are also later adapters.
 
 for an eventual exclusive scan, preview the range, dwell, duration and expected receive gap. require an explicit operator action and a server-held lease. prevent conflicting sends or scans, use a bounded duration, and restore and verify the original tuning on completion or cancellation. on crash or reconnect, recover saved tuning and verify it before resuming ordinary traffic. scope each scan to the physical transceiver it uses. some firmware time-shares one transceiver across named routes.
 

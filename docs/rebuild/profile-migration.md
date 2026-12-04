@@ -1,6 +1,8 @@
 # move an existing profile
 
-use a new station profile. close the donor application and select its profile folder containing `mesh-client.db`. both cascadia and the previous meshcord desktop use this layout. the desktop’s profile transfer panel previews the archive, shows counts per radio, and asks you to confirm before applying.
+close the donor application and make a private copy of its entire profile folder first. keep this backup for rollback. start a new station profile in v2, then select the original donor folder containing `mesh-client.db`. both cascadia and the previous meshcord desktop use this layout. the desktop’s profile transfer panel previews the archive, shows counts per radio, and asks you to confirm before applying.
+
+on windows, type `%APPDATA%` into file explorer’s address bar. look in the old app’s folder for `mesh-client.db`, or search that location for the filename if you used a different install. choose the folder that contains the database, not the file itself. for an existing v2 station preview, keep the same station profile when upgrading. [installation options](../install.md)
 
 ## terminal
 
@@ -52,4 +54,4 @@ to rehearse recovery, create a separate empty station profile, stop its server, 
 
 the packaged 1.1.1 rollback fixture created a channel conversation and draft through the old desktop, made a backup, then imported five records through the rebuilt cli. it verified the donor database digest, reopened the backup in 1.1.1, and read both the original conversation and the unsent draft. the rebuild had zero registered radios throughout. [repeat the fixture](../../scripts/check-station-rollback.mjs)
 
-saved room passwords use windows user encryption and stay outside the database export. after restoring into another profile, open the room and enter its password again.
+the offline map pack is a separate file; retain the original mbtiles when backing up a station. saved room passwords use windows user encryption and stay outside the database export. after restoring into another profile, open the room and enter its password again.

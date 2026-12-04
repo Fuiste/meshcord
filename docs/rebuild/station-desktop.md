@@ -65,6 +65,12 @@ the cli uses `room list`, `room login <host-key>`, `room leave <host-key>` and `
 
 choose **remember and rejoin on this computer** to save a successful login under your windows account. after reconnecting the same radio, meshcord requests a fresh grant from that room. **forget saved password** removes the saved login. **leave** ends the active membership. the cli equivalents are `room login --remember`, `room login --saved` and `room forget`, each followed by the host key. [windows user data protection](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata)
 
+## use a board
+
+open **boards**, choose the receiver, then enroll a known cc1 board host from that radio’s contacts. verify the host key and give the board a local name. open its discussions or bulletins to read cached pages. connect the radio to fetch more or send a post or reply. a saved receipt confirms that the host stored a write. if its outcome is uncertain, check the activity before retrying.
+
+![cached discussions on a demonstration board](assets/station-boards.png)
+
 ## move around chat
 
 ![chat, channel list and composer in the night theme](assets/station-chat.png)
