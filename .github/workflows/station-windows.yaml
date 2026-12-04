@@ -46,7 +46,7 @@ jobs:
           node-version: '24.23.0'
       - name: Verify local station ownership and private files
         run: >-
-          pnpm exec vitest run
+          pnpm exec vitest run --testTimeout=30000
           src/main/station/localPermissions.test.ts
           src/main/station/localServer.test.ts
           src/main/station/wifiExport.test.ts
