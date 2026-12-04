@@ -48,6 +48,10 @@ export async function stageStationSerial(outdir) {
       cp(join(binding, 'prebuilds', tuple), join(dest, 'prebuilds', tuple), { recursive: true }),
     ),
   );
+  await bundleNotices(dest, metafile);
+}
+
+export async function bundleNotices(dest, metafile) {
   // Preserve every bundled package's license, including nested versions selected by pnpm.
   const packages = new Set();
   for (const input of Object.keys(metafile.inputs)) {

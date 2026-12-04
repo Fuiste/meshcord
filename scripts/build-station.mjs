@@ -1,3 +1,4 @@
+import { stageStationLevel } from './stage-station-level.mjs';
 import { build } from 'esbuild';
 import { stageStationSerial } from './stage-station-serial.mjs';
 
@@ -13,6 +14,9 @@ await build({
   minify: true,
   outdir: 'dist-electron/station',
   outExtension: { '.js': '.cjs' },
-  external: ['serialport'],
+  external: ['serialport', 'classic-level'],
 });
-await stageStationSerial('dist-electron/station');
+await Promise.all([
+  stageStationSerial('dist-electron/station'),
+  stageStationLevel('dist-electron/station'),
+]);
