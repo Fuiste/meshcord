@@ -15,6 +15,13 @@ export interface LocalRequestOptions {
   readonly signal?: AbortSignal;
 }
 
+/** The client handed a command to authenticated TLS but did not receive its response. */
+export class UnconfirmedStationCommand extends Error {
+  constructor() {
+    super('command response lost; retry using the same command id');
+  }
+}
+
 /** The caller owns the returned stream and can cancel the entire exchange using its signal. */
 export async function requestLocalStation(
   profileDirectory: string,
@@ -40,6 +47,8 @@ export async function requestLocalStation(
   }
 
   return new Promise((resolve, reject) => {
+    let secured = false;
+    let flushed = false;
     const request = httpsRequest(
       {
         hostname: stationHostname,
@@ -59,11 +68,27 @@ export async function requestLocalStation(
         resolve(response);
       },
     );
-    const deadline = setTimeout(() => request.destroy(new Error('Station did not respond')), 30000);
+    const deadline = setTimeout(
+      () =>
+        request.destroy(Object.assign(new Error('Station did not respond'), { code: 'ETIMEDOUT' })),
+      30000,
+    );
+    request.once('socket', (socket) =>
+      socket.once('secureConnect', () => {
+        secured = true;
+      }),
+    );
+    request.once('finish', () => {
+      flushed = true;
+    });
     deadline.unref();
     request.once('error', (cause) => {
       clearTimeout(deadline);
-      reject(cause);
+      reject(
+        path === '/v1/commands' && options.method === 'POST' && secured && flushed
+          ? new UnconfirmedStationCommand()
+          : cause,
+      );
     });
     request.end(options.body);
   });
