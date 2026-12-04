@@ -198,6 +198,7 @@ export function planCli(args: string[], newId: () => string) {
   if (values.limit) params.set('limit', String(natural(values.limit, '--limit', 200)));
   const commandId = values['command-id'] ?? newId();
   const action = (): CommandPlan => {
+    if (!area || values.help || area === 'help') return { action: 'help' };
     if (area === 'settings' && verb === 'export-wifi') {
       if (
         positionals.length !== 3 ||
@@ -209,7 +210,6 @@ export function planCli(args: string[], newId: () => string) {
         throw new CliUsageError('choose a new file in a private directory and one explicit radio');
       return { action: 'export-wifi', targetRadio: values.radio, file: positionals[2] };
     }
-    if (!area || values.help || area === 'help') return { action: 'help' };
     if (
       (area === 'contacts' && verb === 'permission') ||
       (area === 'settings' && verb === 'clear-wifi')
