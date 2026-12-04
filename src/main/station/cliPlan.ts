@@ -21,6 +21,7 @@ const options = {
   mode: { type: 'string' },
   measure: { type: 'string' },
   caption: { type: 'string' },
+  conversation: { type: 'string' },
   radio: { type: 'string' },
   text: { type: 'string' },
   attempt: { type: 'string' },
@@ -61,6 +62,7 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord radio disconnect --radio <key>      release a connected companion
   meshcord chat list                          list conversations and unread counts
   meshcord chat history <conversation>         read a page without marking it read
+  meshcord chat search <phrase>                search message text and senders
   meshcord chat send <conversation> --text <message>
   meshcord contacts list [--search <name>] [--located]
   meshcord contacts get <public-key>           inspect a contact and its conversation
@@ -137,6 +139,7 @@ export function planCli(args: string[], newId: () => string) {
       'radio add-tcp': 4,
       'radio connect': 3,
       'radio disconnect': 2,
+      'chat search': 3,
       'chat list': 2,
       'contacts list': 2,
       'contacts get': 3,
@@ -163,6 +166,7 @@ export function planCli(args: string[], newId: () => string) {
       'contacts get': ['radio'],
       'contacts refresh': ['radio', 'command-id'],
       'chat open-direct': ['radio', 'command-id'],
+      'chat search': ['radio', 'conversation', 'limit', 'before'],
       'chat history': ['limit', 'before'],
       'chat send': ['radio', 'text', 'command-id'],
       'chat retry': ['radio', 'attempt', 'command-id'],
@@ -230,6 +234,18 @@ export function planCli(args: string[], newId: () => string) {
         return { action: 'query', path: '/v1/radios' };
       case 'chat list':
         return { action: 'query', path: pathWithQuery('/v1/conversations', params) };
+      case 'chat search': {
+        if (values.before) params.set('before', values.before);
+        params.set('q', argument);
+        if (values.conversation) params.set('conversation', values.conversation);
+        return {
+          action: 'scoped-query',
+          path: (radio) => {
+            params.set('radio', radio);
+            return pathWithQuery('/v1/search', params);
+          },
+        };
+      }
       case 'chat history':
         if (values.before) params.set('before', values.before);
         return {

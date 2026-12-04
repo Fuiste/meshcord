@@ -170,6 +170,33 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     json(res, 200, yield* mediaQuery(url));
     return;
   }
+  const summary = /^\/v1\/conversations\/([\w.:-]{1,128})$/.exec(path);
+  if (summary) {
+    if (url.searchParams.size) return yield* bad('conversation lookup takes no query parameters');
+    json(res, 200, yield* stationIO(() => station.store.getConversation(summary[1])));
+    return;
+  }
+  if (path === '/v1/search') {
+    const p = yield* Effect.try({
+      try: () => query(url, ['radio', 'q', 'conversation', 'before', 'limit']),
+      catch: () => bad('invalid search parameters'),
+    });
+    if (!p.radio_id) return yield* bad('select a radio to search');
+    json(
+      res,
+      200,
+      yield* stationIO(() =>
+        station.store.search({
+          radio_id: p.radio_id!,
+          query: url.searchParams.get('q') ?? '',
+          conversation_id: url.searchParams.get('conversation') ?? undefined,
+          before: p.before,
+          limit: p.limit,
+        }),
+      ),
+    );
+    return;
+  }
   const allowed =
     path === '/v1/conversations' || path === '/v1/snapshot'
       ? ['radio', 'after', 'limit']

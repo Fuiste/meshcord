@@ -7,6 +7,7 @@ import { makeContactStore } from './contactStore';
 import { makeDirectReceipts } from './directReceipts';
 import { makeInstrumentStore } from './instrumentStore';
 import { makeMediaStore } from './mediaStore';
+import { searchMessages, type SearchPage } from './search';
 import { makeControlJournal } from './storeControl';
 import { initializeStore } from './storeSchema';
 import {
@@ -768,6 +769,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       const peer = directory.uniquePeer(radio, prefix);
       return peer ? boards.boardFragment(radio, peer.public_key, text) : false;
     },
+    search: (page: SearchPage) => searchMessages(sql, generation, page),
     getConversation: channel,
     contact: directory.contact,
     contacts: directory.contacts,
