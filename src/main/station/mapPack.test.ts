@@ -7,6 +7,7 @@ import { expect, it } from 'vitest';
 
 import { clearMapPack, currentMapPack, installMapPack, readMapTile } from './mapPack';
 
+// Each import checks real filesystem permissions, including Windows ACLs on hosted runners.
 it('installs indexed raster data, flips tms rows, rejects oversized pixels and keeps the prior pack after a failed import', async () => {
   const root = await mkdtemp(join(tmpdir(), 'mesh-map-test-')),
     profile = join(root, 'receiver'),
@@ -63,4 +64,4 @@ it('installs indexed raster data, flips tms rows, rejects oversized pixels and k
   } finally {
     await rm(root, { recursive: true, force: true });
   }
-});
+}, 30_000);
