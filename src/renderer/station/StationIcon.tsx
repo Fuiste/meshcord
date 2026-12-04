@@ -90,7 +90,7 @@ export function StationIcon({ name }: { name: StationMark }) {
     <svg
       aria-hidden="true"
       className="station-icon"
-      viewBox="0 0 24 24"
+      viewBox={name === 'radio' ? '-1.5 -1.5 27 27' : '0 0 24 24'}
       fill="none"
       stroke="currentColor"
       strokeWidth="1.65"

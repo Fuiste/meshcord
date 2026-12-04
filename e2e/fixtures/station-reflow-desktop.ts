@@ -1,6 +1,23 @@
 import { type ElectronApplication, expect, type Page } from '@playwright/test';
 
 export async function verifyStationReflow(app: ElectronApplication, page: Page) {
+  if (process.platform === 'win32') {
+    await expect(page.locator('html')).toHaveAttribute('data-native-caption', '');
+    await expect(page.locator('.station-header')).toHaveCSS('app-region', 'drag');
+    const overlapsCaptionButtons = await page
+      .getByRole('button', { name: 'appearance', exact: true })
+      .evaluate((button) => {
+        const probe = document.createElement('div');
+        probe.style.cssText =
+          'position:fixed;left:env(titlebar-area-x);top:0;width:env(titlebar-area-width);height:env(titlebar-area-height)';
+        document.body.append(probe);
+        const safe = probe.getBoundingClientRect();
+        probe.remove();
+        const bounds = button.getBoundingClientRect();
+        return safe.width === 0 || (bounds.top < safe.bottom && bounds.right > safe.right + 1);
+      });
+    expect(overlapsCaptionButtons).toBe(false);
+  }
   const before = await app.evaluate(({ BrowserWindow }) => {
     const window = BrowserWindow.getAllWindows()[0];
     const saved = { bounds: window.getBounds(), zoom: window.webContents.getZoomFactor() };

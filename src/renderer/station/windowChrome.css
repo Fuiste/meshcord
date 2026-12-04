@@ -1,0 +1,36 @@
+/* Chromium reports the controls in CSS pixels, including when the operator zooms the page. */
+:root[data-native-caption] .station-header {
+  app-region: drag;
+  user-select: none;
+  padding-inline-start: max(1rem, env(titlebar-area-x, 0px));
+  padding-inline-end: calc(
+    0.85rem + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)
+  );
+}
+:root[data-native-caption] .station-header :is(button, input, select, a, dialog) {
+  app-region: no-drag;
+}
+@media (max-width: 1340px) {
+  :root[data-native-caption] .station-header.station-toolbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 0.85rem;
+  }
+}
+@media (max-width: 1090px) {
+  :root[data-native-caption] .station-header {
+    position: relative;
+    padding-top: env(titlebar-area-height, 36px);
+    padding-inline: 0.65rem;
+  }
+  :root[data-native-caption] .station-header::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: env(titlebar-area-height, 36px);
+    border-bottom: 1px solid var(--rule);
+    pointer-events: none;
+  }
+  :root[data-native-caption] .station-toolbar nav {
+    min-height: 2.8rem;
+  }
+}

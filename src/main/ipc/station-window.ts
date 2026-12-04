@@ -8,6 +8,7 @@ import type { WindowSpan } from '../../shared/stationInstruments';
 import { ExportSelection } from '../../shared/stationInterchange';
 import type { RepeaterCommand } from '../../shared/stationRepeater';
 import type { RoomCommand } from '../../shared/stationRooms';
+import { contrastRatio } from '../../shared/wcagContrast';
 import { createDesktopClient, stationLauncher } from '../station/desktopClient';
 import { selectionFile, writeSelection } from '../station/interchange';
 import { stationDirectory } from '../station/profile';
@@ -35,6 +36,11 @@ export function registerStationWindow() {
       title: 'meshcord station',
       show: false,
       autoHideMenuBar: true,
+      titleBarStyle: process.platform === 'win32' ? 'hidden' : 'default',
+      titleBarOverlay:
+        process.platform === 'win32'
+          ? { color: '#111d22', symbolColor: '#ffffff', height: 36 }
+          : undefined,
       webPreferences: {
         preload: join(__dirname, '../preload/station.js'),
         partition: 'persist:meshcord-station',
@@ -45,6 +51,14 @@ export function registerStationWindow() {
       },
     });
     station = window;
+    if (process.platform === 'win32') {
+      window.webContents.on('did-change-theme-color', (_event, color) => {
+        if (!color) return;
+        const symbolColor =
+          contrastRatio(color, '#ffffff') > contrastRatio(color, '#000000') ? '#ffffff' : '#000000';
+        window.setTitleBarOverlay({ color, symbolColor });
+      });
+    }
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', (event) => {
       event.preventDefault();

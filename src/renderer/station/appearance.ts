@@ -1,6 +1,6 @@
 import { Option, Schema } from 'effect';
 
-import { contrastRatio } from '../lib/wcagContrast';
+import { contrastRatio } from '../../shared/wcagContrast';
 
 const hex = Schema.String.check(Schema.isPattern(/^#[0-9a-f]{6}$/i));
 const colorSchema = Schema.Struct({
@@ -144,6 +144,8 @@ export function applyAppearance(value: Appearance, light: boolean) {
     colors = appearanceColors(value, light);
   for (const key of Object.keys(cssTokens) as (keyof Colors)[])
     root.style.setProperty(cssTokens[key], colors[key]);
+  const caption = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (caption && caption.content !== colors.canvas) caption.content = colors.canvas;
   root.style.fontSize = String((16 * value.theme.scale) / 100) + 'px';
   root.style.setProperty('--station-sidebar', String(value.sidebarWidth) + 'px');
   root.style.colorScheme =
