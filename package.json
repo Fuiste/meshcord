@@ -1,6 +1,6 @@
 {
   "name": "meshcord",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Chat-first MeshCore desktop client with radio boards, offline maps, relay observations, and MediaMesh.",
   "keywords": [
     "meshcore",
