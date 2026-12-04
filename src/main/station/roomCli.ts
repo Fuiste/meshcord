@@ -1,4 +1,4 @@
-import { CliUsageError } from './cliPlan';
+import { CliUsageError } from './cliExit';
 
 /** A password goes to the authenticated station once. Keep it out of argv and shell history. */
 export async function readRoomPassword(input: NodeJS.ReadStream): Promise<string> {

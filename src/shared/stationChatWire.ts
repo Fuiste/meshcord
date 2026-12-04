@@ -88,6 +88,7 @@ export const StationHistory = Schema.Struct({
     Schema.Struct({
       message_id: Schema.String,
       conversation_id: Schema.String,
+      channel_scope: Schema.optional(Schema.String),
       sender: Schema.String,
       text: Schema.String,
       timestamp: Schema.Finite,

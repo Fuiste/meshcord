@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { Effect, Exit, Scope, Semaphore } from 'effect';
 
+import { scopeRecovery } from './channelScope';
 import { asFailure, StationFailure, stationIO } from './failure';
 import { startInstrument } from './instrumentCollector';
 import { authenticatedMediaFetch, makeMediaReceiver } from './mediaService';
@@ -36,11 +37,19 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
   changed: () => void,
   profileDirectory: string,
 ) {
+  const scopeGuard = scopeRecovery(profileDirectory);
   const stationScope = yield* Effect.scope;
   const acquireClaims = radioClaims(profileDirectory);
   const admission = yield* Semaphore.make(1);
   const live = new Map<string, ConnectedRadio>();
 
+  function companion(device: StationDevice, handlers: MeshcoreHandlers) {
+    return device.transport === 'ble'
+      ? openMeshcoreBluetooth(device, handlers)
+      : device.transport === 'serial'
+        ? openMeshcoreSerial(device, handlers)
+        : openMeshcoreTcp(device, handlers);
+  }
   const disconnected = Effect.fn('Radio.disconnect')(function* (entry: ConnectedRadio) {
     if (live.get(entry.session.radioId) !== entry) return;
     live.delete(entry.session.radioId);
@@ -141,6 +150,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     const open = Effect.gen(function* () {
       const claimIdentity = yield* acquireClaims(device);
       const handlers: MeshcoreHandlers = {
+        onScopeOverride: scopeGuard.mark,
         onRotationGuard: (radio, slot, guarded) => store.rotationGuard(radio, slot, guarded),
         onUnassignedData: async (event) => {
           await store.saveUnassignedChannel({
@@ -193,14 +203,11 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
             );
         },
       };
-      const transport =
-        device.transport === 'ble'
-          ? openMeshcoreBluetooth(device, handlers)
-          : device.transport === 'serial'
-            ? openMeshcoreSerial(device, handlers)
-            : openMeshcoreTcp(device, handlers);
+      const transport = companion(device, handlers);
       const session = yield* transport.pipe(Effect.mapError(asFailure));
       yield* claimIdentity(session.radioId);
+      if (yield* stationIO(() => scopeGuard.pending(session.radioId)))
+        yield* stationIO(() => session.restoreChannelScope());
       if (live.has(session.radioId))
         return yield* new StationFailure({
           code: 'conflict',
@@ -318,6 +325,21 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
           }),
         );
   };
+  const maintenanceDevice = Effect.fn('Radio.maintenanceDevice')(function* (id: string) {
+    const devices = yield* stationIO(() => store.devices());
+    const device = devices.find((d) => d.device_id === id);
+    if (!device?.radio_id)
+      return yield* new StationFailure({
+        code: 'conflict',
+        message: 'select a registered device with a verified radio identity',
+      });
+    const claim = yield* acquireClaims(device);
+    const session = yield* companion(device, { onMessage: () => {}, onDisconnect: () => {} }).pipe(
+      Effect.mapError(asFailure),
+    );
+    yield* claim(session.radioId);
+    return session;
+  });
   yield* Effect.addFinalizer(() =>
     Effect.forEach(
       Array.from(live.values()),
@@ -333,6 +355,54 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     list: describe,
     roomRole: (radio: string, key: string) => live.get(radio)?.session.rooms.role(key) ?? null,
     selected,
+    inspectIdentity: (id: string) =>
+      admission.withPermit(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const active = Array.from(live.values()).find((entry) => entry.device.device_id === id);
+            const session = active?.session ?? (yield* maintenanceDevice(id));
+            return { radio_id: session.radioId, device_id: id };
+          }),
+        ),
+      ),
+    restoreIdentity: (
+      radio: string,
+      device: string,
+      destination: string,
+      key: Buffer,
+      arm: () => Promise<void>,
+    ) =>
+      admission.withPermit(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const entry = Array.from(live.values()).find((e) => e.device.device_id === device);
+            if (
+              (live.has(radio) && live.get(radio) !== entry) ||
+              (radio !== destination && live.has(destination))
+            )
+              return yield* new StationFailure({
+                code: 'conflict',
+                message:
+                  'select the bound device and disconnect any other companion using the backup identity',
+              });
+            const session = entry?.session ?? (yield* maintenanceDevice(device));
+            if (session.radioId !== radio)
+              return yield* new StationFailure({
+                code: 'conflict',
+                message: 'device identity changed; inspect this device again',
+              });
+            if (destination !== radio) {
+              const claim = yield* acquireClaims();
+              yield* claim(destination);
+            }
+            const restore = stationIO(() => session.identity.restore(destination, key, arm));
+            yield* entry ? entry.settingsLane.withPermit(restore) : restore;
+            if (entry) yield* disconnected(entry);
+            yield* stationIO(() => store.verifyDeviceRadio(device, destination));
+            return { radio_id: destination, device_id: device, verified: true };
+          }),
+        ),
+      ),
     current: (entry: ConnectedRadio) => live.get(entry.session.radioId) === entry,
     connect: (device: StationDevice) => admission.withPermit(connect(device)),
     disconnect: (key: string) => admission.withPermit(Effect.flatMap(selected(key), disconnected)),

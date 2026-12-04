@@ -165,6 +165,7 @@
     "@effect/atom-react": "4.1.7",
     "@meshtastic/protobufs": "npm:@jsr/meshtastic__protobufs@^2.8.2",
     "@noble/ciphers": "^2.4.0",
+    "@noble/ed25519": "2.3.0",
     "@noble/hashes": "^2.4.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",

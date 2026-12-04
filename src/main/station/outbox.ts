@@ -28,11 +28,13 @@ export function makeOutbox(store: StationStoreClient, radios: RadioRegistry, cha
     operationId: string,
     start: number,
     hadCoverage: boolean,
+    epoch: number,
   ) {
     yield* Effect.sleep(windowMs);
     const now = yield* Clock.currentTimeMillis;
     const continuous =
       hadCoverage &&
+      entry.coverageEpoch === epoch &&
       radios.current(entry) &&
       now >= start + windowMs &&
       now <= start + windowMs + 5000;
@@ -87,10 +89,10 @@ export function makeOutbox(store: StationStoreClient, radios: RadioRegistry, cha
     });
     yield* stationIO(() => store.bindRepeat(tx.operation_id, digest));
     const hadCoverage = entry.observing;
-    yield* stationIO(() => entry.session.sendChannel(...args));
+    yield* stationIO(() => entry.session.sendChannel(...args, tx.channel_scope));
     yield* settle(tx.operation_id, 'listening', 'dispatching');
     const start = yield* Clock.currentTimeMillis;
-    yield* observe(entry, tx.operation_id, start, hadCoverage).pipe(
+    yield* observe(entry, tx.operation_id, start, hadCoverage, entry.coverageEpoch).pipe(
       Effect.catch((error) => Effect.logError('station observation failed', error.code)),
       Effect.forkIn(entry.scope),
     );

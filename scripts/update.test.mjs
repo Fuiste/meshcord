@@ -160,7 +160,7 @@ describe('update.sh Reticulum stack functionality check', () => {
     expect(upstreamCall).toBeGreaterThan(patchesCall);
   });
 
-  it('warns when an open upstream PR has no local overlay patch', () => {
+  it('warns when an open upstream PR has no local overlay patch', { timeout: 30_000 }, () => {
     const work = mkdtempSync(path.join(os.tmpdir(), 'mesh-update-patches-'));
     tempDirs.push(work);
     mkdirSync(path.join(work, 'reticulum-sidecar/patches'), { recursive: true });

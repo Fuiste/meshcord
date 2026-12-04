@@ -8,6 +8,7 @@ import { makeChannelEvidence } from './channelEvidence';
 import { makeContactStore } from './contactStore';
 import { directoryBook } from './directoryBook';
 import { makeDirectReceipts } from './directReceipts';
+import { identityStore } from './identityStore';
 import { incidentBook } from './incidentBook';
 import { makeInstrumentStore } from './instrumentStore';
 import { makeMediaStore } from './mediaStore';
@@ -79,7 +80,13 @@ function pageSize(limit: number | undefined) {
 function commandPayload(command: StoreCommand) {
   return JSON.stringify(
     command.kind === 'chat.send'
-      ? [command.kind, command.radio_id, command.conversation_id, command.text]
+      ? [
+          command.kind,
+          command.radio_id,
+          command.conversation_id,
+          command.text,
+          ...(command.channel_scope ? [command.channel_scope] : []),
+        ]
       : [command.kind, command.radio_id, command.message_id, command.expected_attempt],
   );
 }
@@ -162,7 +169,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       sql('DELETE FROM early_receipt').run();
       interrupt();
       sql(
-        "UPDATE control SET state='failed',code='outcome_unknown',message='Station restarted before command completion' WHERE state='pending'",
+        "UPDATE control SET state='failed',code='outcome_unknown',message='Station restarted before command completion' WHERE state='pending' AND command_id NOT IN (SELECT command_id FROM identity_restore)",
       ).run();
     });
   } catch (error) {
@@ -255,10 +262,14 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       }));
   }
 
+  const { reconcile: reconcileIdentity, ...identity } = identityStore(sql, transaction);
   function verifyDeviceRadio(deviceId: string, radioId: string) {
+    if (!/^[a-f0-9]{64}$/.test(radioId))
+      throw new StationStoreError('invalid_input', 'Expected a full MeshCore public key');
+    transaction(() => {
+      reconcileIdentity(deviceId, radioId);
+    });
     return transaction(() => {
-      if (!/^[a-f0-9]{64}$/.test(radioId))
-        throw new StationStoreError('invalid_input', 'Expected a full MeshCore public key');
       const row = sql(deviceColumns + ' WHERE device_id=?').get(deviceId);
       if (!row) throw new StationStoreError('not_found', 'Unknown device');
       if (row.radio_id !== null && row.radio_id !== radioId)
@@ -580,17 +591,18 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       if (!row) throw new StationStoreError('invalid_input', 'Invalid history page token');
       before = Number(row.seq);
     }
-    const rows = sql(`SELECT m.message_id,m.conversation_id,m.sender,m.text,m.timestamp,m.direction,
+    const rows =
+      sql(`SELECT m.message_id,m.conversation_id,m.sender,m.text,m.timestamp,m.direction,m.channel_scope,
       o.operation_id,o.command_id,o.radio_id,o.attempt,o.state,o.updated_at,
       d.code,d.timeout_ms,d.round_trip_ms,d.observed_at FROM message m
       LEFT JOIN operation o ON o.rowid=(SELECT rowid FROM operation WHERE message_id=m.message_id
         ORDER BY attempt DESC LIMIT 1)
       LEFT JOIN dm_receipt d ON d.operation_id=o.operation_id
       WHERE m.conversation_id=? AND m.seq<? ORDER BY m.seq DESC LIMIT ?`).all(
-      conversationId,
-      before,
-      limit + 1,
-    );
+        conversationId,
+        before,
+        limit + 1,
+      );
     const messages = rows.slice(0, limit).map((row) => {
       const {
         operation_id,
@@ -603,6 +615,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         timeout_ms,
         round_trip_ms,
         observed_at,
+        channel_scope,
         ...message
       } = row;
       const latest_attempt =
@@ -621,7 +634,11 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
                 ? {}
                 : { direct_receipt: { code, timeout_ms, round_trip_ms, observed_at } }),
             } as unknown as StationOperation);
-      return { ...(message as unknown as StationMessage), latest_attempt };
+      return {
+        ...(message as unknown as StationMessage),
+        ...(typeof channel_scope === 'string' ? { channel_scope } : {}),
+        latest_attempt,
+      };
     });
     const imported = sql('SELECT body FROM migration_draft WHERE conversation_id=?').get(
       conversationId,
@@ -690,6 +707,14 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
           undefined,
           selectedIncident,
         ).message_id;
+        if (command.channel_scope) {
+          if (conversation.kind !== 'channel')
+            throw new StationStoreError('invalid_input', 'scope overrides apply to channels');
+          sql('UPDATE message SET channel_scope=? WHERE message_id=?').run(
+            command.channel_scope,
+            messageId,
+          );
+        }
         attempt = 1;
       }
       if (!conversation.active)
@@ -742,7 +767,9 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         ).get(op.message_id);
       if (op.state !== 'accepted' || !target.active || alreadyHeard)
         throw new StationStoreError('conflict', 'Operation is no longer dispatchable');
-      const row = sql('SELECT text FROM message WHERE message_id=?').get(op.message_id);
+      const row = sql('SELECT text,channel_scope FROM message WHERE message_id=?').get(
+        op.message_id,
+      );
       setState(op, 'dispatching');
       return {
         operation_id: id,
@@ -758,6 +785,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
               fingerprint: target.fingerprint,
             }),
         text: String(row?.text),
+        ...(typeof row?.channel_scope === 'string' ? { channel_scope: row.channel_scope } : {}),
       } satisfies DispatchEnvelope;
     });
   }
@@ -1023,6 +1051,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     reconcileChannels,
     saveDevice,
     devices,
+    ...identity,
     verifyDeviceRadio,
     receive,
     saveUnresolvedDirect,

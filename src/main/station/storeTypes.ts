@@ -122,7 +122,7 @@ interface DispatchBase {
 }
 export type DispatchEnvelope = DispatchBase &
   (
-    | { kind: 'channel'; channel_index: number; fingerprint: string }
+    | { kind: 'channel'; channel_index: number; fingerprint: string; channel_scope?: string }
     | { kind: 'direct'; peer_key: string }
   );
 

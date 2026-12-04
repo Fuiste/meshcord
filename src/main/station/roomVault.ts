@@ -20,19 +20,19 @@ const script = [
   '$outputStream=[Console]::OpenStandardOutput(); $outputStream.Write($result,0,$result.Length); $outputStream.Flush()',
   '} finally { if($inputBytes){[Array]::Clear($inputBytes,0,$inputBytes.Length)}; if($result){[Array]::Clear($result,0,$result.Length)}; $buffer.Dispose() }',
 ].join('\n');
-async function protect(action: 'seal' | 'open', context: string, value: Buffer) {
+export async function protectUserSecret(action: 'seal' | 'open', context: string, value: Buffer) {
   const windows = process.env.SystemRoot;
   if (process.platform !== 'win32' || !windows || !win32.isAbsolute(windows))
     throw new StationFailure({
       code: 'unsupported',
-      message: 'remembered room logins require windows user encryption',
+      message: 'saved secrets require windows user encryption',
     });
   return new Promise<Buffer>((resolve, reject) => {
     const fail = () => {
       reject(
         new StationFailure({
           code: 'unavailable',
-          message: 'windows could not protect or recover this room credential',
+          message: 'windows could not protect or recover the saved secret',
         }),
       );
     };
@@ -83,7 +83,7 @@ export function roomVault(profileDirectory: string) {
   }
   async function save(radio: string, host: string, password: Buffer) {
     const { file, context } = address(radio, host);
-    const sealed = await protect('seal', context, password);
+    const sealed = await protectUserSecret('seal', context, password);
     const temp = file + '.' + randomUUID() + '.tmp';
     try {
       await privateDirectory(root, true);
@@ -102,7 +102,7 @@ export function roomVault(profileDirectory: string) {
       throw new Error('invalid saved room credential');
     const sealed = await readFile(file);
     try {
-      const password = await protect('open', context, sealed);
+      const password = await protectUserSecret('open', context, sealed);
       if (password.length > 15 || password.includes(0)) {
         password.fill(0);
         throw new Error('invalid saved room password');
