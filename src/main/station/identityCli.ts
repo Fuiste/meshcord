@@ -1,5 +1,5 @@
 import type { IdentityCommand } from '../../shared/stationIdentity';
-import { CliUsageError } from './cliPlan';
+import { CliUsageError } from './cliExit';
 
 export const identityUsage = `  meshcord identity list                       list this profile's sealed radio identity backups
   meshcord identity inspect <device>           read a registered device's current full public key

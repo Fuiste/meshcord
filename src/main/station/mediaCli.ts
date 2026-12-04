@@ -7,7 +7,7 @@ import { Schema } from 'effect';
 import { MediaContent, MediaPublish } from '../../shared/meshcordMedia/station';
 import type { StationCommand } from '../../shared/stationContract';
 import { stationQuery } from './clientApi';
-import { CliUsageError } from './cliPlan';
+import { CliUsageError } from './cliExit';
 
 export const mediaUsage = `  meshcord media route --radio <key>             verify radio2 routing
   meshcord media list <conversation> [--after <id>]

@@ -3,11 +3,18 @@ import { once } from 'node:events';
 import type { Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { decodeStationCommand, STATION_API_VERSION } from '../../shared/stationContract';
+import { Schema } from 'effect';
+
+import { StationNegotiation } from '../../shared/stationChatWire';
+import { decodeStationCommand } from '../../shared/stationContract';
 import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
+import { IncompatibleStation, stationExitStatus } from './cliExit';
 import { cliHelp, CliUsageError, planCli } from './cliPlan';
 import { openStationApplication } from './http';
+import { selectionFile, writeSelection } from './interchange';
+import { UnconfirmedStationCommand } from './localClient';
 import { acquireLocalStation, StationAlreadyRunningError } from './localServer';
+import { clearMapPack, currentMapPack, installMapPack } from './mapPack';
 import { exportMedia, publishFile } from './mediaCli';
 import { stationDirectory } from './profile';
 import { stageLegacyProfile } from './profileCapture';
@@ -17,11 +24,7 @@ import { readScheduleDefinition } from './scheduleCli';
 import { deviceSettingNames, readChannelKey, readDeviceSecretFile } from './settingsCli';
 import { runSpectrum } from './spectrumCli';
 
-interface Snapshot {
-  api_version: number;
-  cursor: string;
-  radios: { radio_id: string }[];
-}
+const compatible = Schema.is(StationNegotiation);
 
 async function line(stream: Writable, text: string) {
   if (!stream.write(text + '\n')) await once(stream, 'drain');
@@ -55,16 +58,13 @@ export async function runStationCli(
     await line(io.out, cliHelp);
     return 0;
   }
-  const snap = async () => {
-    const value = await stationQuery<Snapshot>(dir, '/v1/snapshot?limit=1', { signal: io.signal });
-    if (
-      value.api_version !== STATION_API_VERSION ||
-      typeof value.cursor !== 'string' ||
-      !Array.isArray(value.radios)
-    )
-      throw new Error('incompatible station api version');
+  const snapshot = async () => {
+    const value = await stationQuery(dir, '/v1/snapshot?limit=1', { signal: io.signal });
+    if (!compatible(value)) throw new IncompatibleStation('incompatible station api version');
     return value;
   };
+  let checked: Promise<StationNegotiation> | undefined;
+  const snap = () => (checked ??= snapshot());
   try {
     if (plan.action === 'serve') {
       const shutdown = new AbortController();
@@ -73,7 +73,19 @@ export async function runStationCli(
         openStationApplication(dir, io.workerPath, () => {
           shutdown.abort();
         }),
-      );
+      ).catch(async (error: unknown) => {
+        if (!(error instanceof StationAlreadyRunningError)) throw error;
+        const existing = await snap();
+        await line(
+          io.err,
+          'station already running · profile ' +
+            plan.profile +
+            ' · api v' +
+            String(existing.api_version),
+        );
+        return null;
+      });
+      if (!station) return 0;
       try {
         await line(io.err, 'station ready · profile ' + plan.profile);
         if (!exitSignal.aborted)
@@ -91,6 +103,19 @@ export async function runStationCli(
       }
       return 0;
     }
+    // Local file operations and report drafts work before a station is started.
+    if (
+      ![
+        'device-list',
+        'report-draft',
+        'profile-preview',
+        'profile-export',
+        'map-pack',
+        'map-install-pack',
+        'map-clear-pack',
+      ].includes(plan.action)
+    )
+      await snap();
     if (plan.action === 'watch') {
       const snapshot = await snap();
       let cursor = plan.after ?? snapshot.cursor;
@@ -111,7 +136,7 @@ export async function runStationCli(
           await delay(Math.min(5000, 250 * 2 ** retries), undefined, { signal: io.signal });
         }
       }
-      return 0;
+      return io.signal.aborted ? 130 : 0;
     }
     if (plan.action === 'spectrum') {
       let radio = plan.radio;
@@ -122,9 +147,21 @@ export async function runStationCli(
         radio = state.radios[0].radio_id;
       }
       await runSpectrum(dir, radio, plan, io.signal, (text) => line(io.out, text));
-      return 0;
+      return io.signal.aborted && plan.view === 'watch' ? 130 : 0;
     }
     let result: unknown;
+    if (plan.action === 'map-pack') result = { pack: await currentMapPack(dir) };
+    if (plan.action === 'map-install-pack') result = { pack: await installMapPack(dir, plan.file) };
+    if (plan.action === 'map-clear-pack') {
+      await clearMapPack(dir);
+      result = { pack: null };
+    }
+    if (plan.action === 'export-selection')
+      result = await writeSelection(
+        plan.file,
+        await selectionFile(dir, { kind: plan.kind, radio: plan.radio!, id: plan.id }),
+      );
+    if (plan.action === 'report-draft') result = plan.report;
     if (plan.action === 'device-list') result = deviceSettingNames();
     if (plan.action === 'schedule-file') {
       const definition = await readScheduleDefinition(plan.path);
@@ -247,34 +284,38 @@ export async function runStationCli(
     return 0;
   } catch (error) {
     // catch-no-log-ok each failure is reported on stderr with a scriptable exit status.
-    if (io.signal.aborted) return 0;
-    if (error instanceof StationAlreadyRunningError) {
-      const existing = await snap();
-      await line(
-        io.err,
-        'station already running · profile ' +
-          plan.profile +
-          ' · api v' +
-          String(existing.api_version),
-      );
-      return 0;
+    if (error instanceof UnconfirmedStationCommand) {
+      await line(io.err, error.message);
+      return 6;
+    }
+    if (io.signal.aborted)
+      return plan.action === 'watch' || (plan.action === 'spectrum' && plan.view === 'watch')
+        ? 130
+        : 0;
+    if (error instanceof IncompatibleStation) {
+      await line(io.err, error.message);
+      return 7;
     }
     if (error instanceof StationRemoteError) {
       await line(io.err, JSON.stringify({ error: { code: error.code, message: error.message } }));
-      return error.code === 'invalid_input'
-        ? 2
-        : error.code === 'conflict' || error.code === 'outcome_unknown'
-          ? 4
-          : 1;
+      return stationExitStatus(error.code);
     }
     if (error instanceof CliUsageError) {
       await line(io.err, error.message);
       return 2;
     }
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      (error.code === 'EACCES' || error.code === 'EPERM')
+    ) {
+      await line(io.err, 'access to the station profile was denied');
+      return 3;
+    }
     const missing =
       error instanceof Error &&
       'code' in error &&
-      ['ENOENT', 'ECONNREFUSED', 'EPIPE'].includes(String(error.code));
+      ['ENOENT', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE'].includes(String(error.code));
     await line(
       io.err,
       missing
@@ -283,6 +324,6 @@ export async function runStationCli(
           ? JSON.stringify(error.message)
           : 'station unavailable',
     );
-    return 1;
+    return missing ? 4 : 1;
   }
 }

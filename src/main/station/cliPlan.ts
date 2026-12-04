@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 
+import type { reportDraft } from '../../shared/mecp/reportDraft';
 import type { StationCommand } from '../../shared/stationContract';
 import { boardUsage, planBoard } from './boardCli';
 import { directoryUsage, planDirectory } from './directoryCli';
@@ -52,12 +53,21 @@ const options = {
   help: { type: 'boolean', short: 'h' },
 } as const;
 
-export class CliUsageError extends Error {}
+import { CliUsageError } from './cliExit';
+
+export { CliUsageError } from './cliExit';
 
 type CommandPlan =
+  | {
+      action: 'report-draft';
+      report: ReturnType<typeof reportDraft>;
+    }
   | { action: 'device-list' }
   | KeyFilePlan
   | ScheduleFilePlan
+  | { action: 'export-selection'; kind: 'waypoint' | 'incident'; id: string; file: string }
+  | { action: 'map-pack' | 'map-clear-pack' }
+  | { action: 'map-install-pack'; file: string }
   | MediaFilePlan
   | { action: 'profile-preview' | 'profile-export'; path: string }
   | { action: 'serve' | 'stop' | 'help' }
@@ -85,6 +95,7 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord radio pair-ble <address>            request Windows pairing for one device
   meshcord radio add-ble <address>             register a bluetooth companion
   meshcord station diagnostics                inspect the station process and database counts
+  meshcord monitor activity [--before <seq>]   inspect recent committed changes
   meshcord monitor packets [--kind <type>]     page received packets on this radio
   meshcord monitor packet <sequence>           inspect its bytes, path hashes and signal readings
   meshcord monitor paths                      count adjacent path hashes in recent packets
@@ -107,6 +118,11 @@ ${settingsUsage}
 ${scheduleUsage}
 ${directoryUsage}
 ${incidentUsage}
+  meshcord map export-point <contact-key> <new-file.gpx> --radio <key>
+  meshcord incident export <incident-id> <new-file.json> --radio <key>
+  meshcord map pack                             inspect the selected local raster pack
+  meshcord map install-pack <local.mbtiles>      copy and activate a local offline map
+  meshcord map clear-pack                       remove this profile's local map copy
   meshcord chat list                          list conversations and unread counts
   meshcord chat history <conversation>         read a page without marking it read
   meshcord chat search <phrase>                search message text and senders
@@ -180,6 +196,29 @@ export function planCli(args: string[], newId: () => string) {
     if (area === 'schedule') return planSchedule(verb, positionals.slice(2), values, commandId);
     if (area === 'friend' || area === 'team')
       return planDirectory(area, verb, positionals.slice(2), values, commandId);
+    if ((area === 'map' && verb === 'export-point') || (area === 'incident' && verb === 'export')) {
+      if (
+        positionals.length !== 4 ||
+        !radio ||
+        Object.keys(values).some((k) => !['profile', 'radio', 'json'].includes(k))
+      )
+        throw new CliUsageError('select a radio, record and new output file');
+      return {
+        action: 'export-selection',
+        kind: area === 'map' ? 'waypoint' : 'incident',
+        id: argument,
+        file: last,
+      };
+    }
+    if (area === 'map' && ['pack', 'install-pack', 'clear-pack'].includes(verb)) {
+      if (
+        positionals.length !== (verb === 'install-pack' ? 3 : 2) ||
+        Object.keys(values).some((k) => !['json', 'profile'].includes(k))
+      )
+        throw new CliUsageError('use map pack, map install-pack <file.mbtiles> or map clear-pack');
+      if (verb === 'install-pack') return { action: 'map-install-pack', file: argument };
+      return { action: verb === 'pack' ? 'map-pack' : 'map-clear-pack' };
+    }
     if (area === 'incident') return planIncident(verb, positionals.slice(2), values, commandId);
     if (area === 'identity') return planIdentity(verb, positionals.slice(2), values, commandId);
     if (area === 'media') return planMedia(verb, positionals.slice(2), values, commandId);
@@ -201,6 +240,7 @@ export function planCli(args: string[], newId: () => string) {
       'radio add-ble': 3,
       'radio pair-ble': 3,
       'station diagnostics': 2,
+      'monitor activity': 2,
       'monitor packets': 2,
       'monitor paths': 2,
       'monitor packet': 3,
@@ -250,6 +290,7 @@ export function planCli(args: string[], newId: () => string) {
       'profile archive': ['kind', 'limit', 'after'],
       'chat mute': ['radio', 'command-id'],
       'chat unmute': ['radio', 'command-id'],
+      'monitor activity': ['before'],
       'monitor packets': ['radio', 'limit', 'before', 'kind'],
       'monitor packet': ['radio'],
       'monitor paths': ['radio'],
@@ -376,6 +417,14 @@ export function planCli(args: string[], newId: () => string) {
         };
       case 'station diagnostics':
         return { action: 'query', path: '/v1/diagnostics' };
+      case 'monitor activity': {
+        if (values.before)
+          params.set(
+            'before',
+            String(natural(values.before, 'event sequence', Number.MAX_SAFE_INTEGER)),
+          );
+        return { action: 'query', path: pathWithQuery('/v1/monitor/activity', params) };
+      }
       case 'monitor packet':
       case 'monitor packets':
       case 'monitor paths': {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import en from '../mecp/languages/en.json';
+import en from '../../../shared/mecp/languages/en.json';
 import type { LanguageFile } from '../mecp/mecpMessages';
 import { getCachedMecpLanguage, loadMecpLanguage, tryParseMecp } from '../mecp/mecpMessages';
 import {

@@ -1,9 +1,11 @@
 import { Schema } from 'effect';
 
-const signal = { rssi_dbm: Schema.Number, snr_db: Schema.Number };
+import { type ActivityPage, Outstanding, type StopReceipt } from './stationActivity';
+
+const signal = { rssi_dbm: Schema.Finite, snr_db: Schema.Finite };
 const fields = {
   seq: Schema.Int,
-  observed_at: Schema.Number,
+  observed_at: Schema.Finite,
   session_id: Schema.String,
   ...signal,
   bytes: Schema.Int,
@@ -37,6 +39,8 @@ export type PathGraph = typeof PathGraph.Type;
 export const StationDiagnostics = Schema.Struct({
   schema_version: Schema.Int,
   uptime_seconds: Schema.Int,
+  outstanding: Outstanding,
+  more_outstanding: Schema.Boolean,
   counts: Schema.Struct({
     messages: Schema.Int,
     contacts: Schema.Int,
@@ -47,6 +51,8 @@ export const StationDiagnostics = Schema.Struct({
   }),
 });
 export interface MonitorDesktopApi {
+  activity(profile: string, before?: number): Promise<ActivityPage>;
+  stopStation(profile: string): Promise<typeof StopReceipt.Type>;
   packets(profile: string, radio: string, before?: number): Promise<PacketPage>;
   packet(profile: string, radio: string, seq: number): Promise<PacketDetail>;
   paths(profile: string, radio: string): Promise<PathGraph>;

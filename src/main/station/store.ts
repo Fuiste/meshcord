@@ -907,6 +907,12 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       },
     }),
     ...incidentQueries,
+    recentActivity(before = Number.MAX_SAFE_INTEGER) {
+      const rows = sql(
+        'SELECT seq,kind,entity_id,radio_id,conversation_id FROM change_log WHERE seq<? ORDER BY seq DESC LIMIT 51',
+      ).all(before);
+      return { events: rows.slice(0, 50), next: rows.length > 50 ? Number(rows[49].seq) : null };
+    },
     ...boards,
     ...makeProfileImportStore({
       sql,

@@ -6,12 +6,28 @@ import { Station } from './service';
 const bad = (message: string) => new StationFailure({ code: 'invalid_input', message });
 export const monitorQuery = Effect.fn('Monitor.query')(function* (url: URL) {
   const station = yield* Station;
+  if (url.pathname === '/v1/monitor/activity') {
+    const params = url.searchParams;
+    const before = params.get('before');
+    if (
+      [...params.keys()].some((key) => key !== 'before') ||
+      params.getAll('before').length > 1 ||
+      (before !== null && (!/^[1-9]\d*$/.test(before) || !Number.isSafeInteger(Number(before))))
+    )
+      return yield* bad('invalid activity cursor');
+    return yield* stationIO(() =>
+      station.store.recentActivity(before === null ? undefined : Number(before)),
+    );
+  }
   if (url.pathname === '/v1/diagnostics') {
     if (url.search) return yield* bad('diagnostics takes no query parameters');
+    const outstanding = yield* stationIO(() => station.store.outstanding());
     return {
       ...(yield* stationIO(() => station.store.diagnostics())),
       ...(yield* station.inventory()),
       uptime_seconds: Math.floor(process.uptime()),
+      outstanding: outstanding.slice(0, 200),
+      more_outstanding: outstanding.length > 200,
     };
   }
   const [, v1, prefix, radio, view, id, ...rest] = url.pathname.split('/');
