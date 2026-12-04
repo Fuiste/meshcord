@@ -15,6 +15,7 @@ import {
   saveAppearance,
   verifyColors,
 } from './appearance';
+import { AppearanceThemes } from './AppearanceThemes';
 import { StationIcon } from './StationIcon';
 
 export function AppearanceControl({ profile }: { profile: string }) {
@@ -23,6 +24,7 @@ export function AppearanceControl({ profile }: { profile: string }) {
   const [opened, setOpened] = useState(false);
   const [error, setError] = useState('');
   const [light, setLight] = useState(() => matchMedia('(prefers-color-scheme: light)').matches);
+  const customColors = useRef(stored.theme.colors);
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -60,6 +62,7 @@ export function AppearanceControl({ profile }: { profile: string }) {
     setDraft(next);
     try {
       verifyColors(appearanceColors(next, light));
+      if (next.preset === 'custom') customColors.current = next.theme.colors;
       setError('');
     } catch (cause) {
       // catch-no-log-ok custom validation error is displayed beside the inputs
@@ -101,6 +104,7 @@ export function AppearanceControl({ profile }: { profile: string }) {
         aria-label="appearance"
         title="appearance"
         onClick={() => {
+          customColors.current = stored.theme.colors;
           setDraft(stored);
           setOpened(true);
         }}
@@ -123,7 +127,7 @@ export function AppearanceControl({ profile }: { profile: string }) {
               type="button"
               onClick={() =>
                 dialog.current
-                  ?.querySelector<HTMLInputElement>('input[name="theme"]:checked')
+                  ?.querySelector<HTMLInputElement>('.appearance-themes input:checked')
                   ?.focus()
               }
             >
@@ -159,7 +163,7 @@ export function AppearanceControl({ profile }: { profile: string }) {
             onSubmit={(e) => {
               e.preventDefault();
               if (error) return;
-              const next = { ...draft, theme: { ...draft.theme, colors } };
+              const next = { ...draft, theme: { ...draft.theme, colors: customColors.current } };
               saveAppearance(profile, next);
               setStored(next);
               close();
@@ -205,46 +209,16 @@ export function AppearanceControl({ profile }: { profile: string }) {
                 ×
               </button>
             </header>
+            <AppearanceThemes
+              preset={draft.preset}
+              custom={draft.theme.colors}
+              light={light}
+              onChange={(preset) => {
+                change({ ...draft, preset });
+              }}
+            />
             <div className="appearance-body">
               <div className="appearance-editor">
-                <fieldset>
-                  <legend>theme</legend>
-                  <div className="appearance-presets">
-                    {(
-                      [
-                        ['system', 'system'],
-                        ['day', 'daylight'],
-                        ['night', 'night'],
-                        ['contrast', 'high contrast'],
-                        ['custom', 'custom'],
-                      ] as const
-                    ).map(([id, label]) => (
-                      <label key={id} className="appearance-swatch" data-preset={id}>
-                        <span aria-hidden className="appearance-miniature">
-                          <i />
-                          <i />
-                          <i />
-                        </span>
-                        <input
-                          type="radio"
-                          name="theme"
-                          checked={draft.preset === id}
-                          onChange={() => {
-                            change({
-                              ...draft,
-                              preset: id,
-                              theme: {
-                                ...draft.theme,
-                                colors: id === 'custom' ? colors : draft.theme.colors,
-                              },
-                            });
-                          }}
-                        />
-                        {label}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
                 {draft.preset === 'custom' && (
                   <fieldset>
                     <legend>palette</legend>
@@ -391,6 +365,7 @@ export function AppearanceControl({ profile }: { profile: string }) {
               <button
                 type="button"
                 onClick={() => {
+                  customColors.current = defaults.theme.colors;
                   change(defaults);
                 }}
               >

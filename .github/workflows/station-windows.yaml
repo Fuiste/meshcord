@@ -48,7 +48,9 @@ jobs:
           scripts/publish-station-release.test.mjs
       - name: Build the desktop and station
         run: node scripts/build-station-desktop.mjs --dir
-      - name: Verify desktop workflows and lifecycle
+      - name: Verify packaged desktop workflows and lifecycle
+        env:
+          MESHCORD_E2E_PACKAGED_EXE: ${{ github.workspace }}/release/station/win-unpacked/meshcord-station.exe
         run: pnpm exec playwright test --config=playwright.station.config.ts
       - name: Exercise the unpacked app and cli
         run: node scripts/check-station-package.mjs

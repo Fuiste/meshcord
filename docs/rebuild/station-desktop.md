@@ -95,7 +95,7 @@ select **+** beside a radio’s **channels** heading to join a hashtag or privat
 
 use the paperclip beside the composer to open attachments. **check media radio** checks the route before you choose a photo or voice clip. closing the drawer preserves your message draft. [open attachment drawer](assets/station-chat-attachments.png)
 
-**appearance** previews a theme, text size, spacing, timestamp format and sidebar width. select the sliders at the top right to try a change, then save it for this profile or cancel. [daylight appearance editor](assets/station-appearance.png)
+**appearance** previews nine built-in palettes and a custom theme. choose **follow system** to track your operating system’s light or dark appearance. the sliders at the top right also let you change text size, spacing, timestamps and sidebar width. save the changes to this profile or cancel. [try the theme gallery](https://fuiste.github.io/meshcord/#themes) · [appearance editor](assets/station-appearance.png)
 
 channels, direct messages and rooms each have a collapsible group for their radio. a collapsed badge includes unread messages beyond the currently loaded page. hover or keyboard-focus a conversation in the sidebar and select its bell to mute it. a crossed-out bell stays visible while muted. messages still arrive, but the channel makes no desktop alerts or sounds and contributes no unread badges. select the crossed-out bell to unmute and see the current unread count. the chat header and cli share this setting (`chat mute <id>` and `chat unmute <id>`).
 

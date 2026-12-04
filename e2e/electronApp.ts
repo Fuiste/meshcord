@@ -79,7 +79,7 @@ export async function disposeUserData(userDataDir: string): Promise<void> {
 }
 
 /**
- * Launch the unpackaged Electron app for E2E.
+ * Launch the station desktop for E2E, optionally using a packaged executable.
  *
  * Failure path: if setup after `electron.launch` fails (`firstWindow` or readiness
  * waits), close the Electron process, remove a user-data dir owned by this call
@@ -99,7 +99,9 @@ export async function launchApp(options: LaunchAppOptions): Promise<LaunchedApp>
       throw new Error('missing station build. run pnpm build');
     }
   }
-  const executablePath = createRequire(path.join(repoRoot, 'package.json'))('electron') as string;
+  const packagedExe = process.env.MESHCORD_E2E_PACKAGED_EXE;
+  const executablePath =
+    packagedExe ?? (createRequire(path.join(repoRoot, 'package.json'))('electron') as string);
   if (!existsSync(executablePath)) {
     throw new Error(`Electron binary not found at ${executablePath}. Run pnpm install.`);
   }
@@ -109,7 +111,8 @@ export async function launchApp(options: LaunchAppOptions): Promise<LaunchedApp>
   const retainUserData = options.retainUserData ?? false;
 
   const profileToken = authorizeE2eProfile(userDataDir);
-  const args = [stationApp, `--user-data-dir=${userDataDir}`];
+  const args = packagedExe ? [] : [stationApp];
+  args.push(`--user-data-dir=${userDataDir}`);
   // OS-specific: disposable macOS E2E profiles must not wait for or access the user's Keychain.
   if (process.platform === 'darwin') args.push('--use-mock-keychain');
   // OS-specific: Chromium setuid sandbox is unreliable in headless/CI Linux; match start-electron.mjs.

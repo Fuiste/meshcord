@@ -16,6 +16,7 @@ import {
   repoRoot,
 } from './electronApp';
 import { startMeshcoreRadio } from './fixtures/meshcore-radio';
+import { verifyAppearance } from './fixtures/station-appearance-desktop';
 import { verifyStationIdentity } from './fixtures/station-identity-desktop';
 import { verifyInterchange } from './fixtures/station-interchange-desktop';
 import { verifyLocalMapPack } from './fixtures/station-map-pack-desktop';
@@ -137,10 +138,7 @@ test('station desktop and cli share radio ownership, chat and read marks', async
         BrowserWindow.getAllWindows()[0].setContentSize(size[0], size[1]);
       }, originalSize);
     }
-    await station.getByRole('button', { name: 'appearance', exact: true }).click();
-    await station.getByRole('radio', { name: 'daylight' }).check();
-    await capture('station-appearance');
-    await station.getByRole('button', { name: 'cancel', exact: true }).click();
+    await verifyAppearance(app.app, station, capture);
     await expect(station.locator('html')).toHaveAttribute('data-theme', 'night');
     await expect(station.getByRole('textbox', { name: 'message Alpha' })).toHaveValue(
       'meet at the trailhead',

@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  appearanceColors,
   applyAppearance,
   defaults,
   loadAppearance,
   palettes,
   parseTheme,
   saveAppearance,
+  themeIds,
   verifyColors,
 } from './appearance';
 
@@ -19,6 +21,22 @@ describe('portable station appearance', () => {
       const exported = { ...defaults.theme, colors };
       expect(parseTheme(JSON.stringify(exported))).toEqual(exported);
     }
+  });
+  it('retains every preset id and an independent custom palette per profile', () => {
+    const theme = { ...defaults.theme, colors: { ...palettes.night, canvas: '#101c22' } };
+    expect(themeIds).toHaveLength(9);
+    for (const preset of ['system', ...themeIds, 'custom'] as const) {
+      const value = { ...defaults, preset, theme };
+      saveAppearance('preset-fixture', value);
+      expect(loadAppearance('preset-fixture')).toEqual(value);
+      expect(appearanceColors(value, true)).toEqual(
+        preset === 'custom' ? theme.colors : palettes[preset === 'system' ? 'day' : preset],
+      );
+      expect(appearanceColors(value, false)).toEqual(
+        preset === 'custom' ? theme.colors : palettes[preset === 'system' ? 'night' : preset],
+      );
+    }
+    expect(loadAppearance('other-theme-profile')).toEqual(defaults);
   });
   it('defaults to hops and saves the selected readings only for the active profile', () => {
     const profile = 'fixture-A';

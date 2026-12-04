@@ -27,9 +27,20 @@ const portable = Schema.Struct({
 export type PortableTheme = typeof portable.Type;
 export const receptionFields = ['hops', 'snr', 'rssi', 'heard'] as const;
 export const defaultReception = ['hops'] as const;
+export const themeIds = [
+  'day',
+  'linen',
+  'glacier',
+  'orchid',
+  'night',
+  'forest',
+  'midnight',
+  'ember',
+  'contrast',
+] as const;
 const settings = Schema.Struct({
   reception: Schema.optional(Schema.Array(Schema.Literals(receptionFields))),
-  preset: Schema.Literals(['system', 'day', 'night', 'contrast', 'custom']),
+  preset: Schema.Literals(['system', ...themeIds, 'custom']),
   theme: portable,
   sidebarWidth: Schema.Int.check(Schema.isBetween({ minimum: 185, maximum: 360 })),
 });
@@ -57,6 +68,72 @@ export const palettes = {
     actionText: '#082f2b',
     warning: '#ffc277',
   },
+  linen: {
+    canvas: '#fff7e8',
+    surface: '#f5e9d5',
+    selection: '#e9d8bd',
+    text: '#382b23',
+    muted: '#65523e',
+    divider: '#d3c1a9',
+    action: '#884023',
+    actionText: '#ffffff',
+    warning: '#743a15',
+  },
+  glacier: {
+    canvas: '#f1f7fc',
+    surface: '#e4eff7',
+    selection: '#d0e2ef',
+    text: '#102d44',
+    muted: '#405b71',
+    divider: '#b7cedd',
+    action: '#065486',
+    actionText: '#ffffff',
+    warning: '#793b00',
+  },
+  orchid: {
+    canvas: '#fcf4fa',
+    surface: '#f3e8f1',
+    selection: '#e8d8e7',
+    text: '#392835',
+    muted: '#675164',
+    divider: '#d7c2d2',
+    action: '#803872',
+    actionText: '#ffffff',
+    warning: '#843516',
+  },
+  forest: {
+    canvas: '#17231e',
+    surface: '#203028',
+    selection: '#2c4032',
+    text: '#f0f3dd',
+    muted: '#bccab0',
+    divider: '#425746',
+    action: '#bfd779',
+    actionText: '#1c3217',
+    warning: '#ffbe7c',
+  },
+  midnight: {
+    canvas: '#151a30',
+    surface: '#1e2542',
+    selection: '#2d3558',
+    text: '#e9ebff',
+    muted: '#c1c7e6',
+    divider: '#434d70',
+    action: '#b5b4ff',
+    actionText: '#262443',
+    warning: '#ffbd94',
+  },
+  ember: {
+    canvas: '#251b1a',
+    surface: '#322422',
+    selection: '#45312c',
+    text: '#f9eae1',
+    muted: '#d5bcb0',
+    divider: '#61463f',
+    action: '#ffab80',
+    actionText: '#462114',
+    warning: '#f9cf77',
+  },
   contrast: {
     canvas: '#080808',
     surface: '#131313',
@@ -68,7 +145,7 @@ export const palettes = {
     actionText: '#080808',
     warning: '#ffb7a0',
   },
-} as const satisfies Record<string, Colors>;
+} as const satisfies Record<(typeof themeIds)[number], Colors>;
 export const defaults: Appearance = {
   preset: 'system',
   sidebarWidth: 248,
