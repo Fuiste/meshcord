@@ -8,7 +8,10 @@ on:
       - '.github/actions/setup-node-pnpm/**'
       - 'src/**'
       - 'e2e/station-*.spec.ts'
+      - 'e2e/electronApp.ts'
       - 'e2e/fixtures/**'
+      - 'playwright.config.ts'
+      - 'playwright.station.config.ts'
       - 'native/station-ble/**'
       - 'resources/station/**'
       - 'scripts/*station*.mjs'
@@ -22,7 +25,10 @@ on:
       - '.github/actions/setup-node-pnpm/**'
       - 'src/**'
       - 'e2e/station-*.spec.ts'
+      - 'e2e/electronApp.ts'
       - 'e2e/fixtures/**'
+      - 'playwright.config.ts'
+      - 'playwright.station.config.ts'
       - 'native/station-ble/**'
       - 'resources/station/**'
       - 'scripts/*station*.mjs'
@@ -57,8 +63,8 @@ jobs:
           src/main/station/mapPack.test.ts
       - name: Build the standalone desktop and station
         run: node scripts/build-station-desktop.mjs --dir
-      - name: Verify desktop workflows with a simulated companion
-        run: pnpm exec playwright test e2e/station-workspace.spec.ts e2e/station-message-actions.spec.ts --workers=1
+      - name: Verify station desktop workflows and lifecycle
+        run: pnpm exec playwright test --config=playwright.station.config.ts
       - name: Exercise the unpacked app and cli
         run: node scripts/check-station-package.mjs
       - name: Verify the portable cli

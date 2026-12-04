@@ -1,20 +1,21 @@
 # build and verify the windows preview
 
-the preview installs the electron desktop, the local station and its cli together. it has its own windows application id and profile directory, so you can test it alongside the installed meshcord client.
+the 2.0.0-alpha.3 station preview installs the electron desktop, local station and cli together. it has its own windows application id and profile directory. installing it over an earlier station preview keeps your station profile. the stable meshcord client can stay installed alongside it.
 
 ## build from this checkout
 
-the [windows packaging workflow](../../.github/workflows/station-windows.yaml) runs these checks on a clean runner. open a successful run for your commit and download its `meshcord-windows-x64` artifact. inside are the installer, the portable cli and `SHA256SUMS`. compare a downloaded file with its listed digest using `Get-FileHash -Algorithm SHA256`.
+the [windows packaging workflow](../../.github/workflows/station-windows.yaml) runs these checks on a clean runner. open a successful run for your commit and download its `meshcord-windows-x64-<commit>` artifact. inside are the installer, portable cli and `SHA256SUMS`. compare a downloaded file with its listed digest using `Get-FileHash -Algorithm SHA256`.
 
 use windows x64, node 24, the pnpm version in `package.json`, and a windows 10 or 11 sdk. the sdk compiles the included bluetooth adapter. the first package build downloads the pinned node runtime and verifies its sha256 against the release manifest.
 
 ```powershell
 pnpm install --frozen-lockfile
 node scripts/build-station-desktop.mjs --dir
+pnpm exec playwright test --config=playwright.station.config.ts
 node scripts/check-station-package.mjs
 node scripts/package-station-cli.mjs
 node scripts/build-station-desktop.mjs --win --from-unpacked
-node scripts/check-station-installer.mjs "release/station-preview/meshcord station preview Setup 2.0.0-alpha.2.exe"
+node scripts/check-station-installer.mjs "release/station-preview/meshcord station preview Setup 2.0.0-alpha.3.exe"
 ```
 
 find the installer and unpacked application in `release/station-preview`. the first check opens the packaged desktop with a disposable profile, loads its serial and database bindings from their packaged paths, queries the station with its bundled cli after the window closes, then stops the station. the installer check extracts the installer to a temporary directory, repeats that check outside the source checkout and prints its sha256. neither check requires a radio.
@@ -32,7 +33,7 @@ for a terminal-only session, start `meshcord serve --profile field` in one termi
 
 ## run the portable cli
 
-for a machine with no desktop installation, extract `meshcord-cli-2.0.0-alpha.2-win-x64.zip` to a folder you own. open powershell there, run `.\meshcord.cmd serve --profile field`, then use `.\meshcord.cmd station status --profile field --json` in a second terminal. the archive includes node, the station, native radio adapters and licenses. the packaging check compares every extracted file with the installer's station payload and runs the windows command launcher from a path containing spaces.
+for a machine with no desktop installation, extract `meshcord-cli-2.0.0-alpha.3-win-x64.zip` to a folder you own. open powershell there, run `.\meshcord.cmd serve --profile field`, then use `.\meshcord.cmd station status --profile field --json` in a second terminal. the archive includes node, the station, native radio adapters and licenses. the packaging check compares every extracted file with the installer's station payload and runs the windows command launcher from a path containing spaces.
 
 ## release evidence
 

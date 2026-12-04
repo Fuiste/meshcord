@@ -35,7 +35,7 @@ pnpm exec tsc --noEmit -p tsconfig.main.json
 pnpm exec tsc --noEmit -p tsconfig.e2e.json
 pnpm exec vitest run src/main/station/cli.integration.test.ts
 node scripts/build-station-desktop.mjs
-pnpm exec playwright test e2e/station-workspace.spec.ts e2e/station-launch.spec.ts
+pnpm exec playwright test --config=playwright.station.config.ts
 ```
 
 the two-client fixture covers connectivity and send recovery. run the affected feature's adjacent tests as well. for a distribution candidate, use the [packaged tests](windows-package.md), [timing fixtures](station-desktop-measurements.md) and [release gates](verification.md). record the exact artifact and distinguish fixtures from observations on named equipment.
