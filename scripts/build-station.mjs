@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { stageStationSerial } from './stage-station-serial.mjs';
 
 await build({
   entryPoints: {
@@ -14,3 +15,4 @@ await build({
   outExtension: { '.js': '.cjs' },
   external: ['serialport'],
 });
+await stageStationSerial('dist-electron/station');

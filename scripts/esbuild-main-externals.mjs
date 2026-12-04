@@ -3,6 +3,7 @@ export const MAIN_ESBUILD_EXTERNALS = [
   'electron',
   'electron-updater',
   'classic-level',
+  'serialport',
   'effect',
   'systeminformation',
   'node-forge',
