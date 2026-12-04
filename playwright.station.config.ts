@@ -1,7 +1,1 @@
-import { defineConfig } from '@playwright/test';
-
-import base from './playwright.config';
-
-export default defineConfig(base, {
-  testMatch: '**/station-*.spec.ts',
-});
+export { default } from './playwright.config';
