@@ -10,6 +10,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { testGitEnvironment } from './test-git-environment.mjs';
 import { ESLINT_SHARD_ARGS } from './ci-eslint-shard.mjs';
 import { resolveOriginMainMergeBase } from './check-pr.mjs';
 
@@ -170,7 +171,7 @@ export function runVitestRelatedOnChangedFiles(files, opts = {}) {
   const result = spawnSyncFn('pnpm', ['exec', 'vitest', 'related', '--run', ...related], {
     cwd,
     env: {
-      ...process.env,
+      ...testGitEnvironment(ROOT),
       NODE_OPTIONS: process.env.NODE_OPTIONS ?? '--max-old-space-size=8192',
     },
     stdio: 'inherit',
