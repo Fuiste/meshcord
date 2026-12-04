@@ -3,6 +3,11 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { StationDesktopApi } from '../shared/stationDesktop';
 
 contextBridge.exposeInMainWorld('station', {
+  bluetooth: (profile) => ipcRenderer.invoke('station:bluetooth', profile),
+  radioSettings: (profile, radio) => ipcRenderer.invoke('station:radio-settings', profile, radio),
+  deviceSetting: (profile, radio, key) =>
+    ipcRenderer.invoke('station:device-setting', profile, radio, key),
+
   exportSelection: (profile, target) =>
     ipcRenderer.invoke('station:export-selection', profile, target),
   mapPack: (profile) => ipcRenderer.invoke('station:map-pack', profile),

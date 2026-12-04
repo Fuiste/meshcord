@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { StationCommand } from '../../shared/stationContract';
 import type {
@@ -230,6 +230,14 @@ function StationSession({
     setDetail(true);
     setPage('chat');
   };
+  const readSettings = useCallback(
+    (radio: string) => api.radioSettings(profile, radio),
+    [api, profile],
+  );
+  const readDevice = useCallback(
+    (radio: string, key: string) => api.deviceSetting(profile, radio, key),
+    [api, profile],
+  );
   const run: RunCommand = async (input) => {
     if (pending.current || connection) return false;
     pending.current = true;
@@ -338,6 +346,9 @@ function StationSession({
           disabled={busy || !!connection}
           run={run}
           listPorts={() => api.ports(profile)}
+          discover={() => api.bluetooth(profile)}
+          readSettings={readSettings}
+          readDevice={readDevice}
         />
       ) : (
         <main className="station-workspace" data-detail={detail}>

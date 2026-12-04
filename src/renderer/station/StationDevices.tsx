@@ -1,6 +1,12 @@
 import { useState } from 'react';
 
+import type { BluetoothScan } from '../../shared/stationBluetooth';
 import type { StationDesktopSnapshot, StationSerialPorts } from '../../shared/stationDesktop';
+import type { RadioSettings } from '../../shared/stationSettings';
+import { BluetoothDevices } from './BluetoothDevices';
+import { deviceName } from './radioChoices';
+import type { ReadDeviceSetting } from './StationFirmwareSettings';
+import { StationRadioSettings } from './StationRadioSettings';
 import { describeFailure, type RunCommand } from './StationWorkspace';
 
 export function StationDevices({
@@ -8,11 +14,17 @@ export function StationDevices({
   disabled,
   run,
   listPorts,
+  discover,
+  readSettings,
+  readDevice,
 }: {
   snapshot: StationDesktopSnapshot;
   disabled: boolean;
   run: RunCommand;
   listPorts: () => Promise<StationSerialPorts>;
+  discover: () => Promise<BluetoothScan>;
+  readSettings: (radio: string) => Promise<RadioSettings>;
+  readDevice: ReadDeviceSetting;
 }) {
   const [host, setHost] = useState('');
   const [port, setPort] = useState('5000');
@@ -26,19 +38,31 @@ export function StationDevices({
       <p>disconnect a companion from its previous workspace before connecting it here.</p>
       {snapshot.devices.map((d) => {
         const radio = snapshot.radios.find((r) => r.device_id === d.device_id);
+        const name = deviceName(d);
+        const endpoint =
+          d.transport === 'serial'
+            ? 'usb serial · ' + d.path
+            : d.transport === 'ble'
+              ? 'bluetooth · ' + d.address
+              : d.host + ' · port ' + String(d.port);
         return (
           <div key={d.device_id} className="station-device-row">
             <div>
-              <h2>{radio?.name || deviceName(d)}</h2>
+              <h2>{radio?.name || name}</h2>
               <p>
-                {d.transport === 'serial'
-                  ? 'usb serial · ' + d.path
-                  : d.transport === 'ble'
-                    ? 'bluetooth · ' + d.address
-                    : d.host + ' · port ' + String(d.port)}{' '}
-                · {radio ? 'connected' : 'disconnected'}
+                {endpoint} · {radio ? 'connected' : 'disconnected'}
               </p>
               {radio && <code>{radio.radio_id}</code>}
+              {radio && (
+                <StationRadioSettings
+                  key={radio.radio_id}
+                  radio={radio.radio_id}
+                  disabled={disabled}
+                  read={readSettings}
+                  readDevice={readDevice}
+                  run={run}
+                />
+              )}
             </div>
             <button
               disabled={disabled}
@@ -109,6 +133,7 @@ export function StationDevices({
           </>
         )}
       </section>
+      <BluetoothDevices discover={discover} disabled={disabled} run={run} />
       <form
         className="station-device-form"
         onSubmit={async (e) => {
@@ -151,4 +176,3 @@ export function StationDevices({
     </main>
   );
 }
-import { deviceName } from './radioChoices';

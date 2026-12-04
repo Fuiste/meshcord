@@ -121,6 +121,19 @@ export function registerStationWindow() {
   );
   registerStationTransfers(guard);
   registerMapPack(guard);
+  ipcMain.handle('station:bluetooth', (event, profile: string) => {
+    guard(event);
+    return client.bluetooth(profile);
+  });
+  ipcMain.handle('station:radio-settings', (event, profile: string, radio: string) => {
+    guard(event);
+    return client.radioSettings(profile, radio);
+  });
+  ipcMain.handle('station:device-setting', (event, profile: string, radio: string, key: string) => {
+    guard(event);
+    return client.deviceSetting(profile, radio, key);
+  });
+
   ipcMain.handle('station:export-selection', async (event, profile: string, input: unknown) => {
     guard(event);
     const parent = BrowserWindow.fromWebContents(event.sender);

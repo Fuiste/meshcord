@@ -1,14 +1,17 @@
 import { Schema } from 'effect';
 
 import type { MediaDesktopApi } from './meshcordMedia/station';
+import type { BluetoothScan } from './stationBluetooth';
 import type { StationContactPage, StationContactQuery } from './stationContacts';
 import type { StationCommand } from './stationContract';
+import type { DeviceValue } from './stationDeviceSetting';
 import type { DirectoryDesktop } from './stationDirectory';
 import type { ReceiverStudy, WindowSpan } from './stationInstruments';
 import type { InterchangeApi } from './stationInterchange';
 import type { MapPackApi } from './stationMapPack';
 import type { MonitorDesktopApi } from './stationPackets';
 import type { DesktopProfileApi } from './stationProfileDesktop';
+import type { RadioSettings } from './stationSettings';
 
 const nullable = Schema.NullOr(Schema.String);
 export const StationConversationRow = Schema.Struct({
@@ -130,6 +133,9 @@ export interface StationDesktopApi
     query: string,
     before?: string,
   ): Promise<typeof StationSearchResults.Type>;
+  bluetooth(profile: string): Promise<BluetoothScan>;
+  radioSettings(profile: string, radio: string): Promise<RadioSettings>;
+  deviceSetting(profile: string, radio: string, key: string): Promise<DeviceValue>;
   contacts(profile: string, radio: string, query: StationContactQuery): Promise<StationContactPage>;
   open(profile: string): Promise<StationDesktopSnapshot>;
   snapshot(profile: string, after?: string): Promise<StationDesktopSnapshot>;
