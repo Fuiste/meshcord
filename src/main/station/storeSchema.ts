@@ -18,6 +18,7 @@ import { profileChannelThreadsSchema, seedVerifiedPublicThreads } from './profil
 import { restoreProfileDirectory } from './profileDirectory';
 import { restoreImportedHashtagNames } from './profileHashtagNames';
 import { profileSchema } from './profileSchema';
+import { replyTargetSchema } from './replyAttention';
 import { scheduleSchema } from './scheduleSchema';
 import { searchSchema } from './search';
 import { serialDeviceSchema } from './serialDeviceSchema';
@@ -81,7 +82,7 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  const latestVersion = 24;
+  const latestVersion = 25;
   if (schema?.user_version === latestVersion) return;
   if (
     !schema ||
@@ -180,6 +181,7 @@ export function initializeStore(db: DatabaseSync, generation: string) {
         PRAGMA user_version=24;`);
       restoreRetainedReadings(db);
     }
+    if (schema.user_version < 25) db.exec(replyTargetSchema);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

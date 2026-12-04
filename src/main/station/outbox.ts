@@ -45,8 +45,10 @@ export function makeOutbox(store: StationStoreClient, radios: RadioRegistry, cha
     operation: StationOperation,
   ) {
     if (!radios.current(entry)) return yield* settle(operation.operation_id, 'failed', 'accepted');
-    const tx = yield* stationIO(() => store.claimHandoff(operation.operation_id));
     const seconds = Math.floor((yield* Clock.currentTimeMillis) / 1000);
+    const tx = yield* stationIO(() =>
+      store.claimHandoff(operation.operation_id, { seconds, name: entry.session.name }),
+    );
     if (tx.kind === 'direct') {
       const result = yield* entry.directLane.withPermit(
         Effect.gen(function* () {

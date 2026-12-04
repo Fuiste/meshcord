@@ -217,7 +217,9 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
           code: 'conflict',
           message: 'another connection owns this radio',
         });
-      yield* stationIO(() => store.verifyDeviceRadio(device.device_id, session.radioId));
+      yield* stationIO(() =>
+        store.verifyDeviceRadio(device.device_id, session.radioId, session.name),
+      );
       const guardedSlots = yield* stationIO(() =>
         store.recoverRotations(session.radioId, session.channels),
       );

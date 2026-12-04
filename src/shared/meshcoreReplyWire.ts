@@ -4,6 +4,10 @@ const BRACKET_PREFIX = /^@\[([^\]]*)\]\s*(.*)$/su;
 const BRACKET_REPLY_KEY_SUFFIX = /#(\d{10,})$/;
 const UNSAFE_WIRE_NAME = /\]|#\d{10,}$/u;
 
+export function normalizeMeshcoreChatName(name: string): string {
+  return name.trim().replace(/\s+/gu, ' ').normalize('NFC').toLowerCase();
+}
+
 /** Normalize a MeshCore reply target, returning empty for names the bracket wire cannot encode. */
 export function sanitizeMeshcoreWireName(name: string): string {
   const normalized = name.replace(/\s+/g, ' ').trim();

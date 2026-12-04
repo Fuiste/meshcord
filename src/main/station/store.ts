@@ -20,6 +20,7 @@ import { rememberLegacyChannelName } from './profileChannelNames';
 import { reconcileImportedThreads, recordChannelKey } from './profileChannelThreads';
 import { makeProfileImportStore } from './profileImportStore';
 import { radioAccessStore } from './radioAccessStore';
+import { replyOwners } from './replyAttention';
 import { makeScheduleStore } from './scheduleStore';
 import { searchMessages, type SearchPage } from './search';
 import { makeControlJournal, reserveCommand } from './storeControl';
@@ -272,7 +273,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
   }
 
   const { reconcile: reconcileIdentity, ...identity } = identityStore(sql, transaction);
-  function verifyDeviceRadio(deviceId: string, radioId: string) {
+  function verifyDeviceRadio(deviceId: string, radioId: string, name?: string) {
     if (!/^[a-f0-9]{64}$/.test(radioId))
       throw new StationStoreError('invalid_input', 'Expected a full MeshCore public key');
     transaction(() => {
@@ -287,6 +288,10 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         sql('UPDATE device SET radio_id=? WHERE device_id=?').run(radioId, deviceId);
         change('station.updated', radioId, null, deviceId);
       }
+      if (name?.trim())
+        sql(
+          'INSERT INTO metadata(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE value<>excluded.value',
+        ).run('radio-name:' + radioId, name);
       return { ...deviceAddress(row), radio_id: radioId };
     });
   }
@@ -654,7 +659,10 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
   }
 
   function history(conversationId: string, options: { before?: string; limit?: number } = {}) {
-    channel(conversationId);
+    const conversation = channel(conversationId);
+    const localName = sql('SELECT value FROM metadata WHERE key=?').get(
+      'radio-name:' + conversation.radio_id,
+    )?.value;
     const limit = pageSize(options.limit);
     const mergedIds = sql(
       'SELECT archive_id FROM imported_channel_link WHERE live_id=? ORDER BY archive_id',
@@ -665,13 +673,23 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     const membership = merged
       ? 'm.conversation_id IN (SELECT member_id FROM merged_channel_member WHERE live_id=?)'
       : 'm.conversation_id=?';
-    let anchor: { seq: number; timestamp: number } | undefined;
+    let anchor:
+      | { seq: number; timestamp: number; message_id: string; direction: string; text: string }
+      | undefined;
     if (options.before) {
       const row = sql(
-        'SELECT m.seq,m.timestamp FROM message m WHERE ' + membership + ' AND m.message_id=?',
+        'SELECT m.seq,m.timestamp,m.message_id,m.direction,m.text FROM message m WHERE ' +
+          membership +
+          ' AND m.message_id=?',
       ).get(conversationId, options.before);
       if (!row) throw new StationStoreError('invalid_input', 'Invalid history page token');
-      anchor = { seq: Number(row.seq), timestamp: Number(row.timestamp) };
+      anchor = {
+        seq: Number(row.seq),
+        timestamp: Number(row.timestamp),
+        message_id: String(row.message_id),
+        direction: String(row.direction),
+        text: String(row.text),
+      };
     }
     const seek = anchor ? (merged ? ' AND (m.timestamp,m.seq)<(?,?)' : ' AND m.seq<?') : '';
     const rows =
@@ -741,6 +759,12 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         latest_attempt,
       };
     });
+    const owners = replyOwners(
+      sql,
+      [conversationId, ...mergedIds],
+      conversation,
+      anchor ? [...messages, anchor] : messages,
+    );
     const imported = merged
       ? sql(`SELECT MIN(body) AS body FROM migration_draft WHERE conversation_id IN (
           SELECT member_id FROM merged_channel_member WHERE live_id=?) HAVING COUNT(DISTINCT body)=1`).get(
@@ -749,6 +773,8 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       : sql('SELECT body FROM migration_draft WHERE conversation_id=?').get(conversationId);
     return {
       messages,
+      ...(typeof localName === 'string' ? { local_radio_name: localName } : {}),
+      ...(Object.keys(owners).length ? { reply_owners: owners } : {}),
       ...(merged ? { merged_conversation_ids: mergedIds } : {}),
       next: rows.length > limit ? messages[limit - 1].message_id : null,
       ...(imported ? { imported_draft: String(imported.body) } : {}),
@@ -861,7 +887,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     return operation(op.operation_id);
   }
 
-  function claimHandoff(id: string) {
+  function claimHandoff(id: string, wire?: { seconds: number; name: string }) {
     return transaction(() => {
       const op = operation(id);
       const target = channel(op.conversation_id);
@@ -876,6 +902,10 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         op.message_id,
       );
       setState(op, 'dispatching');
+      if (wire)
+        sql(
+          'INSERT INTO sent_reply_target(operation_id,message_id,seconds,name) VALUES(?,?,?,?)',
+        ).run(id, op.message_id, wire.seconds, wire.name);
       return {
         operation_id: id,
         message_id: op.message_id,
