@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 
+import type { RepeaterCommand } from '../../shared/stationRepeater';
 import { MS_PER_MINUTE } from '../../shared/timeConstants';
 import { makeBoardStore } from './boardStore';
 import { makeChannelEvidence } from './channelEvidence';
@@ -14,7 +15,7 @@ import { packetQueries } from './packetStore';
 import { makeProfileImportStore } from './profileImportStore';
 import { makeScheduleStore } from './scheduleStore';
 import { searchMessages, type SearchPage } from './search';
-import { makeControlJournal } from './storeControl';
+import { makeControlJournal, reserveCommand } from './storeControl';
 import { initializeStore } from './storeSchema';
 import {
   type ChannelInput,
@@ -922,6 +923,43 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       return peer ? boards.boardFragment(radio, peer.public_key, text) : false;
     },
     search: (page: SearchPage) => searchMessages(sql, generation, page),
+    beginRepeater: (cmd: RepeaterCommand) =>
+      transaction(() =>
+        reserveCommand(
+          sql,
+          cmd.command_id,
+          JSON.stringify([
+            cmd.kind,
+            cmd.radio_id,
+            cmd.peer_key,
+            ...('field' in cmd ? [cmd.field] : []),
+            ...(cmd.kind === 'repeater.set' ? [cmd.expected_revision, cmd.value] : []),
+          ]),
+        ),
+      ),
+    repeaters: (radio: string, after = '') => {
+      const rows = sql(
+        'SELECT public_key,name,active FROM contact WHERE radio_id=? AND type=2 AND public_key>? ORDER BY public_key LIMIT 101',
+      ).all(radio, after);
+      return {
+        repeaters: rows.slice(0, 100),
+        next: rows.length > 100 ? String(rows[99].public_key) : null,
+      };
+    },
+    repeaterOperation: (id: string) => {
+      const row = sql(
+        'SELECT state,result,code,message,payload FROM control WHERE command_id=?',
+      ).get(id);
+      if (!row || !String(row.payload).startsWith('["repeater.'))
+        throw new StationStoreError('not_found', 'Unknown repeater operation');
+      return {
+        operation_id: id,
+        state: row.state,
+        result: row.result ? (JSON.parse(String(row.result)) as unknown) : null,
+        code: row.code,
+        message: row.message,
+      };
+    },
     roomHosts: (radio: string, after = '') => {
       const rows = sql(`SELECT c.public_key,c.name,c.active,d.conversation_id FROM contact c
         LEFT JOIN conversation d ON d.radio_id=c.radio_id AND d.peer_key=c.public_key
@@ -947,7 +985,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       if (
         !row ||
         !Array.isArray(payload) ||
-        !['room.login', 'room.leave'].includes(String(payload[0]))
+        !['room.login', 'room.leave', 'room.forget'].includes(String(payload[0]))
       )
         throw new StationStoreError('not_found', 'unknown room operation');
       return {

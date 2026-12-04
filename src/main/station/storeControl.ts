@@ -23,7 +23,8 @@ type Control = Extract<
       | 'radio.connect'
       | 'radio.disconnect'
       | 'room.login'
-      | 'room.leave';
+      | 'room.leave'
+      | 'room.forget';
   }
 >;
 type Remote = Extract<
@@ -35,7 +36,8 @@ type Remote = Extract<
       | 'radio.pair_ble'
       | 'contacts.refresh'
       | 'room.login'
-      | 'room.leave';
+      | 'room.leave'
+      | 'room.forget';
   }
 >;
 type Local = Exclude<Control, Remote>;
@@ -66,6 +68,13 @@ function payload(command: Control) {
         command.muted,
       ]);
     case 'room.login':
+      return JSON.stringify([
+        command.kind,
+        command.radio_id,
+        command.peer_key,
+        ...(command.credential_mode ? [command.credential_mode] : []),
+      ]);
+    case 'room.forget':
     case 'room.leave':
       return JSON.stringify([command.kind, command.radio_id, command.peer_key]);
     case 'chat.open_direct':

@@ -116,10 +116,7 @@ export function matchCliReplyFrame(frame: Uint8Array, prefix: string): string | 
 }
 
 /** Strip the firmware's `> ` value marker (e.g. `> 1` → `1`). */
-export function stripCliValueMarker(reply: string): string {
-  const trimmed = reply.trim();
-  return trimmed.startsWith('>') ? trimmed.slice(1).trim() : trimmed;
-}
+export { stripCliValueMarker } from '../../../shared/meshcoreDeviceDescriptors';
 
 export function classifyCliReply(reply: string): MeshcoreCompanionCliResult {
   return reply.trim() === UNKNOWN_COMMAND ? { kind: 'unsupported', reply } : { kind: 'ok', reply };

@@ -3,7 +3,10 @@ import { once } from 'node:events';
 import type { Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { decodeStationCommand, STATION_API_VERSION } from '../../shared/stationContract';
+import { Schema } from 'effect';
+
+import { StationNegotiation } from '../../shared/stationChatWire';
+import { decodeStationCommand } from '../../shared/stationContract';
 import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
 import { IncompatibleStation, stationExitStatus } from './cliExit';
 import { cliHelp, CliUsageError, planCli } from './cliPlan';
@@ -18,14 +21,10 @@ import { stageLegacyProfile } from './profileCapture';
 import { exportStationProfile } from './profileExport';
 import { readRoomPassword } from './roomCli';
 import { readScheduleDefinition } from './scheduleCli';
-import { readChannelKey } from './settingsCli';
+import { deviceSettingNames, readChannelKey, readDeviceSecretFile } from './settingsCli';
 import { runSpectrum } from './spectrumCli';
 
-interface Snapshot {
-  api_version: number;
-  cursor: string;
-  radios: { radio_id: string }[];
-}
+const compatible = Schema.is(StationNegotiation);
 
 async function line(stream: Writable, text: string) {
   if (!stream.write(text + '\n')) await once(stream, 'drain');
@@ -60,16 +59,11 @@ export async function runStationCli(
     return 0;
   }
   const snapshot = async () => {
-    const value = await stationQuery<Snapshot>(dir, '/v1/snapshot?limit=1', { signal: io.signal });
-    if (
-      value.api_version !== STATION_API_VERSION ||
-      typeof value.cursor !== 'string' ||
-      !Array.isArray(value.radios)
-    )
-      throw new IncompatibleStation('incompatible station api version');
+    const value = await stationQuery(dir, '/v1/snapshot?limit=1', { signal: io.signal });
+    if (!compatible(value)) throw new IncompatibleStation('incompatible station api version');
     return value;
   };
-  let checked: Promise<Snapshot> | undefined;
+  let checked: Promise<StationNegotiation> | undefined;
   const snap = () => (checked ??= snapshot());
   try {
     if (plan.action === 'serve') {
@@ -112,6 +106,7 @@ export async function runStationCli(
     // Local file operations and report drafts work before a station is started.
     if (
       ![
+        'device-list',
         'report-draft',
         'profile-preview',
         'profile-export',
@@ -167,6 +162,7 @@ export async function runStationCli(
         await selectionFile(dir, { kind: plan.kind, radio: plan.radio!, id: plan.id }),
       );
     if (plan.action === 'report-draft') result = plan.report;
+    if (plan.action === 'device-list') result = deviceSettingNames();
     if (plan.action === 'schedule-file') {
       const definition = await readScheduleDefinition(plan.path);
       const cmd = {
@@ -192,7 +188,14 @@ export async function runStationCli(
             ? selected[0].radio_id
             : null;
       if (!radio) throw new CliUsageError('select a radio with --radio <public key>');
-      const command = decodeStationCommand(plan.command(radio, await readChannelKey(plan.file)));
+      const command = decodeStationCommand(
+        plan.command(
+          radio,
+          plan.deviceSecret
+            ? await readDeviceSecretFile(plan.file)
+            : await readChannelKey(plan.file),
+        ),
+      );
       if (!command) throw new CliUsageError('invalid channel configuration');
       await line(io.err, 'command id ' + JSON.stringify(plan.commandId));
       result = await stationQuery(dir, '/v1/commands', {
@@ -249,20 +252,27 @@ export async function runStationCli(
       }
       const command = decodeStationCommand(plan.command(radio ?? ''));
       if (!command) throw new CliUsageError('invalid command arguments');
-      if (command.kind === 'room.login') {
+      if (
+        (command.kind === 'room.login' && command.credential_mode !== 'saved') ||
+        command.kind === 'repeater.login'
+      ) {
         const password = plan.passwordStdin
           ? await readRoomPassword(io.input ?? process.stdin)
           : '';
-        await stationQuery(dir, '/v1/rooms/credentials', {
-          method: 'POST',
-          signal: io.signal,
-          body: JSON.stringify({
-            command_id: command.command_id,
-            radio_id: command.radio_id,
-            peer_key: command.peer_key,
-            password,
-          }),
-        });
+        await stationQuery(
+          dir,
+          command.kind === 'room.login' ? '/v1/rooms/credentials' : '/v1/repeaters/credentials',
+          {
+            method: 'POST',
+            signal: io.signal,
+            body: JSON.stringify({
+              command_id: command.command_id,
+              radio_id: command.radio_id,
+              peer_key: command.peer_key,
+              password,
+            }),
+          },
+        );
       }
       result = await stationQuery(dir, '/v1/commands', {
         method: 'POST',

@@ -40,7 +40,11 @@ export function makeMediaCommands(
         return { artifact_id: artifact.artifact_id, state: 'available' };
       const entry = yield* radios.selected(command.radio_id);
       if (command.kind === 'media.publish' && pending.announcement) {
-        if (!(yield* stationIO(() => entry.session.mediaRoute())))
+        if (
+          !(yield* stationIO(() =>
+            entry.session.mediaRoute(destination(conversation, command.allow_cleartext)),
+          ))
+        )
           return yield* new StationFailure({
             code: 'unsupported',
             message: 'A verified radio2 media route is required',

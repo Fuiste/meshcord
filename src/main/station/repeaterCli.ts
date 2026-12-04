@@ -1,0 +1,93 @@
+import { type RepeaterCommand, repeaterFields } from '../../shared/stationRepeater';
+import { CliUsageError } from './cliPlan';
+
+export const repeaterUsage = `  meshcord repeater list --radio <radio>                cached repeater contacts
+  meshcord repeater login <peer> [--password-stdin]    request a guest or credentialed session
+  meshcord repeater logout|status|telemetry <peer>    close access or request fresh readings
+  meshcord repeater discover|trace <peer>             discover a route or trace that round trip
+  meshcord repeater get <peer> <field>                inspect a named setting
+  meshcord repeater set <peer> <field> <value> --expect <revision>
+  meshcord repeater operation <id>                    inspect a durable remote receipt`;
+
+export function planRepeater(
+  verb: string,
+  args: string[],
+  flags: Record<string, string | boolean | undefined>,
+  id: string,
+) {
+  const allowed = new Set([
+    'profile',
+    'help',
+    'radio',
+    'json',
+    'command-id',
+    ...(verb === 'login' ? ['password-stdin'] : []),
+    ...(verb === 'set' ? ['expect'] : []),
+    ...(verb === 'list' ? ['after'] : []),
+  ]);
+  for (const key of Object.keys(flags))
+    if (!allowed.has(key)) throw new CliUsageError('unsupported repeater option');
+  const [peer, field, value] = args;
+  if (verb === 'list' && !args.length)
+    return {
+      action: 'scoped-query' as const,
+      path: (radio: string) => {
+        const q = new URLSearchParams({ radio });
+        if (typeof flags.after === 'string') q.set('after', flags.after);
+        return '/v1/repeaters?' + q.toString();
+      },
+    };
+  if (verb === 'operation' && args.length === 1)
+    return {
+      action: 'query' as const,
+      path: '/v1/repeaters/operations/' + encodeURIComponent(peer),
+    };
+  if (!/^[a-f0-9]{64}$/.test(peer)) throw new CliUsageError('select the full repeater public key');
+  const named = repeaterFields.find((k) => k === field);
+  if (verb === 'get' && (!named || args.length !== 2))
+    throw new CliUsageError('choose ' + repeaterFields.join(', '));
+  if (
+    verb === 'set' &&
+    (args.length !== 3 ||
+      !['name', 'flood.max', 'loop.detect'].includes(field) ||
+      typeof flags.expect !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(flags.expect))
+  )
+    throw new CliUsageError('supply a writable repeater field, value and --expect revision');
+  if (
+    !['get', 'set'].includes(verb) &&
+    (!['login', 'logout', 'status', 'telemetry', 'discover', 'trace'].includes(verb) ||
+      args.length !== 1)
+  )
+    throw new CliUsageError('invalid repeater command');
+  return {
+    action: 'mutate' as const,
+    needsRadio: true,
+    passwordStdin: flags['password-stdin'] === true,
+    command: (radio_id: string): RepeaterCommand => {
+      const common = { radio_id, command_id: id, peer_key: peer };
+      if (verb === 'get') return { ...common, kind: 'repeater.get', field: named! };
+      if (verb === 'set')
+        return {
+          ...common,
+          kind: 'repeater.set',
+          field: field as 'name' | 'flood.max' | 'loop.detect',
+          value,
+          expected_revision: flags.expect as string,
+        };
+      const kind =
+        verb === 'login'
+          ? 'repeater.login'
+          : verb === 'logout'
+            ? 'repeater.logout'
+            : verb === 'status'
+              ? 'repeater.status'
+              : verb === 'discover'
+                ? 'repeater.discover'
+                : verb === 'trace'
+                  ? 'repeater.trace'
+                  : 'repeater.telemetry';
+      return { ...common, kind };
+    },
+  };
+}
