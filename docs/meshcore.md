@@ -2,8 +2,8 @@
 
 ## quick start
 
-1. open meshcord and choose **choose a radio**. if you use mesh client cascadia, close it first. to bring your history across, choose **import cascadia profile** in setup and select the folder containing `mesh-client.db` before connecting.
-2. select your companion in **connection** and choose **connect**. wait for its channels and contacts to load.
+1. open meshcord. if you want to bring over cascadia history, close cascadia first, choose **import cascadia profile**, and select the folder containing `mesh-client.db`.
+2. select **choose a radio**, pick a transport in **connection**, and connect your companion. wait for its channels and contacts to load.
 3. open **chat** and pick a channel in the sidebar. type a short message and send it. to start a direct message, choose **contacts** in the sidebar and open a chat contact.
 4. use **network** to look up stations, **map** to see reported positions, and **all tools** to find radio settings and diagnostics.
 

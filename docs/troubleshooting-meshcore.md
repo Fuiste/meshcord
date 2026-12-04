@@ -2,7 +2,9 @@
 
 start with the symptom you see. **all tools → connection** shows which companion meshcord is using. reconnect the same radio before retrying a send or checking a board.
 
-## meshcore: cannot connect via bluetooth, usb, or http
+<a id="meshcore-cannot-connect-via-bluetooth-usb-or-http"></a>
+
+## the companion will not connect
 
 | symptom                                | what to try                                                                                                                                                                                                      |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
