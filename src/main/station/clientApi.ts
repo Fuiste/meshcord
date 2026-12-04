@@ -3,7 +3,11 @@ import type { IncomingMessage } from 'node:http';
 import { Option, Schema } from 'effect';
 
 import { StationErrorBody, type StationFailureCode } from '../../shared/stationContract';
-import { type LocalRequestOptions, requestLocalStation } from './localClient';
+import {
+  type LocalRequestOptions,
+  requestLocalStation,
+  UnconfirmedStationCommand,
+} from './localClient';
 import type { StationEvent } from './storeTypes';
 
 export class StationRemoteError extends Error {
@@ -35,6 +39,10 @@ async function readJson(response: IncomingMessage): Promise<unknown> {
 
 async function check(response: IncomingMessage) {
   if (response.statusCode && response.statusCode >= 200 && response.statusCode < 300) return;
+  if (response.statusCode === 401 || response.statusCode === 403) {
+    response.resume();
+    throw new StationRemoteError('denied', 'local station authorization required');
+  }
   const result = Schema.decodeUnknownOption(StationErrorBody)(await readJson(response));
   if (Option.isSome(result))
     throw new StationRemoteError(result.value.error.code, result.value.error.message);
@@ -48,7 +56,13 @@ export async function stationQuery<T = unknown>(
 ): Promise<T> {
   const response = await requestLocalStation(profileDirectory, path, options);
   await check(response);
-  return (await readJson(response)) as T;
+  try {
+    return (await readJson(response)) as T;
+  } catch (error) {
+    // catch-no-log-ok clients receive a typed ambiguous handoff when an accepted body is lost.
+    if (path === '/v1/commands' && options.method === 'POST') throw new UnconfirmedStationCommand();
+    throw error;
+  }
 }
 
 export type StationChange = StationEvent | { kind: 'checkpoint'; cursor: string };
