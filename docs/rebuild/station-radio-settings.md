@@ -1,6 +1,8 @@
 # configure a companion
 
-open **devices**, find the connected radio by its name and public key, then choose **manage radio**. select a setting to edit. meshcord reads it back from that companion before displaying success. an advert reports acceptance by the local radio. a receiving station supplies independent evidence of reception.
+open **radio settings** and find the connected radio by name, endpoint, or public key. choose **manage radio**, then **companion** to edit a local setting, **channels** to manage slots, or **firmware** for supported firmware controls and image inspection. meshcord reads settings back from that companion before displaying success. an advert reports acceptance by the local radio. a receiving station supplies independent evidence of reception.
+
+to connect a new radio, choose **usb**, **bluetooth**, or **tcp** under **add a companion**. usb is selected first. a serial port or bluetooth device appears after a scan. disconnect a companion from its previous workspace before connecting it here.
 
 | control                      | what it changes                                                                                                                          |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |

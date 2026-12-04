@@ -335,6 +335,7 @@ export function StationRadioSettings({
   revealWifi: (radio: string) => Promise<string>;
   run: RunCommand;
 }) {
+  const [section, setSection] = useState<'companion' | 'channels' | 'firmware'>('companion');
   const [open, setOpen] = useState(false),
     [settings, setSettings] = useState<RadioSettings>(),
     [error, setError] = useState(''),
@@ -379,7 +380,7 @@ export function StationRadioSettings({
           setOpen(!open);
         }}
       >
-        manage radio
+        {open ? 'close radio settings' : 'manage radio'}
       </button>
       {open && (
         <div>
@@ -390,17 +391,39 @@ export function StationRadioSettings({
                 {settings.model ?? 'meshcore companion'} · {settings.firmware ?? 'firmware unknown'}{' '}
                 · protocol {settings.protocol}
               </p>
-              <SelfForm {...context} />
-              <ChannelForm {...context} />
-              <StationFirmwareImage model={settings.model} />
-              {settings.protocol >= 14 && (
-                <StationFirmwareSettings
-                  radio={radio}
-                  read={readDevice}
-                  revealWifi={revealWifi}
-                  run={run}
-                  disabled={disabled || pending}
-                />
+              <div
+                role="group"
+                aria-label="radio settings sections"
+                className="station-radio-switch"
+              >
+                {(['companion', 'channels', 'firmware'] as const).map((name) => (
+                  <button
+                    type="button"
+                    key={name}
+                    aria-pressed={name === section}
+                    onClick={() => {
+                      setSection(name);
+                    }}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+              {section === 'companion' && <SelfForm {...context} />}
+              {section === 'channels' && <ChannelForm {...context} />}
+              {section === 'firmware' && (
+                <>
+                  {settings.protocol >= 14 && (
+                    <StationFirmwareSettings
+                      radio={radio}
+                      read={readDevice}
+                      revealWifi={revealWifi}
+                      run={run}
+                      disabled={disabled || pending}
+                    />
+                  )}
+                  <StationFirmwareImage model={settings.model} />
+                </>
               )}
             </>
           ) : (

@@ -75,7 +75,8 @@ test('station desktop and cli share radio ownership, chat and read marks', async
     app = await launchApp({ stationHome: home });
     const station = app.page;
     await station.getByRole('button', { name: 'open station' }).click();
-    await expect(station.locator('main')).toContainText('add a tcp companion');
+    await expect(station.getByRole('heading', { name: 'add a usb companion' })).toBeVisible();
+    await station.getByRole('button', { name: 'tcp', exact: true }).click();
     await station.getByRole('textbox', { name: 'host', exact: true }).fill('127.0.0.1');
     await station.getByRole('spinbutton', { name: 'port', exact: true }).fill(String(radio.port));
     await station.getByRole('button', { name: 'add companion', exact: true }).click();
@@ -241,7 +242,7 @@ test('station desktop and cli share radio ownership, chat and read marks', async
     await station.getByText('observations table', { exact: false }).click();
     await expect(station.getByRole('cell', { name: 'meshcore.rx_log' })).toHaveCount(6);
     await verifyStationMedia(station, radio);
-    await verifyStationSettings(station, command);
+    await verifyStationSettings(station, command, capture);
     await verifyStationRepeater(station);
     await verifyBroadcasts(station, radio, command, capture);
     await verifyRoomMembership(station, capture);

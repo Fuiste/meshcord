@@ -43,7 +43,7 @@ test('two independent desktop launches start one station that survives both desk
     await expect.poll(() => markers('started-'), { timeout: 15000 }).toBe(2);
     await writeFile(join(control, 'start-fixture'), 'go');
     for (const window of windows) {
-      await expect(window.getByRole('heading', { name: 'add a tcp companion' })).toBeVisible();
+      await expect(window.getByRole('heading', { name: 'add a usb companion' })).toBeVisible();
       expect(
         await window.evaluate(() => 'electronAPI' in globalThis || 'meshcord' in globalThis),
       ).toBe(false);

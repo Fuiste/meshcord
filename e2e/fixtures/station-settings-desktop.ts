@@ -6,8 +6,15 @@ import { openStationTool } from './station-tool';
 export async function verifyStationSettings(
   station: Page,
   command: (...args: string[]) => Promise<unknown>,
+  capture: (name: string) => Promise<void>,
 ) {
   await openStationTool(station, 'radios');
+  const transports = station.getByRole('group', { name: 'connection method' });
+  await transports.getByRole('button', { name: 'bluetooth', exact: true }).click();
+  await expect(station.getByRole('button', { name: 'scan for companions' })).toBeVisible();
+  await expect(station.getByRole('textbox', { name: 'host', exact: true })).toHaveCount(0);
+  await transports.getByRole('button', { name: 'usb', exact: true }).click();
+  await expect(station.getByRole('button', { name: 'find serial ports' })).toBeVisible();
   await station.getByRole('button', { name: 'manage radio', exact: true }).click();
   const companion = station.getByRole('form', { name: 'configure companion' });
   const panel = station.getByRole('region', { name: 'radio configuration' });
@@ -18,6 +25,14 @@ export async function verifyStationSettings(
       return (await problem.count()) ? await problem.innerText() : 'reading settings';
     })
     .toBe('ready');
+  const sections = panel.getByRole('group', { name: 'radio settings sections' });
+  await expect(sections.getByRole('button', { name: 'companion', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await capture('station-radio-settings');
+  await sections.getByRole('button', { name: 'firmware', exact: true }).click();
+  await expect(companion).toHaveCount(0);
   const firmwareImage = panel.locator('details').filter({ hasText: 'inspect firmware image' });
   await firmwareImage.locator('summary').click();
   await firmwareImage.getByLabel('companion firmware file').setInputFiles({
@@ -28,12 +43,14 @@ export async function verifyStationSettings(
   await expect(firmwareImage.getByRole('alert')).toContainText('select a cataloged');
   await firmwareImage.getByLabel('companion firmware file').setInputFiles([]);
   await firmwareImage.locator('summary').click();
+  await sections.getByRole('button', { name: 'companion', exact: true }).click();
   await companion.getByLabel('setting', { exact: true }).selectOption('power');
   await companion.getByLabel('transmit power (dbm)').fill('16');
   await companion.getByRole('button', { name: 'apply radio setting' }).click();
   await expect
     .poll(async () => ((await command('settings', 'show')) as RadioSettings).tx_power_dbm)
     .toBe(16);
+  await sections.getByRole('button', { name: 'channels', exact: true }).click();
   const channels = station.getByRole('form', { name: 'manage channel slots' });
   await channels.getByLabel('channel slot', { exact: true }).selectOption('6');
   await channels.getByLabel('hashtag name').fill('#trail');
@@ -45,6 +62,7 @@ export async function verifyStationSettings(
           ?.name,
     )
     .toBe('#trail');
+  await sections.getByRole('button', { name: 'firmware', exact: true }).click();
   const firmware = station.getByRole('form', { name: 'firmware settings' });
   await firmware.getByLabel('firmware control', { exact: true }).selectOption('tz.offset');
   await firmware.getByLabel('setting value', { exact: true }).fill('-8');

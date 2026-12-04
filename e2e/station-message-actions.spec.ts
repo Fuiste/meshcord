@@ -46,6 +46,7 @@ test('row actions transmit measured acknowledgements, replies and reactions to t
     app = await launchApp({ stationHome: home, userDataDir: root });
     const page = app.page;
     await page.getByRole('button', { name: 'open station' }).click();
+    await page.getByRole('button', { name: 'tcp', exact: true }).click();
     await page.getByRole('textbox', { name: 'host', exact: true }).fill('127.0.0.1');
     await page.getByRole('spinbutton', { name: 'port', exact: true }).fill(String(radio.port));
     await page.getByRole('button', { name: 'add companion', exact: true }).click();
