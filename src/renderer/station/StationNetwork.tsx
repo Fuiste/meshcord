@@ -456,6 +456,17 @@ function Directory({
                 close details
               </button>
             </div>
+            {selected.type === 2 && (
+              <StationRepeater
+                key={[profile, radio, selected.public_key, connected, selected.active].join(':')}
+                api={api}
+                profile={profile}
+                radio={radio}
+                peer={selected.public_key}
+                connected={connected}
+                inInventory={selected.active}
+              />
+            )}
             <dl>
               <dt>type</dt>
               <dd>{peerTypes[selected.type] ?? 'unknown'}</dd>
@@ -504,16 +515,6 @@ function Directory({
                 api={api}
                 profile={profile}
                 target={{ kind: 'waypoint', radio, id: selected.public_key }}
-              />
-            )}
-            {selected.type === 2 && (
-              <StationRepeater
-                key={radio + selected.public_key}
-                api={api}
-                profile={profile}
-                radio={radio}
-                peer={selected.public_key}
-                connected={connected && selected.active}
               />
             )}
           </section>

@@ -4,6 +4,8 @@ export async function verifyStationRepeater(page: Page) {
   await page.getByRole('button', { name: 'network', exact: true }).click();
   await page.getByRole('button', { name: 'Ridge Relay', exact: true }).click();
   const panel = page.getByRole('region', { name: 'repeater management' });
+  await expect(panel.getByRole('button', { name: 'request status' })).toBeDisabled();
+  await expect(panel.getByRole('button', { name: 'discover and trace path' })).toBeDisabled();
   await panel.getByRole('button', { name: 'query public regions' }).click();
   await expect(
     panel.getByRole('list', { name: 'observed public regions' }).getByRole('listitem'),
@@ -15,9 +17,13 @@ export async function verifyStationRepeater(page: Page) {
   await expect(panel).toContainText('4180');
   await panel.getByRole('button', { name: 'request telemetry' }).click();
   await expect(panel).toContainText('18.7');
-  await panel.getByRole('button', { name: 'discover route' }).click();
-  await expect(panel).toContainText('2122');
-  await panel.getByRole('button', { name: 'trace discovered route' }).click();
+  await expect(panel.getByRole('region', { name: 'station status', exact: true })).toContainText(
+    '4180',
+  );
+  await panel.getByRole('button', { name: 'discover and trace path' }).click();
+  await expect(panel.getByRole('region', { name: 'discovered route', exact: true })).toContainText(
+    '2122',
+  );
   await expect(panel).toContainText('return snr · 8 db');
   await panel.getByRole('button', { name: 'inspect setting' }).click();
   await panel.getByLabel('new repeater value').fill('Evening Ridge');

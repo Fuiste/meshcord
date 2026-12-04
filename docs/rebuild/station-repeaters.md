@@ -6,7 +6,7 @@ open **network**, select a repeater contact and look under **repeater management
 
 administrator access enables **inspect setting** for the name, firmware version, radio parameters, transmit power, repeat mode, flood limit, loop detection and neighbours. the selected firmware must implement the control. to edit the name, flood limit or loop detection, inspect the field, enter the new value and choose **apply repeater setting**. the station reads the value from the repeater before and after the write.
 
-**discover route** requests both relay paths from the repeater. **trace route** sends one active round-trip probe along the discovered paths and reports each hop’s snr plus the return snr at your companion. each action uses airtime. relay hashes can collide and represent only the reported route. discover the route again after reconnecting.
+**discover route** requests the outbound and return relay paths. **discover and trace path** discovers both paths and sends one round-trip probe along them. it shows each hop’s snr and the return snr at your companion. each request uses airtime. closing the inspector during discovery cancels the follow-up probe. status, telemetry, discovered paths and traces stay visible together while this inspector is open. relay hashes can collide and represent only the reported route.
 
 use **query public regions** to ask the selected repeater which public scopes it allows. this uses airtime and requires a known direct route. for a multi-hop repeater, discover its return route first. the result belongs to the radio, peer and operation that requested it. firmware must return the matching request tag. use a returned name such as `#valley` in the channel composer.
 

@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   type RepeaterCommand,
   type RepeaterDesktopApi,
   repeaterFields,
-  type RepeaterOperation,
 } from '../../shared/stationRepeater';
 import { describeFailure } from './StationWorkspace';
 
@@ -126,181 +125,237 @@ function Readings({ result }: { result: Record<string, unknown> }) {
     );
   return null;
 }
+
+const observationLabels = {
+  'repeater.status': 'station status',
+  'repeater.telemetry': 'telemetry',
+  'repeater.discover': 'discovered route',
+  'repeater.trace': 'path trace',
+  'repeater.regions': 'public regions',
+} as const;
+type Kind = RepeaterCommand['kind'];
+type Observations = Partial<Record<Kind, Record<string, unknown>>>;
 export function StationRepeater({
   api,
   profile,
   radio,
   peer,
   connected,
+  inInventory,
 }: {
   api: RepeaterDesktopApi;
   profile: string;
   radio: string;
   peer: string;
   connected: boolean;
+  inInventory: boolean;
 }) {
-  const [role, setRole] = useState<string | null>(null),
-    [password, setPassword] = useState('');
-  const [id, setId] = useState(''),
-    [operation, setOperation] = useState<RepeaterOperation | null>(null);
-  const [sending, setSending] = useState(false),
-    [error, setError] = useState(''),
-    [reload, setReload] = useState(0);
-  const [field, setField] = useState<(typeof repeaterFields)[number]>('name'),
-    [value, setValue] = useState('');
+  const [role, setRole] = useState<string | null>(null);
+  const [password, setPassword] = useState('');
+  const [pending, setPending] = useState('');
+  const [error, setError] = useState('');
+  const [observations, setObservations] = useState<Observations>({});
+  const [setting, setSetting] = useState<Record<string, unknown>>({});
+  const [field, setField] = useState<(typeof repeaterFields)[number]>('name');
+  const [value, setValue] = useState('');
+  const session = useRef<AbortController | null>(null);
+  const busy = useRef(false);
+  const available = connected && inInventory;
   useEffect(() => {
-    let active = true;
-    if (connected)
+    const controller = new AbortController();
+    session.current = controller;
+    if (available)
       void api.repeaterRole(profile, radio, peer).then(
-        (r) => {
-          if (active) setRole(r);
+        (current) => {
+          if (!controller.signal.aborted) setRole(current);
         },
         (e: unknown) => {
-          if (active) setError(describeFailure(e));
+          if (!controller.signal.aborted) setError(describeFailure(e));
         },
       );
     return () => {
-      active = false;
+      controller.abort();
     };
-  }, [api, profile, radio, peer, connected, reload]);
-  useEffect(() => {
-    if (!id) return;
-    let active = true,
-      timer: ReturnType<typeof setTimeout>;
-    async function poll() {
-      try {
-        const next = await api.repeaterOperation(profile, id);
-        if (!active) return;
-        setOperation(next);
-        if (next.state === 'pending')
-          timer = setTimeout(() => {
-            void poll();
-          }, 600);
-        else {
-          setReload((n) => n + 1);
-          const out = object(next.result);
-          if (typeof out.value === 'string') setValue(out.value);
+  }, [api, profile, radio, peer, available]);
+
+  const writableField = writable.find((key) => key === field);
+  async function submit(kind: Kind, traceAfterDiscovery = false) {
+    const controller = session.current;
+    if (!controller || controller.signal.aborted || busy.current || !available) return;
+    const signal = controller.signal;
+    const common = { command_id: crypto.randomUUID(), radio_id: radio, peer_key: peer };
+    let command: RepeaterCommand;
+    if (kind === 'repeater.set') {
+      if (!writableField || typeof setting.revision !== 'string' || setting.field !== field) return;
+      command = {
+        ...common,
+        kind,
+        field: writableField,
+        value,
+        expected_revision: setting.revision,
+      };
+    } else if (kind === 'repeater.get') command = { ...common, kind, field };
+    else command = { ...common, kind };
+    async function execute(cmd: RepeaterCommand, credential?: string) {
+      setPending(cmd.kind.slice('repeater.'.length));
+      await api.repeaterAction(profile, cmd, credential);
+      while (!signal.aborted) {
+        const result = await api.repeaterOperation(profile, cmd.command_id);
+        if (signal.aborted) return;
+        if (result.state === 'failed') throw new Error(result.message ?? 'repeater request failed');
+        if (result.state === 'complete') {
+          const reading = object(result.result);
+          if (Object.hasOwn(observationLabels, cmd.kind))
+            setObservations((old) => ({ ...old, [cmd.kind]: reading }));
+          if (cmd.kind === 'repeater.get' || cmd.kind === 'repeater.set') {
+            setSetting(reading);
+            if (typeof reading.value === 'string') setValue(reading.value);
+          }
+          if (cmd.kind === 'repeater.login' || cmd.kind === 'repeater.logout') {
+            setRole(typeof reading.role === 'string' ? reading.role : null);
+            setSetting({});
+          }
+          return;
         }
-      } catch (cause) {
-        // catch-no-log-ok A station read failure is displayed alongside the durable operation id.
-        if (active) setError(describeFailure(cause));
+        await new Promise<void>((done) => {
+          setTimeout(done, 600);
+        });
       }
     }
-    void poll();
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [api, profile, id]);
-  const result = object(operation?.result);
-  const writableField = writable.find((k) => k === field);
-  const pending = sending || Boolean(id && (!operation || operation.state === 'pending'));
-  async function submit(kind: RepeaterCommand['kind']) {
-    const command_id = crypto.randomUUID(),
-      common = { command_id, radio_id: radio, peer_key: peer };
-    let cmd: RepeaterCommand;
-    if (kind === 'repeater.set') {
-      if (!writableField || typeof result.revision !== 'string' || result.field !== field) return;
-      cmd = { ...common, kind, field: writableField, value, expected_revision: result.revision };
-    } else if (kind === 'repeater.get') cmd = { ...common, kind, field };
-    else cmd = { ...common, kind };
-    setSending(true);
+    busy.current = true;
     setError('');
-    setOperation(null);
-    setId('');
-    const secret = password;
+    const credential = kind === 'repeater.login' ? password : undefined;
     setPassword('');
     try {
-      await api.repeaterAction(profile, cmd, kind === 'repeater.login' ? secret : undefined);
-      setId(command_id);
+      await execute(command, credential);
+      if (traceAfterDiscovery && !signal.aborted)
+        await execute({ ...common, command_id: crypto.randomUUID(), kind: 'repeater.trace' });
     } catch (cause) {
-      // catch-no-log-ok Display the remote request error inside the inspector.
-      setError(describeFailure(cause));
+      // catch-no-log-ok The repeater's response is displayed next to the requested action.
+      if (!signal.aborted) setError(describeFailure(cause));
     } finally {
-      setSending(false);
+      if (!signal.aborted) {
+        busy.current = false;
+        setPending('');
+      }
     }
   }
   return (
-    <section aria-label="repeater management">
-      <h3>repeater management</h3>
-      {connected && role ? (
-        <p>access · {role}</p>
+    <section className="station-repeater" aria-label="repeater management">
+      <header>
+        <h3>repeater controls</h3>
+        <small>
+          {role && available ? 'access · ' + role : available ? 'signed out' : 'offline'}
+        </small>
+      </header>
+      {!available ? (
+        <p>
+          {connected
+            ? 'saved in the directory · missing from this radio’s current inventory'
+            : 'radio disconnected'}
+        </p>
       ) : (
-        <p>{connected ? 'log in to request live readings' : 'radio disconnected'}</p>
+        !role && (
+          <p>
+            log in to request live readings. leave the password blank to try guest or existing
+            access.
+          </p>
+        )
       )}
-      {error && <p role="alert">{error}</p>}
-      <fieldset disabled={pending || !connected}>
-        <legend>access</legend>
+      <fieldset className="station-repeater-access" disabled={Boolean(pending) || !available}>
+        <legend className="station-net-sr">access</legend>
+        {!role ? (
+          <>
+            <label>
+              repeater password
+              <input
+                type="password"
+                autoComplete="off"
+                maxLength={15}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                }}
+              />
+            </label>
+            <button onClick={() => void submit('repeater.login')}>log in</button>
+          </>
+        ) : (
+          <button onClick={() => void submit('repeater.logout')}>log out</button>
+        )}
         <button onClick={() => void submit('repeater.regions')}>query public regions</button>
-        <label>
-          repeater password
-          <input
-            type="password"
-            autoComplete="off"
-            maxLength={15}
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value);
-            }}
-          />
-        </label>
-        <button onClick={() => void submit('repeater.login')}>log in</button>
-        {role && <button onClick={() => void submit('repeater.logout')}>log out</button>}
       </fieldset>
-      {role && connected && (
-        <fieldset disabled={pending}>
-          <legend>diagnostics and settings</legend>
+      <fieldset disabled={Boolean(pending) || !available || !role}>
+        <legend>live diagnostics</legend>
+        <div className="station-repeater-actions">
           <button onClick={() => void submit('repeater.status')}>request status</button>
           <button onClick={() => void submit('repeater.telemetry')}>request telemetry</button>
           <button onClick={() => void submit('repeater.discover')}>discover route</button>
-          <button onClick={() => void submit('repeater.trace')}>trace discovered route</button>
-          {role === 'admin' && (
+          <button onClick={() => void submit('repeater.discover', true)}>
+            discover and trace path
+          </button>
+        </div>
+      </fieldset>
+      {pending && <p role="status">{pending} · awaiting radio response…</p>}
+      {error && <p role="alert">{error}</p>}
+      {Object.entries(observationLabels).map(([kind, label]) => {
+        const reading = observations[kind as Kind];
+        return (
+          reading && (
+            <section className="station-repeater-observation" key={kind} aria-label={label}>
+              <header>
+                <h4>{label}</h4>
+                {typeof reading.observed_at === 'number' && (
+                  <time dateTime={new Date(reading.observed_at).toISOString()}>
+                    {new Date(reading.observed_at).toLocaleTimeString()}
+                  </time>
+                )}
+              </header>
+              <Readings result={reading} />
+            </section>
+          )
+        );
+      })}
+      {role === 'admin' && available && (
+        <fieldset disabled={Boolean(pending)}>
+          <legend>remote settings</legend>
+          <label>
+            repeater setting
+            <select
+              aria-label="repeater setting"
+              value={field}
+              onChange={(e) => {
+                setField(e.target.value as typeof field);
+                setSetting({});
+                setValue('');
+              }}
+            >
+              {repeaterFields.map((key) => (
+                <option key={key}>{key}</option>
+              ))}
+            </select>
+          </label>
+          <button onClick={() => void submit('repeater.get')}>inspect setting</button>
+          {setting.field === field && <Readings result={setting} />}
+          {writableField && setting.field === field && typeof setting.revision === 'string' && (
             <>
               <label>
-                repeater setting
-                <select
-                  aria-label="repeater setting"
-                  value={field}
+                new repeater value
+                <input
+                  value={value}
+                  maxLength={30}
                   onChange={(e) => {
-                    setField(e.target.value as typeof field);
+                    setValue(e.target.value);
                   }}
-                >
-                  {repeaterFields.map((k) => (
-                    <option key={k}>{k}</option>
-                  ))}
-                </select>
+                />
               </label>
-              <button onClick={() => void submit('repeater.get')}>inspect setting</button>
+              <button disabled={!value} onClick={() => void submit('repeater.set')}>
+                apply repeater setting
+              </button>
             </>
           )}
-          {role === 'admin' &&
-            writableField &&
-            result.field === field &&
-            typeof result.revision === 'string' && (
-              <>
-                <label>
-                  new repeater value
-                  <input
-                    value={value}
-                    maxLength={30}
-                    onChange={(e) => {
-                      setValue(e.target.value);
-                    }}
-                  />
-                </label>
-                <button disabled={!value} onClick={() => void submit('repeater.set')}>
-                  apply repeater setting
-                </button>
-              </>
-            )}
         </fieldset>
       )}
-      {id && (
-        <p role="status">
-          operation {id} · {operation?.message ?? operation?.state ?? 'pending'}
-        </p>
-      )}
-      {operation?.state === 'complete' && <Readings result={result} />}
     </section>
   );
 }

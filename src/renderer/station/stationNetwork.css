@@ -258,3 +258,57 @@
     font-size: 0.8rem;
   }
 }
+
+.station-repeater {
+  margin-block: 1rem;
+  border-block: 1px solid var(--rule);
+  padding-block: 1rem;
+}
+.station-repeater header,
+.station-repeater-access,
+.station-repeater-actions {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.6rem;
+}
+.station-repeater header {
+  justify-content: space-between;
+}
+.station-repeater :is(h3, h4, p) {
+  margin: 0 0 0.5rem;
+}
+.station-repeater :is(small, time, legend, label) {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.station-repeater fieldset {
+  margin: 0.75rem 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.station-repeater legend {
+  padding: 0;
+  margin-bottom: 0.4rem;
+}
+.station-repeater label {
+  display: inline-grid;
+  gap: 0.2rem;
+  margin-inline-end: 0.35rem;
+}
+.station-repeater-access {
+  align-items: end;
+}
+.station-repeater-observation {
+  border-top: 1px solid var(--rule);
+  padding-top: 0.55rem;
+}
+.station-repeater-observation dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  margin: 0.3rem 0 0.7rem;
+}
+.station-repeater-observation dd {
+  font-variant-numeric: tabular-nums;
+}
