@@ -18,6 +18,10 @@ import { checkPrivateFile } from './localPermissions';
 import { acquireLocalStation } from './localServer';
 import { requestWifi } from './wifiClient';
 
+it('shows wi-fi export help without a destination or radio', () => {
+  expect(planCli(['settings', 'export-wifi', '--help'], () => 'help').action).toBe('help');
+});
+
 it('verifies a single contact flag against the full live record and clears only the current wi-fi configuration', async () => {
   const temp = await mkdtemp(join(tmpdir(), 'meshcord-radio-access-'));
   const profile = join(temp, 'profile'),
