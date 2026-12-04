@@ -9,6 +9,7 @@ import { contactQuery } from './contactHttp';
 import { StationFailure, stationIO } from './failure';
 import { instrumentQuery } from './instrumentApi';
 import { mediaQuery } from './mediaApi';
+import { monitorQuery } from './monitorApi';
 import { Station } from './service';
 import type { StationEvent } from './storeTypes';
 
@@ -33,7 +34,7 @@ function json(res: ServerResponse, status: number, value: unknown) {
   });
   res.end(JSON.stringify(value));
 }
-async function body(request: IncomingMessage) {
+async function jsonBody(request: IncomingMessage, maximum = 64 * 1024) {
   if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')
     throw bad('expected application/json');
   const chunks: Buffer[] = [];
@@ -43,9 +44,9 @@ async function body(request: IncomingMessage) {
     if (!(bytes instanceof Uint8Array)) throw bad('expected a byte stream');
     const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     size += data.length;
-    if (size > 64 * 1024) {
+    if (size > maximum) {
       request.resume();
-      throw bad('command exceeds 64 kib');
+      throw bad('request body exceeds the size limit');
     }
     chunks.push(data);
   }
@@ -55,6 +56,10 @@ async function body(request: IncomingMessage) {
   } catch {
     throw bad('malformed json');
   }
+  return { input, size };
+}
+async function body(request: IncomingMessage) {
+  const { input, size } = await jsonBody(request);
   const command = decodeStationCommand(input);
   if (!command) throw bad('invalid station command');
   if (command.kind !== 'media.publish' && size > 16 * 1024) throw bad('command exceeds 16 kib');
@@ -221,6 +226,10 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     json(res, 200, yield* station.bluetooth());
     return;
   }
+  if (path === '/v1/diagnostics' || path.startsWith('/v1/monitor/')) {
+    json(res, 200, yield* monitorQuery(url));
+    return;
+  }
   const allowed =
     path === '/v1/conversations' || path === '/v1/snapshot'
       ? ['radio', 'after', 'limit']
@@ -260,7 +269,11 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
   return yield* new StationFailure({ code: 'not_found', message: 'unknown station route' });
 });
 
-export async function openStationApplication(profileDirectory: string, workerPath: string) {
+export async function openStationApplication(
+  profileDirectory: string,
+  workerPath: string,
+  requestShutdown?: () => void,
+) {
   const runtime = ManagedRuntime.make(Station.layer(profileDirectory, workerPath));
   try {
     await runtime.runPromise(Station);
@@ -276,7 +289,27 @@ export async function openStationApplication(profileDirectory: string, workerPat
     res.once('close', cancel);
     void runtime
       .runPromise(
-        dispatch(req, res).pipe(
+        (requestShutdown && req.method === 'POST' && req.url === '/v1/stop'
+          ? Effect.gen(function* () {
+              const { input } = yield* stationIO(() => jsonBody(req, 128));
+              if (
+                !input ||
+                typeof input !== 'object' ||
+                Array.isArray(input) ||
+                Object.keys(input).length !== 0
+              )
+                return yield* bad('station stop takes an empty object');
+              const station = yield* Station;
+              const outstanding = yield* stationIO(() => station.store.outstanding());
+              res.once('finish', () => setImmediate(requestShutdown));
+              json(res, 202, {
+                stopping: true,
+                outstanding: outstanding.slice(0, 200),
+                more_outstanding: outstanding.length > 200,
+              });
+            })
+          : dispatch(req, res)
+        ).pipe(
           Effect.catch((error) =>
             Effect.sync(() => {
               if (res.destroyed || res.writableEnded) return;

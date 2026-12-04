@@ -12,6 +12,7 @@ import {
   rssiBins,
   staleAfterMs,
 } from './instrumentTypes';
+import { recordPacket } from './packetStore';
 import { StationStoreError } from './storeTypes';
 
 export const instrumentSchema = `
@@ -97,7 +98,11 @@ export function makeInstrumentStore({ sql, transaction, now, generation }: Depen
   }
   function observe(r: Receiver, input: InstrumentInput) {
     const points = sampleEvidence(r, input);
-    for (const point of points) append(r, point);
+    for (const point of points) {
+      append(r, point);
+      if (point.kind === 'packet' && input.kind === 'packet' && input.raw)
+        recordPacket(sql, { ...point, raw: input.raw });
+    }
     write(r);
     return true;
   }

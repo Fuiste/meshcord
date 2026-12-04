@@ -58,14 +58,18 @@ export async function runStationCli(
   };
   try {
     if (plan.action === 'serve') {
+      const shutdown = new AbortController();
+      const exitSignal = AbortSignal.any([io.signal, shutdown.signal]);
       const station = await acquireLocalStation(dir, () =>
-        openStationApplication(dir, io.workerPath),
+        openStationApplication(dir, io.workerPath, () => {
+          shutdown.abort();
+        }),
       );
       try {
         await line(io.err, 'station ready · profile ' + plan.profile);
-        if (!io.signal.aborted)
+        if (!exitSignal.aborted)
           await new Promise<void>((done) => {
-            io.signal.addEventListener(
+            exitSignal.addEventListener(
               'abort',
               () => {
                 done();
@@ -112,6 +116,12 @@ export async function runStationCli(
       return 0;
     }
     let result: unknown;
+    if (plan.action === 'stop')
+      result = await stationQuery(dir, '/v1/stop', {
+        method: 'POST',
+        body: '{}',
+        signal: io.signal,
+      });
     if (plan.action === 'profile-preview') result = await stageLegacyProfile(plan.path, dir);
     if (plan.action === 'profile-export') result = await exportStationProfile(dir, plan.path);
     if (plan.action === 'media-export')

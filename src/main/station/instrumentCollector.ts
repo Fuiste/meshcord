@@ -120,12 +120,13 @@ export const startInstrument = Effect.fn('Instrument.start')(function* (
   } else put({ ...stamp(), kind: 'gap', reason: 'unsupported' });
 
   return {
-    packet: (event: { observedAt: number; rssi: number; snr: number }) => {
+    packet: (event: { observedAt: number; rssi: number; snr: number; raw?: Uint8Array }) => {
       put({
         ...stamp(),
         observed_at: event.observedAt,
         kind: 'packet',
         rssi_dbm: event.rssi,
+        raw: event.raw,
         snr_db: event.snr,
       });
     },

@@ -5,6 +5,7 @@ import { boardSchema } from './boardSchema';
 import { contactsSchema } from './contactsSchema';
 import { instrumentSchema } from './instrumentStore';
 import { mediaSchema } from './mediaSchema';
+import { packetSchema } from './packetStore';
 import { profileSchema } from './profileSchema';
 import { searchSchema } from './search';
 import { serialDeviceSchema } from './serialDeviceSchema';
@@ -68,12 +69,12 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  if (schema?.user_version === 11) return;
+  if (schema?.user_version === 12) return;
   if (
     !schema ||
     typeof schema.user_version !== 'number' ||
     schema.user_version < 0 ||
-    schema.user_version > 10
+    schema.user_version > 11
   )
     throw new Error('Unsupported station database version');
   db.exec('BEGIN IMMEDIATE');
@@ -122,6 +123,7 @@ export function initializeStore(db: DatabaseSync, generation: string) {
       db.exec(`ALTER TABLE conversation ADD COLUMN muted INTEGER NOT NULL DEFAULT 0 CHECK(muted IN (0,1));
       CREATE INDEX eligible_unread ON conversation(radio_id,kind,peer_key) WHERE muted=0 AND inbound_total>read_total;
       PRAGMA user_version=11;`);
+    if (schema.user_version < 12) db.exec(packetSchema);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

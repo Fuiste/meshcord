@@ -41,7 +41,7 @@ export class CliUsageError extends Error {}
 type CommandPlan =
   | MediaFilePlan
   | { action: 'profile-preview' | 'profile-export'; path: string }
-  | { action: 'serve' | 'help' }
+  | { action: 'serve' | 'stop' | 'help' }
   | { action: 'scoped-query'; path: (radio: string) => string }
   | { action: 'query'; path: string }
   | {
@@ -60,6 +60,11 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord radio bluetooth                    scan for nearby or paired bluetooth devices
   meshcord radio pair-ble <address>            request Windows pairing for one device
   meshcord radio add-ble <address>             register a bluetooth companion
+  meshcord station diagnostics                inspect the station process and database counts
+  meshcord monitor packets [--kind <type>]     page received packets on this radio
+  meshcord monitor packet <sequence>           inspect its bytes, path hashes and signal readings
+  meshcord monitor paths                      count adjacent path hashes in recent packets
+  meshcord station stop                       shut down this profile and release its radios
   meshcord radio ports                         list serial ports on the station host
   meshcord radio add-serial <path>             register a usb companion
   meshcord radio list                         list configured devices and active radios
@@ -150,6 +155,11 @@ export function planCli(args: string[], newId: () => string) {
       'radio bluetooth': 2,
       'radio add-ble': 3,
       'radio pair-ble': 3,
+      'station diagnostics': 2,
+      'monitor packets': 2,
+      'monitor paths': 2,
+      'monitor packet': 3,
+      'station stop': 2,
       'radio list': 2,
       'radio ports': 2,
       'radio add-serial': 3,
@@ -190,6 +200,9 @@ export function planCli(args: string[], newId: () => string) {
       'profile archive': ['kind', 'limit', 'after'],
       'chat mute': ['radio', 'command-id'],
       'chat unmute': ['radio', 'command-id'],
+      'monitor packets': ['radio', 'limit', 'before', 'kind'],
+      'monitor packet': ['radio'],
+      'monitor paths': ['radio'],
       'chat history': ['limit', 'before'],
       'chat send': ['radio', 'text', 'command-id'],
       'chat retry': ['radio', 'attempt', 'command-id'],
@@ -307,6 +320,25 @@ export function planCli(args: string[], newId: () => string) {
             muted: verb === 'mute',
           }),
         };
+      case 'station diagnostics':
+        return { action: 'query', path: '/v1/diagnostics' };
+      case 'monitor packet':
+      case 'monitor packets':
+      case 'monitor paths': {
+        params.delete('radio');
+        if (values.before) params.set('before', values.before);
+        if (values.kind) params.set('kind', values.kind.toUpperCase());
+        const page =
+          verb === 'packet'
+            ? 'packets/' + String(natural(argument, 'packet number', Number.MAX_SAFE_INTEGER))
+            : verb;
+        return {
+          action: 'scoped-query',
+          path: (receiver) => pathWithQuery('/v1/monitor/' + receiver + '/' + page, params),
+        };
+      }
+      case 'station stop':
+        return { action: 'stop' };
       case 'chat list':
         return { action: 'query', path: pathWithQuery('/v1/conversations', params) };
       case 'chat search': {
