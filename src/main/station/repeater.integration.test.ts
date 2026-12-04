@@ -71,6 +71,18 @@ it('matches repeater login, status, telemetry and tagged CLI readback to full ho
       await expect.poll(async () => (await receipt()).state).not.toBe('pending');
       return { receipt: await receipt(), command };
     };
+    const discovered = await submit(['regions', peer]);
+    expect(discovered.receipt.result).toMatchObject({
+      regions: ['#valley', '#ridge'],
+      repeater_clock_seconds: 1234,
+    });
+    expect(await post(discovered.command)).toMatchObject({ state: 'complete' });
+    expect(fixture.commands.filter((kind) => kind === 57)).toHaveLength(1);
+    fixture.setRepeaterOutbound(peer, 0xff);
+    expect((await submit(['regions', peer])).receipt.message).toMatch(/known direct route/);
+    fixture.setRepeaterOutbound(peer, 1);
+    expect((await submit(['regions', peer])).receipt.message).toMatch(/return route/);
+    expect(fixture.commands.filter((kind) => kind === 57)).toHaveLength(1);
     expect((await submit(['status', peer])).receipt.state).toBe('failed');
     expect((await submit(['login', peer], 'bad-fixture')).receipt.state).toBe('failed');
     expect((await submit(['login', peer], '')).receipt.result).toMatchObject({ role: 'readonly' });
@@ -81,6 +93,9 @@ it('matches repeater login, status, telemetry and tagged CLI readback to full ho
         outbound: { hash_bytes: 2, hops: ['1112'] },
         inbound: { hash_bytes: 2, hops: ['2122'] },
       },
+    });
+    expect((await submit(['regions', peer])).receipt.result).toMatchObject({
+      regions: ['#valley', '#ridge'],
     });
     expect((await submit(['trace', peer])).receipt.result).toMatchObject({
       trace: {

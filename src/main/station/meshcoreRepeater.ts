@@ -7,6 +7,7 @@ import { type Discovery, matchTrace, readDiscovery, traceRequest } from './meshc
 import { MeshcoreCompanionError, type MeshcoreLink } from './meshcoreByteLink';
 import { readMeshcoreContacts } from './meshcoreContacts';
 import type { MeshcoreStationMessage } from './meshcoreFrames';
+import { regionLookup } from './meshcoreRegions';
 
 const failure = (
   message: string,
@@ -25,6 +26,7 @@ export function repeaterLink(
   exclusive: <T>(work: () => Promise<T>) => Promise<T>,
   role: (key: string) => string | undefined,
 ) {
+  const regions = regionLookup(link);
   let wait: Pending | undefined;
   const retired = new Set<string>();
   let nextTag = randomInt(1296);
@@ -32,6 +34,7 @@ export function repeaterLink(
   const timers = new Map<string, number>();
   const paths = new Map<string, Discovery>();
   function accept(frame: Buffer) {
+    if (regions.accept(frame)) return true;
     if (frame[0] === 0x89) {
       if (
         wait?.trace &&
@@ -151,6 +154,12 @@ export function repeaterLink(
   }
   async function perform(cmd: RepeaterCommand) {
     const peer = cmd.peer_key;
+    if (cmd.kind === 'repeater.regions')
+      return {
+        radio_id: cmd.radio_id,
+        peer_key: peer,
+        ...(await regions.read(peer, paths.get(peer))),
+      };
     if (cmd.kind === 'repeater.discover') {
       paths.delete(peer);
       const route = readDiscovery(await exchange(peer, 'discover'));
@@ -205,6 +214,9 @@ export function repeaterLink(
     accept,
     text,
     perform: (cmd: RepeaterCommand) => exclusive(() => perform(cmd)),
-    close: () => wait?.done(failure('Radio disconnected during repeater exchange', 'unknown')),
+    close: () => {
+      regions.close();
+      wait?.done(failure('Radio disconnected during repeater exchange', 'unknown'));
+    },
   };
 }
