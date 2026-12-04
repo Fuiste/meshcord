@@ -1,0 +1,29 @@
+.station-message[data-direction='outbound'] .station-msg-body > header strong {
+  color: var(--accent);
+}
+.station-message[data-attention] .station-msg-layout {
+  isolation: isolate;
+}
+.station-message[data-attention] .station-msg-layout::before {
+  position: absolute;
+  z-index: -1;
+  inset: -0.12rem -0.45rem;
+  border-inline-start: 2px solid var(--alert);
+  border-radius: 0.2rem;
+  background: color-mix(in srgb, var(--alert) 9%, transparent);
+  content: '';
+  pointer-events: none;
+}
+.station-attention-label {
+  display: block;
+  color: var(--alert);
+  font-size: 0.76rem;
+  line-height: 1.45;
+  font-weight: 600;
+}
+.station-own-mention {
+  color: var(--alert);
+  background: color-mix(in srgb, var(--alert) 15%, transparent);
+  border-radius: 0.2em;
+  font-weight: 600;
+}

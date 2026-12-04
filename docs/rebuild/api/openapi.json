@@ -3870,6 +3870,13 @@
       "History": {
         "type": "object",
         "properties": {
+          "local_radio_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "reply_owners": {
+            "anyOf": [
+              { "type": "object", "additionalProperties": { "type": "boolean" } },
+              { "type": "null" }
+            ]
+          },
           "merged_conversation_ids": {
             "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }]
           },

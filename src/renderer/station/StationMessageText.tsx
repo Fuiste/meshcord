@@ -1,11 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { StationDesktopApi } from '../../shared/stationDesktop';
 import type { StationLinkPreview } from '../../shared/stationLinks';
-import { messageLinks } from './messageLinks';
+import type { ChatPart } from './messageAttention';
 
-export function StationMessageText({ api, body }: { api: StationDesktopApi; body: string }) {
-  const parts = useMemo(() => messageLinks(body), [body]);
+export function StationMessageText({
+  api,
+  parts,
+}: {
+  api: StationDesktopApi;
+  parts: readonly ChatPart[];
+}) {
   const first = parts.find((part) => part.preview);
   const marker = useRef<HTMLSpanElement>(null);
   const [loaded, setLoaded] = useState<{ url: string; value: StationLinkPreview | null }>();
@@ -61,6 +66,10 @@ export function StationMessageText({ api, body }: { api: StationDesktopApi; body
           >
             {part.text}
           </a>
+        ) : part.mention ? (
+          <mark className="station-own-mention" key={i}>
+            {part.text}
+          </mark>
         ) : (
           part.text
         ),

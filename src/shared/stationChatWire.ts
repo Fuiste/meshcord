@@ -85,6 +85,8 @@ export const StationNegotiation = Schema.Struct({
 });
 export type StationNegotiation = typeof StationNegotiation.Type;
 export const StationHistory = Schema.Struct({
+  local_radio_name: Schema.optional(Schema.String),
+  reply_owners: Schema.optional(Schema.Record(Schema.String, Schema.Boolean)),
   merged_conversation_ids: Schema.optional(Schema.Array(Schema.String)),
   imported_draft: Schema.optional(Schema.NullOr(Schema.String)),
   messages: Schema.Array(

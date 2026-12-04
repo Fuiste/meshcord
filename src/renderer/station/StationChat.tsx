@@ -1,7 +1,8 @@
 import './reportComposer.css';
 import './receptionLabels.css';
+import './messageAttention.css';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { getByteLength } from '../../shared/mecp/engine';
 import { chatPacketBudget } from '../../shared/mecp/reportDraft';
@@ -18,6 +19,7 @@ import type {
 import { chatterIdentity } from './chatterContour';
 import { conversationLabel } from './conversationLabel';
 import { ConversationMute } from './ConversationMute';
+import { mentionMatcher, presentMessage } from './messageAttention';
 import { StationAvatar } from './StationAvatar';
 import { StationIcon } from './StationIcon';
 import { StationMedia } from './StationMedia';
@@ -207,9 +209,17 @@ export function StationChat({
     run,
     visible,
   ]);
-  const messages = history ? [...history.messages].reverse() : [];
   const viewingMatch = !!searchHit && before === searchHit.message_id;
-  if (viewingMatch && history) messages.push({ ...searchHit, latest_attempt: null });
+  const messages = useMemo(() => {
+    const page = history ? [...history.messages].reverse() : [];
+    if (viewingMatch && history && searchHit) page.push({ ...searchHit, latest_attempt: null });
+    return page;
+  }, [history, viewingMatch, searchHit]);
+  const localName = radio || history?.local_radio_name;
+  const presentations = useMemo(() => {
+    const matcher = mentionMatcher(localName);
+    return messages.map((m) => presentMessage(m, matcher, history?.reply_owners?.[m.message_id]));
+  }, [messages, localName, history?.reply_owners]);
   const highlighted = useRef<HTMLElement>(null);
   useEffect(() => {
     if (history && viewingMatch) highlighted.current?.scrollIntoView({ block: 'nearest' });
@@ -220,7 +230,7 @@ export function StationChat({
   const bytes = getByteLength(wireDraft);
   const authorOf = (m: ChatRow) =>
     m.direction === 'outbound'
-      ? radio || m.sender
+      ? localName || m.sender
       : direct && !room && m.sender === conversation.peer_key
         ? conversation.name
         : m.sender;
@@ -403,7 +413,7 @@ export function StationChat({
               const author = m.direction === 'outbound' ? 'you' : m.sender || 'unknown sender';
               const evidence = m.latest_attempt;
               const media = parseEnvelope(m.text);
-              const quoted = parseMeshcoreBracketPrefix(m.text);
+              const { quoted, parts, attention } = presentations[index];
               const reaction = parseMeshcoreOpenReactionWire(m.text);
               const parent = reaction ? parents.get(reaction.targetHash) : undefined;
               return (
@@ -411,6 +421,8 @@ export function StationChat({
                   key={m.message_id}
                   className="station-message"
                   data-message-id={m.message_id}
+                  data-direction={m.direction}
+                  data-attention={attention}
                   data-grouped={grouped}
                   ref={
                     viewingMatch && searchHit?.message_id === m.message_id ? highlighted : undefined
@@ -463,6 +475,11 @@ export function StationChat({
                           grouped ? author + ' at ' + time.format(m.timestamp) : undefined
                         }
                       >
+                        {attention && (
+                          <small className="station-attention-label">
+                            {attention === 'reply' ? 'replied to you' : 'mentioned you'}
+                          </small>
+                        )}
                         {media ? (
                           <button
                             type="button"
@@ -490,13 +507,15 @@ export function StationChat({
                           </>
                         ) : quoted.hadBracketPrefix ? (
                           <>
-                            <small className="station-wire-context">
-                              ↳ {quoted.targetName || 'reply'}
-                            </small>
-                            <StationMessageText api={api} body={quoted.body} />
+                            {attention !== 'reply' && (
+                              <small className="station-wire-context">
+                                ↳ {quoted.targetName || 'reply'}
+                              </small>
+                            )}
+                            <StationMessageText api={api} parts={parts} />
                           </>
                         ) : (
-                          <StationMessageText api={api} body={m.text} />
+                          <StationMessageText api={api} parts={parts} />
                         )}
                       </p>
                       {m.reception && (
