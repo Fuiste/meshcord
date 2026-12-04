@@ -147,6 +147,9 @@ test('station desktop and cli share radio ownership, chat and read marks', async
     );
     await verifyReportDraft(station, radio, command);
     await verifyStationReflow(app.app, station);
+    await station.getByRole('button', { name: 'appearance', exact: true }).click();
+    await station.getByRole('radio', { name: 'daylight', exact: true }).check();
+    await station.getByRole('button', { name: 'save appearance' }).click();
     await station.getByRole('button', { name: 'search messages' }).click();
     const searchDialog = station.getByRole('dialog', { name: 'search messages' });
     const searchBox = searchDialog.getByRole('searchbox', { name: 'search phrase' });
@@ -155,6 +158,7 @@ test('station desktop and cli share radio ownership, chat and read marks', async
     expect(bounds!.width).toBeLessThan(900);
     expect(inputBounds!.height).toBeLessThan(80);
     await expect(searchBox).toBeFocused();
+    await capture('station-search');
     await searchBox.fill('next check-in');
     await station.getByRole('button', { name: 'search', exact: true }).click();
     await station
@@ -162,6 +166,9 @@ test('station desktop and cli share radio ownership, chat and read marks', async
       .getByRole('button', { name: /next check-in/ })
       .click();
     await expect(station.locator('[data-match]')).toContainText('next check-in');
+    await station.getByRole('button', { name: 'appearance', exact: true }).click();
+    await station.getByRole('radio', { name: 'night', exact: true }).check();
+    await station.getByRole('button', { name: 'save appearance' }).click();
     radio.receiveChannel(2, 'Lookout: marker is ready', now + 3);
     await expect(station.getByRole('button', { name: 'Beta, 2 unread' })).toBeVisible();
     await station.getByRole('button', { name: 'newest messages' }).click();

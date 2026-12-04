@@ -4,6 +4,8 @@
 
 choose a local profile name at first launch. **open station** attaches to the running station for that profile or starts it on this computer. an empty profile opens **radios**. **explore offline** opens chat, and **import existing profile** opens the transfer screen. the next launch returns to your last profile. select the station name at the top right to switch profiles.
 
+on windows, drag an empty part of the toolbar to move the window. minimize, maximize, snap and close use the windows caption controls.
+
 the same profile name selects the same history in the desktop and cli. closing the desktop leaves the station available for the cli.
 
 if the desktop says **station did not start**, open **meshcord station terminal** from start. run `meshcord serve --profile field`, using the profile name you entered in the window. a successful first start prints `station ready · profile field`. leave that terminal open and select **open station** in the desktop. if startup fails, the terminal shows the error from the station itself. [terminal walkthrough](station-preview.md)
@@ -12,11 +14,19 @@ if the desktop says **station did not start**, open **meshcord station terminal*
 
 chat, network and map are always available from the toolbar. open **all tools** with `ctrl+shift+k` (`cmd+shift+k` on macos). type a destination and press enter. search for **friends**, **contact cards**, **team roster**, **packet inspector**, **observed paths**, **station diagnostics** or **activity log** to open that view directly. escape dismisses the picker and returns focus to its button.
 
-new profiles pin rooms, boards and spectrum. under **toolbar shortcuts**, choose the tools to pin on this profile. narrow windows keep the three primary destinations and the tool picker. your open conversation keeps its transcript position while you visit another view. `ctrl+k` searches retained messages.
+new profiles pin rooms, boards and spectrum. under **toolbar shortcuts**, choose the tools to pin on this profile. narrow windows keep the three primary destinations and the tool picker. your open conversation keeps its transcript position while you visit another view. `ctrl+k` opens message search. choose a receiver, enter a sender or phrase, then select a result to jump to the original message. [message search](assets/station-search.png)
+
+## radios and repeaters
+
+open **radios** to choose a companion, then use its companion, channels, or firmware tab. [radio settings](assets/station-radio-settings.png)
+
+select a repeater in **network** to open its inspector. use its health and path controls to request a fresh reading or trace. the result belongs to the selected repeater and receiver.
 
 ## inspect or restart the station
 
 open **spectrum** to inspect readings for the selected receiver. select a plotted observation to see its time, strength and source. [spectrum with a selected packet](assets/station-spectrum.png)
+
+on wide windows, the traffic strip beside the station name shows the last minute of received packets. taller bars mean stronger signals. hover for the last and peak signal, or select the strip to open the packet inspector. `≥` marks a lower bound when one page of captures covers less than a minute. an em dash means a reading is unavailable.
 
 **packet inspector** shows the captured bytes, path hashes and reported signal values for the selected receiver. **observed paths** counts adjacent hashes from those packets. **activity log** pages through station changes in commit order. the cli reads the same log with `meshcord monitor activity [--before <sequence>]`.
 
@@ -58,6 +68,10 @@ choose **remember and rejoin on this computer** to save a successful login under
 ## move around chat
 
 ![chat, channel list and composer in the night theme](assets/station-chat.png)
+
+public https links can show a preview beneath the message. compatible image and gif links render there too. selecting the link or card opens it in your default browser. if a preview is unavailable, the link stays usable.
+
+hop count appears beside messages when the receiver recorded it. under **appearance → message reception labels**, choose hop count, signal-to-noise ratio, signal strength, or times heard. these settings are saved per profile. a missing reading stays blank, and the heard count reflects captures that the station can match to that message.
 
 hover over a message or tab to its actions to reply, react, copy text, or inspect delivery. replies keep their target while you compose. **send signal acknowledgement** sends the reception evidence saved for that message. **send details** shows the latest attempt and its outcome. [send details in a simulated conversation](assets/station-chat-details.png)
 

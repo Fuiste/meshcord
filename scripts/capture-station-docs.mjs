@@ -26,7 +26,9 @@ const names = [
   'monitor',
   'network',
   'profile',
+  'radio-settings',
   'rooms',
+  'search',
   'spectrum',
 ].map((name) => 'station-' + name + '.png');
 const results = await mkdtemp(join(tmpdir(), 'meshcord-docs-'));
