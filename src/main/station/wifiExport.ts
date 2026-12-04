@@ -1,8 +1,8 @@
 import type { BigIntStats } from 'node:fs';
-import { lstat, open, realpath } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
 
-import { checkPrivateFile, privateDirectory } from './localPermissions';
+import { checkPrivateFile, openPrivateFile, privateDirectory } from './localPermissions';
 
 export async function exportWifi(file: string, read: () => Promise<string>) {
   const destination = resolve(file),
@@ -12,7 +12,7 @@ export async function exportWifi(file: string, read: () => Promise<string>) {
   if (!anchor.isDirectory() || relative(directory, await realpath(directory)) !== '')
     throw new Error('select an owner-only directory without a symlink or junction');
   // Keep the create-new handle for the entire operation. Never reopen a returned pathname to write.
-  const handle = await open(destination, 'wx', 0o600);
+  const handle = await openPrivateFile(destination);
   const same = (a: BigIntStats, b: BigIntStats) =>
     a.ino !== 0n && a.ino === b.ino && a.dev === b.dev;
   try {
