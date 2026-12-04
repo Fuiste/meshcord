@@ -7,7 +7,9 @@ import type {
   SettingsCommand,
 } from '../../shared/stationSettings';
 import { MeshcoreCompanionError, type MeshcoreLink } from './meshcoreByteLink';
+import { firmwareSettings } from './meshcoreDeviceSettings';
 import { decodeChannel, decodeSelf, type MeshcoreStationChannel, response } from './meshcoreFrames';
+import { preferenceCommand, preferenceMatches, readPreferences } from './meshcorePreferences';
 
 const hash = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
 const failure = (message: string, code: 'invalid' | 'rejected' | 'unknown' = 'rejected') =>
@@ -91,6 +93,8 @@ function radioCommand(change: RadioChange, settings: RadioSettings, seconds: num
       if (b.length > 11) b[11] = Number(settings.repeat_enabled);
       return b;
     }
+    default:
+      return preferenceCommand(change, settings.preferences);
   }
 }
 function matches(change: RadioChange, after: RadioSettings) {
@@ -115,8 +119,11 @@ function matches(change: RadioChange, after: RadioSettings) {
       return after.tx_power_dbm === change.dbm;
     case 'path_hash':
       return after.path_hash_bytes === change.bytes;
-    default:
+    case 'clock_sync':
+    case 'advertise':
       return true;
+    default:
+      return preferenceMatches(change, after.preferences);
   }
 }
 export function radioAdmin(
@@ -128,6 +135,7 @@ export function radioAdmin(
   selfChanged: (self: Self) => void,
   rotate: (slot: number, work: () => Promise<void>, alreadyChanged?: boolean) => Promise<void>,
 ) {
+  const firmware = firmwareSettings(link, radioId);
   async function snapshot(): Promise<RadioSettings> {
     const frame = await link.request(selfQuery, (code) => code === response.self);
     const self = decodeSelf(frame);
@@ -144,6 +152,7 @@ export function radioAdmin(
       name: self.name,
       protocol,
       channel_capacity: capacity,
+      preferences: await readPreferences(link, protocol, frame),
       model: device.length >= 60 ? strip(device.subarray(20, 60)) : null,
       firmware: device.length >= 80 ? strip(device.subarray(60, 80)) : null,
       frequency_hz: self.frequencyHz ?? null,
@@ -195,6 +204,8 @@ export function radioAdmin(
     } else await replaceSlot(slot, frame, project);
   }
   return {
+    device: (key: string) =>
+      link.serialize(async () => firmware.read(key, (await snapshot()).protocol)),
     read: (project: SettingsProjection) =>
       link.serialize(async () => {
         for (let i = 0; i < capacity; i++) {
@@ -211,6 +222,13 @@ export function radioAdmin(
       link.serialize(async () => {
         if (command.radio_id !== radioId) throw failure('Selected radio changed');
         const before = await snapshot();
+        if (command.kind === 'device.configure')
+          return firmware.write(
+            command.change.key,
+            command.change.value,
+            command.expected_revision,
+            before.protocol,
+          );
         let handedOff = false;
         try {
           if (command.kind === 'radio.configure') {

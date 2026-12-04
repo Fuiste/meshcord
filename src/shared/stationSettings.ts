@@ -1,5 +1,8 @@
 import { Schema } from 'effect';
 
+import { DeviceKey } from './stationDeviceSetting';
+import { CompanionPreferences, PreferenceChange } from './stationPreferences';
+
 const integer = (minimum: number, maximum: number) =>
   Schema.Int.check(Schema.isBetween({ minimum, maximum }));
 const coordinate = (limit: number) =>
@@ -17,6 +20,7 @@ const tuning = {
   coding: integer(5, 8),
 };
 export const RadioChange = Schema.Union([
+  PreferenceChange,
   Schema.Struct({ type: Schema.Literal('name'), name }),
   Schema.Struct({
     type: Schema.Literal('position'),
@@ -57,7 +61,16 @@ export const ConfigureChannel = Schema.Struct({
   expected_slot: Schema.Union([hash, Schema.Literal('empty')]),
   change: ChannelChange,
 });
-export const SettingsCommand = Schema.Union([ConfigureRadio, ConfigureChannel]);
+export const ConfigureDevice = Schema.Struct({
+  ...target,
+  kind: Schema.Literal('device.configure'),
+  expected_revision: hash,
+  change: Schema.Struct({
+    key: DeviceKey,
+    value: Schema.String.check(Schema.isMaxLength(128), Schema.isPattern(/^[^\p{Cc}]*$/u)),
+  }),
+});
+export const SettingsCommand = Schema.Union([ConfigureRadio, ConfigureChannel, ConfigureDevice]);
 export type SettingsCommand = typeof SettingsCommand.Type;
 export const RadioSettings = Schema.Struct({
   radio_id: hash,
@@ -77,6 +90,7 @@ export const RadioSettings = Schema.Struct({
   longitude: Schema.Number,
   repeat_enabled: Schema.NullOr(Schema.Boolean),
   path_hash_bytes: Schema.NullOr(Schema.Int),
+  preferences: CompanionPreferences,
   channels: Schema.Array(
     Schema.Struct({ slot: Schema.Int, name: Schema.String, fingerprint: hash, revision: hash }),
   ),
