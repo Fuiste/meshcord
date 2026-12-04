@@ -57,6 +57,9 @@ type CommandPlan =
     }
   | KeyFilePlan
   | ScheduleFilePlan
+  | { action: 'export-selection'; kind: 'waypoint' | 'incident'; id: string; file: string }
+  | { action: 'map-pack' | 'map-clear-pack' }
+  | { action: 'map-install-pack'; file: string }
   | MediaFilePlan
   | { action: 'profile-preview' | 'profile-export'; path: string }
   | { action: 'serve' | 'stop' | 'help' }
@@ -102,6 +105,11 @@ ${settingsUsage}
 ${scheduleUsage}
 ${directoryUsage}
 ${incidentUsage}
+  meshcord map export-point <contact-key> <new-file.gpx> --radio <key>
+  meshcord incident export <incident-id> <new-file.json> --radio <key>
+  meshcord map pack                             inspect the selected local raster pack
+  meshcord map install-pack <local.mbtiles>      copy and activate a local offline map
+  meshcord map clear-pack                       remove this profile's local map copy
   meshcord chat list                          list conversations and unread counts
   meshcord chat history <conversation>         read a page without marking it read
   meshcord chat search <phrase>                search message text and senders
@@ -175,6 +183,29 @@ export function planCli(args: string[], newId: () => string) {
     if (area === 'friend' || area === 'team')
       return planDirectory(area, verb, positionals.slice(2), values, commandId);
     if (area === 'incident') return planIncident(verb, positionals.slice(2), values, commandId);
+    if ((area === 'map' && verb === 'export-point') || (area === 'incident' && verb === 'export')) {
+      if (
+        positionals.length !== 4 ||
+        !radio ||
+        Object.keys(values).some((k) => !['profile', 'radio', 'json'].includes(k))
+      )
+        throw new CliUsageError('select a radio, record and new output file');
+      return {
+        action: 'export-selection',
+        kind: area === 'map' ? 'waypoint' : 'incident',
+        id: argument,
+        file: last,
+      };
+    }
+    if (area === 'map' && ['pack', 'install-pack', 'clear-pack'].includes(verb)) {
+      if (
+        positionals.length !== (verb === 'install-pack' ? 3 : 2) ||
+        Object.keys(values).some((k) => !['json', 'profile'].includes(k))
+      )
+        throw new CliUsageError('use map pack, map install-pack <file.mbtiles> or map clear-pack');
+      if (verb === 'install-pack') return { action: 'map-install-pack', file: argument };
+      return { action: verb === 'pack' ? 'map-pack' : 'map-clear-pack' };
+    }
     if (area === 'media') return planMedia(verb, positionals.slice(2), values, commandId);
     if (area === 'board') return planBoard(verb, positionals.slice(2), values, commandId);
     const command = verb ? area + ' ' + verb : area;

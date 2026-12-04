@@ -7,7 +7,9 @@ import { decodeStationCommand, STATION_API_VERSION } from '../../shared/stationC
 import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
 import { cliHelp, CliUsageError, planCli } from './cliPlan';
 import { openStationApplication } from './http';
+import { selectionFile, writeSelection } from './interchange';
 import { acquireLocalStation, StationAlreadyRunningError } from './localServer';
+import { clearMapPack, currentMapPack, installMapPack } from './mapPack';
 import { exportMedia, publishFile } from './mediaCli';
 import { stationDirectory } from './profile';
 import { stageLegacyProfile } from './profileCapture';
@@ -125,6 +127,17 @@ export async function runStationCli(
       return 0;
     }
     let result: unknown;
+    if (plan.action === 'map-pack') result = { pack: await currentMapPack(dir) };
+    if (plan.action === 'map-install-pack') result = { pack: await installMapPack(dir, plan.file) };
+    if (plan.action === 'map-clear-pack') {
+      await clearMapPack(dir);
+      result = { pack: null };
+    }
+    if (plan.action === 'export-selection')
+      result = await writeSelection(
+        plan.file,
+        await selectionFile(dir, { kind: plan.kind, radio: plan.radio!, id: plan.id }),
+      );
     if (plan.action === 'report-draft') result = plan.report;
     if (plan.action === 'schedule-file') {
       const definition = await readScheduleDefinition(plan.path);
