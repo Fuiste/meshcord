@@ -16,6 +16,7 @@ import {
   repoRoot,
 } from './electronApp';
 import { startMeshcoreRadio } from './fixtures/meshcore-radio';
+import { verifyStationChatter } from './fixtures/station-chat-reception';
 import { verifyStationWebLinks } from './fixtures/station-message-links';
 
 test('row actions transmit measured acknowledgements, replies and reactions to their selected conversation', async () => {
@@ -25,6 +26,7 @@ test('row actions transmit measured acknowledgements, replies and reactions to t
   const home = join(root, 'stations');
   const radio = await startMeshcoreRadio();
   const peer = radio.addChatContact(51, 'Juniper');
+  const repeater = radio.addRepeater(73, 'ridge lookout');
   const server = spawn(
     process.execPath,
     [join(repoRoot, 'dist-electron/station/meshcord.cjs'), 'serve'],
@@ -152,6 +154,7 @@ test('row actions transmit measured acknowledgements, replies and reactions to t
       });
     expect(radio.channelSends).toHaveLength(3);
     await verifyStationWebLinks(app, radio);
+    await verifyStationChatter(page, radio, repeater);
   } finally {
     try {
       if (app) await closeApp(app);
