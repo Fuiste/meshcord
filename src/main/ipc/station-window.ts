@@ -124,6 +124,11 @@ export function registerStationWindow() {
   );
   registerStationTransfers(guard);
   registerMapPack(guard);
+  ipcMain.handle('station:reveal-wifi', (event, profile: string, radio: string) => {
+    guard(event);
+    return client.revealWifi(profile, radio);
+  });
+
   ipcMain.handle('station:identity-backups', (event, profile: string) => {
     guard(event);
     return client.identityBackups(profile);

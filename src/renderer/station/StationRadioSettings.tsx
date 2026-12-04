@@ -325,12 +325,14 @@ export function StationRadioSettings({
   disabled,
   read,
   readDevice,
+  revealWifi,
   run,
 }: {
   radio: string;
   disabled: boolean;
   read: (radio: string) => Promise<RadioSettings>;
   readDevice: ReadDeviceSetting;
+  revealWifi: (radio: string) => Promise<string>;
   run: RunCommand;
 }) {
   const [open, setOpen] = useState(false),
@@ -395,6 +397,7 @@ export function StationRadioSettings({
                 <StationFirmwareSettings
                   radio={radio}
                   read={readDevice}
+                  revealWifi={revealWifi}
                   run={run}
                   disabled={disabled || pending}
                 />

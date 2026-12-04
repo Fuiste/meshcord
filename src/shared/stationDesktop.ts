@@ -61,6 +61,7 @@ export interface StationDesktopApi
     profile: string,
     device: string,
   ): Promise<{ radio_id: string; device_id: string }>;
+  revealWifi(profile: string, radio: string): Promise<string>;
   bluetooth(profile: string): Promise<BluetoothScan>;
   radioSettings(profile: string, radio: string): Promise<RadioSettings>;
   deviceSetting(profile: string, radio: string, key: string): Promise<DeviceValue>;

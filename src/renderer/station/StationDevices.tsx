@@ -19,6 +19,7 @@ export function StationDevices({
   readSettings,
   identities,
   readDevice,
+  revealWifi,
 }: {
   snapshot: StationDesktopSnapshot;
   identities: IdentityActions;
@@ -28,6 +29,7 @@ export function StationDevices({
   discover: () => Promise<BluetoothScan>;
   readSettings: (radio: string) => Promise<RadioSettings>;
   readDevice: ReadDeviceSetting;
+  revealWifi: (radio: string) => Promise<string>;
 }) {
   const [host, setHost] = useState('');
   const [port, setPort] = useState('5000');
@@ -63,6 +65,7 @@ export function StationDevices({
                   disabled={disabled}
                   read={readSettings}
                   readDevice={readDevice}
+                  revealWifi={revealWifi}
                   run={run}
                 />
               )}

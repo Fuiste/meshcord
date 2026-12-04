@@ -35,6 +35,7 @@ import { desktopRepeaters } from './desktopRepeaters';
 import { desktopRooms } from './desktopRooms';
 import { desktopSchedules } from './desktopSchedules';
 import { stationDirectory, validProfileName } from './profile';
+import { requestWifi } from './wifiClient';
 
 const snapshotDecoder = Schema.decodeUnknownSync(StationDesktopSnapshot);
 const historyDecoder = Schema.decodeUnknownSync(StationDesktopHistory);
@@ -238,6 +239,9 @@ export function createDesktopClient(
       if (info.device_id !== device || !/^[a-f0-9]{64}$/.test(info.radio_id))
         throw new Error('invalid inspected identity');
       return info;
+    },
+    async revealWifi(profile: string, radio: string) {
+      return requestWifi(profilePath(profile), radio);
     },
     async ports(profile: string) {
       return Schema.decodeUnknownSync(StationSerialPorts)(
