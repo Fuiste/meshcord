@@ -1,8 +1,10 @@
 import { app } from 'electron';
 
+import product from '../../../resources/station/product.json';
 import { registerStationWindow } from '../ipc/station-window';
 
-app.setName('meshcord station preview');
+app.setName(product.productName);
+if (process.platform === 'win32') app.setAppUserModelId(product.appId);
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {

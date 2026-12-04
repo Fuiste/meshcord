@@ -11,7 +11,8 @@ const project = dirname(dirname(fileURLToPath(import.meta.url)));
 const root = join(project, 'dist-electron', 'standalone', 'app');
 const pkg = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'));
 const require = createRequire(import.meta.url);
-const version = '2.0.0-alpha.1';
+const product = JSON.parse(await readFile(join(project, 'resources/station/product.json'), 'utf8'));
+const { name, productName, appId, version } = product;
 const fromUnpacked = process.argv.includes('--from-unpacked');
 if (fromUnpacked && !process.argv.includes('--win'))
   throw new Error('--from-unpacked requires --win');
@@ -27,8 +28,8 @@ if (!fromUnpacked) {
     join(root, 'package.json'),
     JSON.stringify(
       {
-        name: 'meshcord-station-preview',
-        productName: 'meshcord station preview',
+        name,
+        productName,
         version,
         description: 'Meshcord desktop and local MeshCore station.',
         author: pkg.author,
@@ -83,8 +84,8 @@ if (process.argv.includes('--win') || process.argv.includes('--dir')) {
     : await stageStationRuntime('x64', project);
   const unpack = process.argv.includes('--dir');
   const config = {
-    appId: 'com.fuiste.meshcord.station.preview',
-    productName: 'meshcord station preview',
+    appId,
+    productName,
     directories: {
       output: resolve(project, 'release', 'station-preview'),
       buildResources: join(project, 'resources'),
@@ -105,7 +106,7 @@ if (process.argv.includes('--win') || process.argv.includes('--dir')) {
     },
     win: {
       executableName: 'meshcord',
-      icon: join(project, 'resources/icons/win/colorado-mesh.ico'),
+      icon: join(project, 'resources/station/meshcord.ico'),
     },
     nsis: {
       oneClick: false,

@@ -54,6 +54,14 @@ try {
     args: ['--user-data-dir=' + join(home, 'desktop')],
     env,
   });
+  const product = JSON.parse(
+    await readFile(new URL('../resources/station/product.json', import.meta.url), 'utf8'),
+  );
+  const identity = await app.evaluate(({ app }) => ({
+    name: app.getName(),
+    version: app.getVersion(),
+  }));
+  assert.deepEqual(identity, { name: product.productName, version: product.version });
   const page = await app.firstWindow({ timeout: 15000 });
   const rendererNotices = await page.evaluate(async () =>
     (await fetch('./THIRD-PARTY-NOTICES.md')).text(),
