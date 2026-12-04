@@ -28,7 +28,14 @@ export interface InstrumentStats {
 }
 
 export type InstrumentGap =
-  'connect' | 'disconnect' | 'restart' | 'busy' | 'unsupported' | 'counter_reset' | 'sampling_gap';
+  | 'connect'
+  | 'retune'
+  | 'disconnect'
+  | 'restart'
+  | 'busy'
+  | 'unsupported'
+  | 'counter_reset'
+  | 'sampling_gap';
 export type InstrumentInput = InstrumentTiming &
   (
     | { kind: 'packet'; rssi_dbm: number; snr_db: number; raw?: Uint8Array }

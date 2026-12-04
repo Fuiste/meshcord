@@ -3,6 +3,7 @@ import { DatabaseSync, type StatementSync } from 'node:sqlite';
 
 import { MS_PER_MINUTE } from '../../shared/timeConstants';
 import { makeBoardStore } from './boardStore';
+import { makeChannelEvidence } from './channelEvidence';
 import { makeContactStore } from './contactStore';
 import { makeDirectReceipts } from './directReceipts';
 import { makeInstrumentStore } from './instrumentStore';
@@ -834,6 +835,9 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       UNION ALL SELECT 'control',command_id,state FROM control WHERE state='pending'
       ORDER BY kind,id LIMIT 201`).all(),
     ...packetQueries(sql, now),
+    ...makeChannelEvidence(sql, transaction, (radio, id) => {
+      change('station.updated', radio, null, id);
+    }),
     ...boards,
     ...makeProfileImportStore({
       sql,

@@ -1,0 +1,84 @@
+import { Schema } from 'effect';
+
+const integer = (minimum: number, maximum: number) =>
+  Schema.Int.check(Schema.isBetween({ minimum, maximum }));
+const coordinate = (limit: number) =>
+  Schema.Number.check(Schema.isBetween({ minimum: -limit, maximum: limit }));
+const name = Schema.NonEmptyString.check(Schema.isMaxLength(31), Schema.isPattern(/^[^\p{Cc}]+$/u));
+const hash = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
+const target = {
+  command_id: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/)),
+  radio_id: hash,
+};
+const tuning = {
+  frequency_hz: integer(150000000, 2500000000),
+  bandwidth_hz: integer(7000, 500000),
+  spreading: integer(5, 12),
+  coding: integer(5, 8),
+};
+export const RadioChange = Schema.Union([
+  Schema.Struct({ type: Schema.Literal('name'), name }),
+  Schema.Struct({
+    type: Schema.Literal('position'),
+    latitude: coordinate(90),
+    longitude: coordinate(180),
+  }),
+  Schema.Struct({ type: Schema.Literal('tune'), ...tuning }),
+  Schema.Struct({ type: Schema.Literal('power'), dbm: integer(-9, 127) }),
+  Schema.Struct({ type: Schema.Literal('clock_sync') }),
+  Schema.Struct({
+    type: Schema.Literal('advertise'),
+    route: Schema.Literals(['zero_hop', 'flood']),
+  }),
+  Schema.Struct({ type: Schema.Literal('path_hash'), bytes: integer(1, 3) }),
+]);
+export type RadioChange = typeof RadioChange.Type;
+export const ChannelChange = Schema.Union([
+  Schema.Struct({ type: Schema.Literal('hashtag'), name }),
+  Schema.Struct({
+    type: Schema.Literal('private'),
+    name,
+    secret: Schema.String.check(Schema.isPattern(/^[a-fA-F0-9]{32}$/)),
+  }),
+  Schema.Struct({ type: Schema.Literal('rename'), name }),
+  Schema.Struct({ type: Schema.Literal('remove') }),
+]);
+export type ChannelChange = typeof ChannelChange.Type;
+export const ConfigureRadio = Schema.Struct({
+  ...target,
+  kind: Schema.Literal('radio.configure'),
+  expected_revision: hash,
+  change: RadioChange,
+});
+export const ConfigureChannel = Schema.Struct({
+  ...target,
+  kind: Schema.Literal('channel.configure'),
+  slot: integer(1, 255),
+  expected_slot: Schema.Union([hash, Schema.Literal('empty')]),
+  change: ChannelChange,
+});
+export const SettingsCommand = Schema.Union([ConfigureRadio, ConfigureChannel]);
+export type SettingsCommand = typeof SettingsCommand.Type;
+export const RadioSettings = Schema.Struct({
+  radio_id: hash,
+  revision: hash,
+  name: Schema.String,
+  firmware: Schema.NullOr(Schema.String),
+  model: Schema.NullOr(Schema.String),
+  protocol: Schema.Int,
+  channel_capacity: integer(0, 256),
+  frequency_hz: Schema.NullOr(Schema.Int),
+  bandwidth_hz: Schema.NullOr(Schema.Int),
+  spreading: Schema.Int,
+  coding: Schema.Int,
+  tx_power_dbm: Schema.Int,
+  max_tx_power_dbm: Schema.Int,
+  latitude: Schema.Number,
+  longitude: Schema.Number,
+  repeat_enabled: Schema.NullOr(Schema.Boolean),
+  path_hash_bytes: Schema.NullOr(Schema.Int),
+  channels: Schema.Array(
+    Schema.Struct({ slot: Schema.Int, name: Schema.String, fingerprint: hash, revision: hash }),
+  ),
+});
+export type RadioSettings = typeof RadioSettings.Type;

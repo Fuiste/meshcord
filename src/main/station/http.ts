@@ -256,13 +256,29 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
   const allowed =
     path === '/v1/conversations' || path === '/v1/snapshot'
       ? ['radio', 'after', 'limit']
-      : path.endsWith('/messages')
+      : path.endsWith('/messages') || path.endsWith('/unassigned-channels')
         ? ['before', 'limit']
         : [];
   const params = yield* Effect.try({
     try: () => query(url, allowed),
     catch: (e) => (e instanceof StationFailure ? e : bad('invalid query')),
   });
+  const settings = /^\/v1\/radios\/([0-9a-f]{64})\/settings$/.exec(path);
+  const unassigned = /^\/v1\/radios\/([0-9a-f]{64})\/unassigned-channels$/.exec(path);
+  if (unassigned) {
+    json(
+      res,
+      200,
+      yield* stationIO(() =>
+        station.store.unassignedChannels(unassigned[1], params.before, params.limit),
+      ),
+    );
+    return;
+  }
+  if (settings) {
+    json(res, 200, yield* station.settings.read(settings[1]));
+    return;
+  }
   if (path === '/v1/snapshot') {
     json(res, 200, yield* station.snapshot(params));
     return;

@@ -106,7 +106,7 @@ export function makeInstrumentStore({ sql, transaction, now, generation }: Depen
     write(r);
     return true;
   }
-  function instrumentStart(session: InstrumentSession) {
+  function instrumentStart(session: InstrumentSession, reason: 'connect' | 'retune' = 'connect') {
     transaction(() => {
       const old = receiver(session.radio_id);
       if (old?.session_id === session.session_id && old.connected) return;
@@ -118,7 +118,7 @@ export function makeInstrumentStore({ sql, transaction, now, generation }: Depen
           observed_at,
           monotonic_ms: 0,
           kind: 'gap',
-          reason: 'disconnect',
+          reason: reason === 'retune' ? 'retune' : 'disconnect',
         });
       const r: Receiver = {
         ...session,
@@ -131,7 +131,7 @@ export function makeInstrumentStore({ sql, transaction, now, generation }: Depen
         baseline: null,
         stats_unsupported: false,
       };
-      observe(r, { ...session, observed_at, monotonic_ms: 0, kind: 'gap', reason: 'connect' });
+      observe(r, { ...session, observed_at, monotonic_ms: 0, kind: 'gap', reason });
     });
   }
   function instrumentObserve(input: InstrumentInput) {

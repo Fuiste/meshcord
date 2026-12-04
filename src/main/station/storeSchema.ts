@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 
 import { bleDeviceSchema } from './bleDeviceSchema';
 import { boardSchema } from './boardSchema';
+import { channelEvidenceSchema } from './channelEvidence';
 import { contactsSchema } from './contactsSchema';
 import { instrumentSchema } from './instrumentStore';
 import { mediaSchema } from './mediaSchema';
@@ -69,12 +70,12 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  if (schema?.user_version === 12) return;
+  if (schema?.user_version === 13) return;
   if (
     !schema ||
     typeof schema.user_version !== 'number' ||
     schema.user_version < 0 ||
-    schema.user_version > 11
+    schema.user_version > 12
   )
     throw new Error('Unsupported station database version');
   db.exec('BEGIN IMMEDIATE');
@@ -124,6 +125,7 @@ export function initializeStore(db: DatabaseSync, generation: string) {
       CREATE INDEX eligible_unread ON conversation(radio_id,kind,peer_key) WHERE muted=0 AND inbound_total>read_total;
       PRAGMA user_version=11;`);
     if (schema.user_version < 12) db.exec(packetSchema);
+    if (schema.user_version < 13) db.exec(channelEvidenceSchema);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

@@ -116,7 +116,7 @@ export function makeOutbox(store: StationStoreClient, radios: RadioRegistry, cha
       return accepted.operation;
     }
     changed();
-    yield* handoff(entry, accepted.operation).pipe(
+    yield* entry.settingsLane.withPermit(handoff(entry, accepted.operation)).pipe(
       Effect.catch((error) =>
         Effect.gen(function* () {
           const id = accepted.operation.operation_id;
