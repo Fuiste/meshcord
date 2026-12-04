@@ -16,6 +16,7 @@ import type { IdentityArchives } from './stationIdentity';
 import type { IncidentDesktopApi } from './stationIncidents';
 import type { ReceiverStudy, WindowSpan } from './stationInstruments';
 import type { InterchangeApi } from './stationInterchange';
+import type { StationLinkPreview } from './stationLinks';
 import type { MapPackApi } from './stationMapPack';
 import type { StationNotificationApi } from './stationNotifications';
 import type { MonitorDesktopApi } from './stationPackets';
@@ -50,6 +51,8 @@ export interface StationDesktopApi
     BoardDesktopApi,
     MediaDesktopApi {
   copyMessageText(text: string): Promise<void>;
+  linkPreview(url: string): Promise<StationLinkPreview | null>;
+  openWebLink(url: string): Promise<void>;
   conversation(profile: string, id: string): Promise<typeof StationConversationRow.Type>;
   search(
     profile: string,

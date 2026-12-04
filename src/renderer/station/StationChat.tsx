@@ -20,6 +20,7 @@ import { StationIcon } from './StationIcon';
 import { StationMedia } from './StationMedia';
 import { StationMessageActions } from './StationMessageActions';
 import { StationMessageDetails } from './StationMessageDetails';
+import { StationMessageText } from './StationMessageText';
 import {
   type ChatRow,
   reactionParents,
@@ -483,10 +484,10 @@ export function StationChat({
                             <small className="station-wire-context">
                               ↳ {quoted.targetName || 'reply'}
                             </small>
-                            {quoted.body}
+                            <StationMessageText api={api} body={quoted.body} />
                           </>
                         ) : (
-                          m.text
+                          <StationMessageText api={api} body={m.text} />
                         )}
                       </p>
                       {evidence && (

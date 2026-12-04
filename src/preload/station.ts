@@ -4,6 +4,8 @@ import type { StationDesktopApi, StationSearchHit } from '../shared/stationDeskt
 
 contextBridge.exposeInMainWorld('station', {
   copyMessageText: (text) => ipcRenderer.invoke('station:copy-message-text', text),
+  linkPreview: (url) => ipcRenderer.invoke('station:link-preview', url),
+  openWebLink: (url) => ipcRenderer.invoke('station:open-web-link', url),
   revealWifi: (profile, radio) => ipcRenderer.invoke('station:reveal-wifi', profile, radio),
 
   identityBackups: (profile) => ipcRenderer.invoke('station:identity-backups', profile),

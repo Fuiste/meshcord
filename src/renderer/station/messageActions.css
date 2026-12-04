@@ -1,6 +1,36 @@
 .station-message {
   position: relative;
 }
+.station-text-link {
+  color: var(--accent);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+.station-preview-anchor {
+  display: block;
+  min-height: 1px;
+}
+.station-url-card {
+  display: grid;
+  gap: 0.25rem;
+  max-width: min(100%, 28rem);
+  overflow: hidden;
+  padding: 0.55rem;
+  text-align: left;
+  white-space: normal;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 0.45rem;
+}
+.station-url-card img {
+  max-width: 100%;
+  max-height: 14rem;
+  object-fit: contain;
+}
+.station-url-card span {
+  color: var(--muted);
+}
 .station-message-actions {
   position: absolute;
   z-index: 2;

@@ -1,14 +1,24 @@
 import { join } from 'node:path';
 
 import { Schema } from 'effect';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  ipcMain,
+  type IpcMainInvokeEvent,
+  shell,
+} from 'electron';
 
 import type { BoardSection } from '../../shared/stationBoardDesktop';
 import type { WindowSpan } from '../../shared/stationInstruments';
 import { ExportSelection } from '../../shared/stationInterchange';
+import { webLink } from '../../shared/stationLinks';
 import type { RepeaterCommand } from '../../shared/stationRepeater';
 import type { RoomCommand } from '../../shared/stationRooms';
 import { contrastRatio } from '../../shared/wcagContrast';
+import { fetchLinkPreview } from '../fetchLinkPreview';
 import { createDesktopClient, stationLauncher } from '../station/desktopClient';
 import { selectionFile, writeSelection } from '../station/interchange';
 import { stationDirectory } from '../station/profile';
@@ -99,6 +109,24 @@ export function registerStationWindow() {
     if (event.sender !== station?.webContents || event.senderFrame !== event.sender.mainFrame)
       throw new Error('Station window required');
   };
+  ipcMain.handle('station:link-preview', async (event, value: unknown) => {
+    guard(event);
+    const url = webLink(value);
+    if (url?.protocol !== 'https:') return null;
+    const preview = await fetchLinkPreview(url.href);
+    if (!preview) return null;
+    return {
+      title: preview.title.slice(0, 300),
+      description: preview.description?.slice(0, 600),
+      image: preview.image?.startsWith('data:image/') ? preview.image : undefined,
+    };
+  });
+  ipcMain.handle('station:open-web-link', async (event, value: unknown) => {
+    guard(event);
+    const url = webLink(value);
+    if (!url) throw new Error('invalid web link');
+    await shell.openExternal(url.href);
+  });
   ipcMain.handle('station:copy-message-text', (event, text: unknown) => {
     guard(event);
     if (typeof text !== 'string' || text.length > 256 * 1024)
