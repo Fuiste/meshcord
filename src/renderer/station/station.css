@@ -196,11 +196,6 @@ textarea::placeholder {
 .station-folder .station-count {
   margin-left: auto;
 }
-.station-row[data-muted] .station-count {
-  color: var(--muted);
-  background: transparent;
-  border: 1px solid var(--rule);
-}
 .station-row {
   display: flex;
   align-items: center;

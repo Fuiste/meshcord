@@ -574,7 +574,8 @@ function StationSession({
           open={(id) => {
             openConversation(id);
           }}
-          busy={busy}
+          busy={busy || !!connection}
+          run={run}
           loadMore={
             more
               ? async () => {

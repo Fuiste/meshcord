@@ -38,17 +38,44 @@ export async function verifyNotifications(
   radio.receiveChannel(2, 'Lookout: notification fixture one');
   await expect(station.getByRole('button', { name: 'channels, 1 unread' })).toBeVisible();
   await expect.poll(notices).toEqual(['1 unread message']);
-  await cli('chat', 'mute', beta.conversation_id, '--radio', beta.radio_id);
+  await station.getByRole('button', { name: 'channels, 1 unread' }).click();
+  const betaRow = station.getByRole('button', { name: 'Beta, 1 unread' });
+  await betaRow.hover();
+  await station.getByRole('button', { name: 'mute Beta', exact: true }).click();
+  const muted = station.getByRole('button', { name: 'Beta, muted', exact: true });
+  await expect(muted).toBeVisible();
+  await expect(muted.locator('.station-count')).toHaveCount(0);
+  await expect(station.getByRole('button', { name: 'Alpha', exact: true })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await click.click();
   await expect(station.getByRole('button', { name: 'channels', exact: true })).toHaveAttribute(
     'aria-expanded',
     'false',
   );
   radio.receiveChannel(2, 'Lookout: muted notification fixture');
   await click.click();
-  await expect(station.getByRole('button', { name: 'Beta, muted, 2 unread' })).toBeVisible();
+  await expect(muted).toBeVisible();
+  await expect(station.getByRole('button', { name: 'unmute Beta', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect
+    .poll(() => cli('chat', 'list'))
+    .toMatchObject({
+      conversations: expect.arrayContaining([
+        expect.objectContaining({
+          conversation_id: beta.conversation_id,
+          muted: true,
+          unread_count: 2,
+        }),
+      ]),
+    });
   expect(await notices()).toHaveLength(1);
   await cli('chat', 'unmute', beta.conversation_id, '--radio', beta.radio_id);
   await expect(station.getByRole('button', { name: 'Beta, 2 unread' })).toBeVisible();
+  expect(await notices()).toHaveLength(1);
   radio.receiveChannel(2, 'Lookout: notification fixture target');
   await expect.poll(notices).toEqual(['1 unread message', '3 unread messages']);
   await app.evaluate(() => {

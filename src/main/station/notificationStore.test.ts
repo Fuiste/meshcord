@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { expect, it } from 'vitest';
 
 import { openStationStore } from './store';
@@ -51,5 +55,42 @@ it('keeps unread watermarks across a mute and counts only eligible receivers', (
     expect(db.snapshot().unread_groups).toHaveLength(1);
   } finally {
     db.close();
+  }
+});
+
+it('keeps a channel mute across station restarts and scopes it to the owning radio', () => {
+  const root = mkdtempSync(join(tmpdir(), 'meshcord-channel-mute-'));
+  const path = join(root, 'station.sqlite');
+  const radio = 'ba'.repeat(32);
+  const other = 'cd'.repeat(32);
+  const channel = { channel_index: 1, name: 'local', fingerprint: 'same-shared-channel' };
+  const db = openStationStore(path);
+  try {
+    const selected = db.saveChannel({ ...channel, radio_id: radio });
+    db.saveChannel({ ...channel, radio_id: other });
+    db.applyLocalControl({
+      kind: 'chat.mute',
+      command_id: 'mute-one-radio',
+      radio_id: radio,
+      conversation_id: selected.conversation_id,
+      muted: true,
+    });
+  } finally {
+    db.close();
+  }
+  try {
+    const restored = openStationStore(path);
+    try {
+      expect(restored.snapshot({ radio_id: radio }).conversations).toMatchObject([
+        { name: 'local', muted: true },
+      ]);
+      expect(restored.snapshot({ radio_id: other }).conversations).toMatchObject([
+        { name: 'local', muted: false },
+      ]);
+    } finally {
+      restored.close();
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

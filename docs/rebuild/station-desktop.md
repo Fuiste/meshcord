@@ -73,7 +73,7 @@ use the paperclip beside the composer to open attachments. **check media radio**
 
 **appearance** previews a theme, text size, spacing, timestamp format and sidebar width. select the sliders at the top right to try a change, then save it for this profile or cancel. [daylight appearance editor](assets/station-appearance.png)
 
-channels, direct messages and rooms each have a collapsible group for their radio. a collapsed badge shows the total unread across that group, including conversations beyond the currently loaded page. **mute conversation** excludes its messages from that total and from desktop alerts. the conversation keeps its own unread count. the cli shares this setting through `chat mute <id>` and `chat unmute <id>`.
+channels, direct messages and rooms each have a collapsible group for their radio. a collapsed badge includes unread messages beyond the currently loaded page. hover or keyboard-focus a conversation in the sidebar and select its bell to mute it. a crossed-out bell stays visible while muted. messages still arrive, but the channel makes no desktop alerts or sounds and contributes no unread badges. select the crossed-out bell to unmute and see the current unread count. the chat header and cli share this setting (`chat mute <id>` and `chat unmute <id>`).
 
 desktop notifications are off initially. enable them in **profile → desktop notifications**. the default toast shows an unread count. enable previews to include the conversation and message text. clicking a notification opens that message in context. choose **newest messages** to return to the live timeline.
 

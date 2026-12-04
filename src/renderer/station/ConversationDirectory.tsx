@@ -2,8 +2,10 @@ import { useState } from 'react';
 
 import type { StationDesktopSnapshot } from '../../shared/stationDesktop';
 import { conversationLabel } from './conversationLabel';
+import { ConversationMute } from './ConversationMute';
 import { radioChoices } from './radioChoices';
 import { StationIcon } from './StationIcon';
+import type { RunCommand } from './StationWorkspace';
 
 type Row = StationDesktopSnapshot['conversations'][number];
 const names = { channels: 'channels', direct: 'direct messages', rooms: 'rooms' } as const;
@@ -19,6 +21,7 @@ export function ConversationDirectory({
   open,
   loadMore,
   busy,
+  run,
   openRadios,
   openBoards,
 }: {
@@ -29,6 +32,7 @@ export function ConversationDirectory({
   open: (conversation: string) => void;
   loadMore?: () => void;
   busy: boolean;
+  run: RunCommand;
   openRadios: () => void;
   openBoards: () => void;
 }) {
@@ -126,42 +130,55 @@ export function ConversationDirectory({
                       </button>
                       {!folded &&
                         list.map((row) => (
-                          <button
-                            className="station-row"
+                          <div
                             key={row.conversation_id}
-                            aria-current={row.conversation_id === selected ? 'true' : undefined}
+                            className="station-directory-entry"
                             data-muted={row.muted || undefined}
-                            aria-label={
-                              row.name +
-                              (row.muted ? ', muted' : '') +
-                              (row.unread_count ? ', ' + String(row.unread_count) + ' unread' : '')
-                            }
-                            onClick={() => {
-                              open(row.conversation_id);
-                            }}
                           >
-                            <span className="station-hash" aria-hidden>
-                              <StationIcon
-                                name={
-                                  kind === 'channels'
-                                    ? 'hash'
-                                    : kind === 'rooms'
-                                      ? 'rooms'
-                                      : 'direct'
-                                }
-                              />
-                            </span>
-                            <span>
-                              <strong>{conversationLabel(row.name, kind === 'channels')}</strong>
-                              <small>
-                                {row.muted ? 'muted · ' : ''}
-                                {row.preview || choice.get(radio) || radio.slice(0, 12)}
-                              </small>
-                            </span>
-                            {row.unread_count > 0 && (
-                              <b className="station-count">{row.unread_count}</b>
-                            )}
-                          </button>
+                            <button
+                              className="station-row"
+                              aria-current={row.conversation_id === selected ? 'true' : undefined}
+                              aria-label={
+                                row.name +
+                                (row.muted
+                                  ? ', muted'
+                                  : row.unread_count
+                                    ? ', ' + String(row.unread_count) + ' unread'
+                                    : '')
+                              }
+                              onClick={() => {
+                                open(row.conversation_id);
+                              }}
+                            >
+                              <span className="station-hash" aria-hidden>
+                                <StationIcon
+                                  name={
+                                    kind === 'channels'
+                                      ? 'hash'
+                                      : kind === 'rooms'
+                                        ? 'rooms'
+                                        : 'direct'
+                                  }
+                                />
+                              </span>
+                              <span>
+                                <strong>{conversationLabel(row.name, kind === 'channels')}</strong>
+                                <small>
+                                  {row.muted ? 'muted · ' : ''}
+                                  {row.preview || choice.get(radio) || radio.slice(0, 12)}
+                                </small>
+                              </span>
+                              {!row.muted && row.unread_count > 0 && (
+                                <b className="station-count">{row.unread_count}</b>
+                              )}
+                            </button>
+                            <ConversationMute
+                              conversation={row}
+                              disabled={busy}
+                              run={run}
+                              directory
+                            />
+                          </div>
                         ))}
                     </div>
                   );

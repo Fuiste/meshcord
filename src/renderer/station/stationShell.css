@@ -207,6 +207,36 @@
 .station-row strong {
   font-weight: 430;
 }
+.station-directory-entry {
+  position: relative;
+}
+.station-directory-mute {
+  position: absolute;
+  inset-inline-end: 0.2rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1.8rem;
+  height: 1.8rem;
+  opacity: 0;
+}
+.station-directory-entry:is(:hover, :focus-within, [data-muted]) .station-directory-mute {
+  opacity: 1;
+}
+.station-directory-entry:is(:hover, :focus-within, [data-muted]) .station-row {
+  padding-inline-end: 2.15rem;
+}
+.station-directory-entry[data-muted] .station-hash,
+.station-directory-entry[data-muted] .station-directory-mute {
+  color: var(--muted);
+}
+@media (hover: none) {
+  .station-directory-mute {
+    opacity: 1;
+  }
+  .station-directory-entry .station-row {
+    padding-inline-end: 2.15rem;
+  }
+}
 .station-row[aria-current] {
   color: var(--ink);
   border-inline-start-color: var(--accent);

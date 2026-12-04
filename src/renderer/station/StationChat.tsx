@@ -15,6 +15,7 @@ import type {
   StationSearchHit,
 } from '../../shared/stationDesktop';
 import { conversationLabel } from './conversationLabel';
+import { ConversationMute } from './ConversationMute';
 import { StationIcon } from './StationIcon';
 import { StationMedia } from './StationMedia';
 import { StationMessageActions } from './StationMessageActions';
@@ -306,23 +307,7 @@ export function StationChat({
             mark read
           </button>
         )}
-        <button
-          disabled={disabled}
-          className="station-icon-button"
-          aria-label={conversation.muted ? 'unmute conversation' : 'mute conversation'}
-          title={conversation.muted ? 'unmute conversation' : 'mute conversation'}
-          aria-pressed={!!conversation.muted}
-          onClick={async () => {
-            await run({
-              kind: 'chat.mute',
-              radio_id: conversation.radio_id,
-              conversation_id: id,
-              muted: !conversation.muted,
-            });
-          }}
-        >
-          <StationIcon name={conversation.muted ? 'mute' : 'bell'} />
-        </button>
+        <ConversationMute conversation={conversation} disabled={disabled} run={run} />
         <button
           type="button"
           aria-label="toggle message details"

@@ -57,7 +57,7 @@ export async function verifyProfileTransfer(
   await expect(page).toContainText(sha256(bytes));
   expect(sha256(await readFile(path))).toBe(original);
   await station.getByRole('button', { name: 'chat', exact: true }).click();
-  await station.getByRole('button', { name: /channel 2 \(imported\)/ }).click();
+  await station.getByRole('button', { name: /^channel 2 \(imported\)(?:,|$)/ }).click();
   await expect(station.getByText('dry creek crossing', { exact: true }).last()).toBeVisible();
   await expect(station.getByRole('button', { name: 'send', exact: true })).toBeDisabled();
   await station.reload();
