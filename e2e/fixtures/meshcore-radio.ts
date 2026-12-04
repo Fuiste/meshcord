@@ -7,6 +7,13 @@ export async function startMeshcoreRadio(selfId = 171) {
   const channelSends: { channel: number; timestamp: number; text: string }[] = [];
   const directSends: { prefix: string; text: string }[] = [];
   const chatContacts = new Map<string, string>();
+  const repeaterKeys = new Set<string>();
+  const remoteSettings = new Map<string, string>([
+    ['name', 'Fixture Ridge'],
+    ['flood.max', '5'],
+    ['loop.detect', 'minimal'],
+    ['ver', 'fixture 1.18'],
+  ]);
   const contactPositions = new Map<string, Buffer>();
   const channelCapacity = 40;
   let channels = ['Zulu', 'Alpha', 'Beta'];
@@ -142,7 +149,7 @@ export async function startMeshcoreRadio(selfId = 171) {
               Buffer.concat([
                 Buffer.from([3]),
                 key,
-                Buffer.from([1, 0, 0]),
+                Buffer.from([repeaterKeys.has(key.toString('hex')) ? 2 : 1, 0, 0]),
                 Buffer.alloc(64),
                 text(name, 32),
                 Buffer.alloc(16),
@@ -222,7 +229,7 @@ export async function startMeshcoreRadio(selfId = 171) {
               Buffer.concat([
                 Buffer.from([3]),
                 Buffer.from(id, 'hex'),
-                Buffer.from([1, 0, 0]),
+                Buffer.from([repeaterKeys.has(id) ? 2 : 1, 0, 0]),
                 Buffer.alloc(64),
                 text(name, 32),
                 u32(Math.floor(Date.now() / 1000)),
@@ -278,6 +285,29 @@ export async function startMeshcoreRadio(selfId = 171) {
           send(Buffer.from([0]));
           break;
         case 2:
+          if (command[1] === 1) {
+            const prefix = command.subarray(7, 13);
+            const tag = command.toString('utf8', 13, 16),
+              cmd = command.toString('utf8', 16);
+            const [verb, field, ...words] = cmd.split(' ');
+            const answer =
+              verb === 'set' && remoteSettings.has(field)
+                ? (remoteSettings.set(field, words.join(' ')), 'OK')
+                : remoteSettings.has(field ?? verb)
+                  ? '> ' + (remoteSettings.get(field ?? verb) ?? '')
+                  : 'Unknown command';
+            send(Buffer.concat([Buffer.from([6, 0]), u32(0), u32(1000)]));
+            send(
+              Buffer.concat([
+                Buffer.from([7]),
+                prefix,
+                Buffer.from([0xff, 1]),
+                u32(1),
+                Buffer.from(tag + answer),
+              ]),
+            );
+            break;
+          }
           directSends.push({
             prefix: command.subarray(7, 13).toString('hex'),
             text: command.subarray(13).toString('utf8'),
@@ -350,9 +380,24 @@ export async function startMeshcoreRadio(selfId = 171) {
               ]),
           );
           break;
-        case 39:
-          send(Buffer.from([1, 2]));
+        case 27:
+        case 39: {
+          const key = command.subarray(command[0] === 27 ? 1 : 4);
+          if (!repeaterKeys.has(key.toString('hex'))) {
+            send(Buffer.from([1, 2]));
+            break;
+          }
+          const stats = Buffer.alloc(48);
+          stats.writeUInt16LE(4180);
+          stats.writeInt16LE(-114, 4);
+          stats.writeUInt32LE(86400, 20);
+          const data = command[0] === 27 ? stats : Buffer.from([0, 116, 1, 162, 1, 103, 0, 187]);
+          const header = Buffer.from([command[0] === 27 ? 0x87 : 0x8b, 0]);
+          send(Buffer.concat([Buffer.from([6, 0]), u32(123), u32(1000)]));
+          send(Buffer.concat([header, Buffer.alloc(6, 0xff), Buffer.alloc(data.length)]));
+          send(Buffer.concat([header, key.subarray(0, 6), data]));
           break;
+        }
         default:
           send(Buffer.from([0]));
           break;
@@ -404,6 +449,12 @@ export async function startMeshcoreRadio(selfId = 171) {
     },
     channelSends,
     directSends,
+    addRepeater(id: number, name: string) {
+      const key = publicKey(id).toString('hex');
+      repeaterKeys.add(key);
+      chatContacts.set(key, name);
+      return key;
+    },
     addChatContact(id: number, name: string) {
       const key = publicKey(id).toString('hex');
       chatContacts.set(key, name);

@@ -150,7 +150,11 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
   });
   const station = yield* Station;
   const path = url.pathname;
-  if (req.method === 'POST' && path === '/v1/rooms/credentials' && !url.searchParams.size) {
+  if (
+    req.method === 'POST' &&
+    ['/v1/rooms/credentials', '/v1/repeaters/credentials'].includes(path) &&
+    !url.searchParams.size
+  ) {
     const { input } = yield* stationIO(() => jsonBody(req, 2048));
     const secret = Schema.decodeUnknownOption(RoomCredential)(input, { onExcessProperty: 'error' });
     if (Option.isNone(secret)) return yield* bad('invalid room credential input');
@@ -246,6 +250,28 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     });
     if (!p.radio_id) return yield* bad('select a room radio');
     json(res, 200, yield* station.rooms.list(p.radio_id, p.after));
+    return;
+  }
+  if (path === '/v1/repeaters') {
+    const p = yield* Effect.try({
+      try: () => query(url, ['radio', 'after']),
+      catch: () => bad('invalid repeater parameters'),
+    });
+    if (!p.radio_id || (p.after && !/^[0-9a-f]{64}$/.test(p.after)))
+      return yield* bad('invalid repeater directory scope');
+    json(res, 200, yield* stationIO(() => station.store.repeaters(p.radio_id!, p.after)));
+    return;
+  }
+  const repeaterRole = /^\/v1\/repeaters\/([a-f0-9]{64})\/([a-f0-9]{64})\/role$/.exec(path);
+  if (repeaterRole && !url.searchParams.size) {
+    json(res, 200, {
+      role: yield* station.repeaters.role(repeaterRole[1], repeaterRole[2]),
+    });
+    return;
+  }
+  const repeaterOperation = /^\/v1\/repeaters\/operations\/([-\w.:]{1,128})$/.exec(path);
+  if (repeaterOperation && !url.searchParams.size) {
+    json(res, 200, yield* stationIO(() => station.store.repeaterOperation(repeaterOperation[1])));
     return;
   }
   const roomOp = /^\/v1\/rooms\/operations\/([\w.:-]{1,128})$/.exec(path);

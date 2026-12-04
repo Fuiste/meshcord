@@ -13,6 +13,7 @@ import { validateMeshcoreTcpTarget } from './meshcoreLink';
 import { listMeshcoreSerialPorts } from './meshcoreSerial';
 import { makeOutbox } from './outbox';
 import { makeRadioRegistry } from './radios';
+import { makeRepeaters } from './repeaterService';
 import { makeRooms } from './roomService';
 import { makeSettings } from './settingsService';
 import type { StationConversation } from './storeTypes';
@@ -29,7 +30,9 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
   const submit = makeOutbox(store, radios, changed);
   const media = makeMediaCommands(store, radios, submit, changed);
   const board = yield* makeBoards(store, radios, changed);
-  const rooms = yield* makeRooms(store, radios, changed, yield* makeHostCredentials());
+  const credentials = yield* makeHostCredentials();
+  const rooms = yield* makeRooms(store, radios, changed, credentials);
+  const repeaters = yield* makeRepeaters(store, radios, changed, credentials);
   const settings = makeSettings(store, radios, changed);
   const inventory = Effect.fn('Station.inventory')(function* () {
     const devices = yield* stationIO(() => store.devices());
@@ -64,6 +67,13 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
       case 'radio.configure':
       case 'channel.configure':
         return yield* settings.apply(request);
+      case 'repeater.login':
+      case 'repeater.logout':
+      case 'repeater.get':
+      case 'repeater.set':
+      case 'repeater.status':
+      case 'repeater.telemetry':
+        return yield* repeaters.submit(request);
       case 'room.login':
       case 'room.leave':
         return yield* rooms.submit(request);
@@ -168,6 +178,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
     serialPorts,
     mediaRoute,
     bluetooth,
+    repeaters,
     rooms,
     settings,
   };

@@ -198,20 +198,24 @@ export async function runStationCli(
       }
       const command = decodeStationCommand(plan.command(radio ?? ''));
       if (!command) throw new CliUsageError('invalid command arguments');
-      if (command.kind === 'room.login') {
+      if (command.kind === 'room.login' || command.kind === 'repeater.login') {
         const password = plan.passwordStdin
           ? await readRoomPassword(io.input ?? process.stdin)
           : '';
-        await stationQuery(dir, '/v1/rooms/credentials', {
-          method: 'POST',
-          signal: io.signal,
-          body: JSON.stringify({
-            command_id: command.command_id,
-            radio_id: command.radio_id,
-            peer_key: command.peer_key,
-            password,
-          }),
-        });
+        await stationQuery(
+          dir,
+          command.kind === 'room.login' ? '/v1/rooms/credentials' : '/v1/repeaters/credentials',
+          {
+            method: 'POST',
+            signal: io.signal,
+            body: JSON.stringify({
+              command_id: command.command_id,
+              radio_id: command.radio_id,
+              peer_key: command.peer_key,
+              password,
+            }),
+          },
+        );
       }
       result = await stationQuery(dir, '/v1/commands', {
         method: 'POST',

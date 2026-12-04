@@ -4,6 +4,7 @@ import { MediaFetch, MediaPublish } from './meshcordMedia/station';
 import { BluetoothAddress } from './stationBluetooth';
 import { BoardCommand } from './stationBoards';
 import { ProfileApply } from './stationMigration';
+import { RepeaterCommand } from './stationRepeater';
 import { RoomCommand } from './stationRooms';
 import { SettingsCommand } from './stationSettings';
 
@@ -38,6 +39,7 @@ export const StationCommand = Schema.Union([
   Schema.Struct({ ...common, kind: Schema.Literal('radio.pair_ble'), address: BluetoothAddress }),
   RoomCommand,
   SettingsCommand,
+  RepeaterCommand,
   BoardCommand,
   ProfileApply,
   StationSend,

@@ -4,6 +4,7 @@ import type { StationCommand } from '../../shared/stationContract';
 import { boardUsage, planBoard } from './boardCli';
 import { type MediaFilePlan, mediaUsage, planMedia } from './mediaCli';
 import { validProfileName } from './profile';
+import { planRepeater, repeaterUsage } from './repeaterCli';
 import { type KeyFilePlan, planSettings, settingsUsage } from './settingsCli';
 
 const options = {
@@ -86,6 +87,7 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord room login <public-key>             join as a guest or pipe a password with --password-stdin
   meshcord room leave <public-key>             disconnect the room session
   meshcord room operation <id>                 inspect the room server's login or logout outcome
+${repeaterUsage}
 ${settingsUsage}
   meshcord chat list                          list conversations and unread counts
   meshcord chat history <conversation>         read a page without marking it read
@@ -156,6 +158,7 @@ export function planCli(args: string[], newId: () => string) {
     if (!area || values.help || area === 'help') return { action: 'help' };
     if (area === 'settings' || area === 'channel')
       return planSettings(area, verb, positionals.slice(2), values, commandId);
+    if (area === 'repeater') return planRepeater(verb, positionals.slice(2), values, commandId);
     if (area === 'media') return planMedia(verb, positionals.slice(2), values, commandId);
     if (area === 'board') return planBoard(verb, positionals.slice(2), values, commandId);
     const command = verb ? area + ' ' + verb : area;
