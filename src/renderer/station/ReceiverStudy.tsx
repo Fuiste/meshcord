@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { StationDesktopApi, StationDesktopSnapshot } from '../../shared/stationDesktop';
 import type { ReceiverStudy as Study, WindowSpan } from '../../shared/stationInstruments';
+import { radioChoices } from './radioChoices';
 import { clockTime, ReceiverPlot } from './ReceiverPlot';
 import { describeFailure } from './StationWorkspace';
 
@@ -25,10 +26,7 @@ export function ReceiverStudy({
   profile: string;
   snapshot: StationDesktopSnapshot;
 }) {
-  const candidates = new Map<string, string>();
-  for (const c of snapshot.conversations) candidates.set(c.radio_id, c.radio_id.slice(0, 12));
-  for (const d of snapshot.devices) if (d.radio_id) candidates.set(d.radio_id, deviceName(d));
-  for (const r of snapshot.radios) candidates.set(r.radio_id, r.name);
+  const candidates = radioChoices(snapshot);
   const [selectedRadio, setRadio] = useState('');
   const radio = candidates.has(selectedRadio) ? selectedRadio : [...candidates.keys()][0];
   const [span, setSpan] = useState<WindowSpan>('15m');
@@ -297,4 +295,3 @@ export function ReceiverStudy({
     </main>
   );
 }
-import { deviceName } from './radioChoices';
