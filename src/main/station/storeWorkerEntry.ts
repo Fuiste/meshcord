@@ -25,4 +25,7 @@ port.on('message', (request: StoreWorkerRequest) => {
     } satisfies StoreWorkerReply);
   }
 });
-port.postMessage({ ready: true } satisfies StoreWorkerReply);
+port.postMessage({
+  ready: true,
+  methods: Object.keys(store) as (keyof typeof store)[],
+} satisfies StoreWorkerReply);

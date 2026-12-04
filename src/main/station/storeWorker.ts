@@ -10,7 +10,7 @@ export type StationStoreClient = {
 };
 
 export type StoreWorkerReply =
-  | { ready: true }
+  | { ready: true; methods: (keyof StationStore)[] }
   | { id: number; result: unknown }
   | { id: number; error: string; code: StoreErrorCode | 'internal' };
 
@@ -34,7 +34,7 @@ export async function startStationStoreWorker(
   let terminal: Error | undefined;
   let closing: Promise<void> | undefined;
 
-  await new Promise<void>((ready, fail) => {
+  const methods = await new Promise<(keyof StationStore)[]>((ready, fail) => {
     const stop = (error: Error) => {
       terminal = error;
       fail(error);
@@ -47,7 +47,7 @@ export async function startStationStoreWorker(
     });
     worker.on('message', (reply: StoreWorkerReply) => {
       if ('ready' in reply) {
-        ready();
+        ready(reply.methods);
         return;
       }
       const request = pending.get(reply.id);
@@ -91,33 +91,13 @@ export async function startStationStoreWorker(
     });
   }
 
-  return {
-    beginControl: (...args) => call('beginControl', ...args),
-    completeControl: (...args) => call('completeControl', ...args),
-    failControl: (...args) => call('failControl', ...args),
-    applyLocalControl: (...args) => call('applyLocalControl', ...args),
-    saveChannel: (...args) => call('saveChannel', ...args),
-    reconcileChannels: (...args) => call('reconcileChannels', ...args),
-    saveDevice: (...args) => call('saveDevice', ...args),
-    devices: () => call('devices'),
-    verifyDeviceRadio: (...args) => call('verifyDeviceRadio', ...args),
-    receive: (...args) => call('receive', ...args),
-    saveUnresolvedDirect: (...args) => call('saveUnresolvedDirect', ...args),
-    unresolvedDirect: (...args) => call('unresolvedDirect', ...args),
-    read: (...args) => call('read', ...args),
-    snapshot: (...args) => call('snapshot', ...args),
-    history: (...args) => call('history', ...args),
-    accept: (...args) => call('accept', ...args),
-    findAccepted: (...args) => call('findAccepted', ...args),
-    operation: (...args) => call('operation', ...args),
-    attempts: (...args) => call('attempts', ...args),
-    claimHandoff: (...args) => call('claimHandoff', ...args),
-    transition: (...args) => call('transition', ...args),
-    bindRepeat: (...args) => call('bindRepeat', ...args),
-    hearRepeat: (...args) => call('hearRepeat', ...args),
-    interruptRadio: (...args) => call('interruptRadio', ...args),
-    events: (...args) => call('events', ...args),
-    recordStationChange: (...args) => call('recordStationChange', ...args),
-    close: () => (closing ??= call('close')),
-  };
+  // The worker and host ship together. Derive the proxy from the actual store surface at startup.
+  const facade = Object.fromEntries(
+    methods.map((method) => [
+      method,
+      (...args: Parameters<StationStore[typeof method]>) => call(method, ...args),
+    ]),
+  ) as StationStoreClient;
+  facade.close = () => (closing ??= call('close'));
+  return facade;
 }
