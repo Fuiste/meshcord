@@ -4,6 +4,7 @@ import { MediaFetch, MediaPublish } from './meshcordMedia/station';
 import { BluetoothAddress } from './stationBluetooth';
 import { BoardCommand } from './stationBoards';
 import { ProfileApply } from './stationMigration';
+import { RoomCommand } from './stationRooms';
 
 /** Executable wire contract shared by the headless station, desktop and terminal. */
 export const STATION_API_VERSION = 1;
@@ -34,6 +35,7 @@ export const StationCommand = Schema.Union([
   MediaFetch,
   Schema.Struct({ ...common, kind: Schema.Literal('radio.add_ble'), address: BluetoothAddress }),
   Schema.Struct({ ...common, kind: Schema.Literal('radio.pair_ble'), address: BluetoothAddress }),
+  RoomCommand,
   BoardCommand,
   ProfileApply,
   StationSend,

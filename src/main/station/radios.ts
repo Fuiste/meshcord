@@ -281,6 +281,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     ),
   );
   return {
+    roomRole: (radio: string, key: string) => live.get(radio)?.session.rooms.role(key) ?? null,
     refresh: (key: string) => Effect.flatMap(selected(key), refresh),
     list: describe,
     selected,

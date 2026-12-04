@@ -12,6 +12,7 @@ import { exportMedia, publishFile } from './mediaCli';
 import { stationDirectory } from './profile';
 import { stageLegacyProfile } from './profileCapture';
 import { exportStationProfile } from './profileExport';
+import { readRoomPassword } from './roomCli';
 import { runSpectrum } from './spectrumCli';
 
 interface Snapshot {
@@ -31,7 +32,13 @@ function printable(value: unknown): string {
 
 export async function runStationCli(
   args: string[],
-  io: { out: Writable; err: Writable; signal: AbortSignal; workerPath: string },
+  io: {
+    input?: NodeJS.ReadStream;
+    out: Writable;
+    err: Writable;
+    signal: AbortSignal;
+    workerPath: string;
+  },
 ): Promise<number> {
   let plan: ReturnType<typeof planCli>;
   try {
@@ -164,6 +171,21 @@ export async function runStationCli(
       }
       const command = decodeStationCommand(plan.command(radio ?? ''));
       if (!command) throw new CliUsageError('invalid command arguments');
+      if (command.kind === 'room.login') {
+        const password = plan.passwordStdin
+          ? await readRoomPassword(io.input ?? process.stdin)
+          : '';
+        await stationQuery(dir, '/v1/rooms/credentials', {
+          method: 'POST',
+          signal: io.signal,
+          body: JSON.stringify({
+            command_id: command.command_id,
+            radio_id: command.radio_id,
+            peer_key: command.peer_key,
+            password,
+          }),
+        });
+      }
       result = await stationQuery(dir, '/v1/commands', {
         method: 'POST',
         body: JSON.stringify(command),
