@@ -10,7 +10,7 @@ import {
   parseFetch,
 } from '../../shared/meshcordMedia/wire';
 import { MeshcoreCompanionError, type MeshcoreLink } from './meshcoreByteLink';
-import { sendDirectTextOnLane } from './meshcoreContacts';
+import { assertMediaContact, sendDirectTextOnLane } from './meshcoreContacts';
 import { decodeChannel } from './meshcoreFrames';
 import { firmwareText } from './meshcoreLocalCli';
 
@@ -43,9 +43,26 @@ export function meshcoreMediaTransport(
   link: MeshcoreLink,
   firmwareVersion: number,
   radioId: string,
+  mayPostToRoom: (key: string) => boolean,
 ) {
+  async function directRoute(address: Extract<MediaTarget, { kind: 'direct' }>) {
+    if (!address.allowCleartext)
+      throw reject('Explicit consent is required for unencrypted direct media');
+    if (!/^[a-f0-9]{64}$/.test(address.publicKey)) throw reject('Invalid direct media address');
+    const key = Buffer.from(address.publicKey, 'hex');
+    const row = await link.request(Buffer.concat([Buffer.from([30]), key]), (code) => code === 3);
+    if (row.length < 100 || !key.equals(row.subarray(1, 33)))
+      throw reject('Direct media contact changed');
+    assertMediaContact(row[33], mayPostToRoom(address.publicKey));
+    const len = row[35];
+    return { key, packedLength: len, path: row.subarray(36, 36 + Math.min(len, 64)) };
+  }
   return {
-    mediaRoute: () => link.serialize(() => verifyRoute(link, firmwareVersion)),
+    mediaRoute: (address?: MediaTarget) =>
+      link.serialize(async () => {
+        if (address?.kind === 'direct') await directRoute(address);
+        return verifyRoute(link, firmwareVersion);
+      }),
     sendMedia: (address: MediaTarget, bytes: Uint8Array) =>
       link.serialize(async () => {
         const fetch = parseFetch(bytes);
@@ -66,18 +83,7 @@ export function meshcoreMediaTransport(
           await link.request(command, (code) => code === 0, true);
           return;
         }
-        if (!address.allowCleartext)
-          throw reject('Explicit consent is required for unencrypted direct media');
-        if (!/^[a-f0-9]{64}$/.test(address.publicKey)) throw reject('Invalid direct media address');
-        const key = Buffer.from(address.publicKey, 'hex');
-        const row = await link.request(
-          Buffer.concat([Buffer.from([30]), key]),
-          (code) => code === 3,
-        );
-        if (row.length < 100 || !key.equals(row.subarray(1, 33)))
-          throw reject('Direct media contact changed');
-        const len = row[35];
-        const peer = { key, packedLength: len, path: row.subarray(36, 36 + Math.min(len, 64)) };
+        const peer = await directRoute(address);
         if (hasDirectRoute(peer)) {
           await link.request(Buffer.from(rawMediaCommand(peer, bytes)), (code) => code === 0, true);
         } else if (
@@ -89,6 +95,7 @@ export function meshcoreMediaTransport(
             address.publicKey,
             directRequestText(fetch.sid, Buffer.from(radioId, 'hex'), fetch.indices),
             Math.floor(Date.now() / 1000),
+            mayPostToRoom,
           );
         } else
           throw reject(

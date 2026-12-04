@@ -8,6 +8,7 @@ export async function startMeshcoreRadio(selfId = 171) {
   const directSends: { prefix: string; text: string }[] = [];
   const chatContacts = new Map<string, string>();
   const repeaterKeys = new Set<string>();
+  let becomeRepeaterAfterLookup: string | null = null;
   const remoteSettings = new Map<string, string>([
     ['name', 'Fixture Ridge'],
     ['flood.max', '5'],
@@ -142,19 +143,24 @@ export async function startMeshcoreRadio(selfId = 171) {
           break;
         case 30: {
           const key = command.subarray(1, 33);
-          const name = chatContacts.get(key.toString('hex'));
+          const room = Array.from(roomKeys).find(([, id]) => publicKey(id).equals(key))?.[0];
+          const name = room ?? chatContacts.get(key.toString('hex'));
           if (!name) send(Buffer.from([1, 2]));
           else
             send(
               Buffer.concat([
                 Buffer.from([3]),
                 key,
-                Buffer.from([repeaterKeys.has(key.toString('hex')) ? 2 : 1, 0, 0]),
+                Buffer.from([room ? 3 : repeaterKeys.has(key.toString('hex')) ? 2 : 1, 0, 0]),
                 Buffer.alloc(64),
                 text(name, 32),
                 Buffer.alloc(16),
               ]),
             );
+          if (becomeRepeaterAfterLookup === key.toString('hex')) {
+            repeaterKeys.add(becomeRepeaterAfterLookup);
+            becomeRepeaterAfterLookup = null;
+          }
           break;
         }
         case 1:
@@ -481,6 +487,9 @@ export async function startMeshcoreRadio(selfId = 171) {
       repeaterKeys.add(key);
       chatContacts.set(key, name);
       return key;
+    },
+    becomeRepeaterAfterNextLookup(key: string) {
+      becomeRepeaterAfterLookup = key;
     },
     addChatContact(id: number, name: string) {
       const key = publicKey(id).toString('hex');

@@ -204,6 +204,10 @@ export async function connectMeshcoreTransport(
   });
   const exclusive = remoteLease();
   const rooms = roomLink(link, exclusive);
+  const mayPostToRoom = (key: string) => {
+    const role = rooms.role(key);
+    return role === 'readwrite' || role === 'admin';
+  };
   const repeaters = repeaterLink(link, exclusive, (key) => rooms.role(key, 2));
   let ownerId = '';
   const rotation = channelRotation(
@@ -307,14 +311,11 @@ export async function connectMeshcoreTransport(
       get bandwidthHz() {
         return self.bandwidthHz;
       },
-      ...meshcoreMediaTransport(link, firmwareVersion, radioId),
+      ...meshcoreMediaTransport(link, firmwareVersion, radioId, mayPostToRoom),
       pollRadioStats: () => pollMeshcoreStats(link, firmwareVersion),
       contacts: () => link.serialize(() => readMeshcoreContacts(link)),
       sendDirect: (publicKey, text, timestampSeconds) =>
-        sendMeshcoreDirect(link, publicKey, text, timestampSeconds, (key) => {
-          const role = rooms.role(key);
-          return role === 'readwrite' || role === 'admin';
-        }),
+        sendMeshcoreDirect(link, publicKey, text, timestampSeconds, mayPostToRoom),
       get channels() {
         return Array.from(channels.values());
       },
