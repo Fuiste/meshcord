@@ -3,9 +3,12 @@ import { Option, Schema } from 'effect';
 import { MediaFetch, MediaPublish } from './meshcordMedia/station';
 import { BluetoothAddress } from './stationBluetooth';
 import { BoardCommand } from './stationBoards';
+import { DirectoryCommand } from './stationDirectory';
+import { IncidentCommand } from './stationIncidents';
 import { ProfileApply } from './stationMigration';
 import { RepeaterCommand } from './stationRepeater';
 import { RoomCommand } from './stationRooms';
+import { ScheduleCommand } from './stationSchedules';
 import { SettingsCommand } from './stationSettings';
 
 /** Executable wire contract shared by the headless station, desktop and terminal. */
@@ -40,6 +43,9 @@ export const StationCommand = Schema.Union([
   RoomCommand,
   SettingsCommand,
   RepeaterCommand,
+  ScheduleCommand,
+  DirectoryCommand,
+  IncidentCommand,
   BoardCommand,
   ProfileApply,
   StationSend,

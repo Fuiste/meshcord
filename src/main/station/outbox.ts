@@ -95,7 +95,11 @@ export function makeOutbox(store: StationStoreClient, radios: RadioRegistry, cha
       Effect.forkIn(entry.scope),
     );
   });
-  return Effect.fn('Outbox.submit')(function* (command: StationRetryCommand | StationSendCommand) {
+  return Effect.fn('Outbox.submit')(function* (
+    command: StationRetryCommand | StationSendCommand,
+    beforeHandoff: Effect.Effect<void, StationFailure> = Effect.void,
+    selectedIncident?: string,
+  ) {
     // A lost HTTP response is recoverable even when the radio has since gone offline.
     const prior = yield* stationIO(() => store.findAccepted(command));
     if (prior) return prior;
@@ -108,7 +112,7 @@ export function makeOutbox(store: StationStoreClient, radios: RadioRegistry, cha
       if (remaining === 0) queued.delete(entry);
       else queued.set(entry, remaining);
     };
-    const accepted = yield* stationIO(() => store.accept(command)).pipe(
+    const accepted = yield* stationIO(() => store.accept(command, selectedIncident)).pipe(
       Effect.onError(() => Effect.sync(release)),
     );
     if (!accepted.created) {
@@ -116,24 +120,26 @@ export function makeOutbox(store: StationStoreClient, radios: RadioRegistry, cha
       return accepted.operation;
     }
     changed();
-    yield* entry.settingsLane.withPermit(handoff(entry, accepted.operation)).pipe(
-      Effect.catch((error) =>
-        Effect.gen(function* () {
-          const id = accepted.operation.operation_id;
-          yield* settle(id, 'failed', 'accepted');
-          yield* settle(
-            id,
-            error.code === 'conflict' || error.code === 'invalid_input'
-              ? 'failed'
-              : 'outcome_unknown',
-            'dispatching',
-          );
-        }),
-      ),
-      Effect.catch((error) => Effect.logError('station handoff recovery failed', error.code)),
-      Effect.ensuring(Effect.sync(release)),
-      Effect.forkIn(entry.scope),
-    );
+    yield* entry.settingsLane
+      .withPermit(Effect.andThen(beforeHandoff, handoff(entry, accepted.operation)))
+      .pipe(
+        Effect.catch((error) =>
+          Effect.gen(function* () {
+            const id = accepted.operation.operation_id;
+            yield* settle(id, 'failed', 'accepted');
+            yield* settle(
+              id,
+              error.code === 'conflict' || error.code === 'invalid_input'
+                ? 'failed'
+                : 'outcome_unknown',
+              'dispatching',
+            );
+          }),
+        ),
+        Effect.catch((error) => Effect.logError('station handoff recovery failed', error.code)),
+        Effect.ensuring(Effect.sync(release)),
+        Effect.forkIn(entry.scope),
+      );
     return accepted.operation;
   }, Effect.uninterruptible);
 }

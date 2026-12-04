@@ -16,6 +16,7 @@ import { makeRadioRegistry } from './radios';
 import { makeRepeaters } from './repeaterService';
 import { makeRooms } from './roomService';
 import { roomVault } from './roomVault';
+import { makeScheduledBroadcasts } from './scheduleService';
 import { makeSettings } from './settingsService';
 import type { StationConversation } from './storeTypes';
 import { startStationStoreWorker, type StationStoreClient } from './storeWorker';
@@ -38,6 +39,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
   const rooms = yield* makeRooms(store, radios, changed, credentials, roomVault(profileDirectory));
   const repeaters = yield* makeRepeaters(store, radios, changed, credentials);
   const settings = makeSettings(store, radios, changed);
+  const schedules = yield* makeScheduledBroadcasts(store, radios, submit, changed);
   const inventory = Effect.fn('Station.inventory')(function* () {
     const devices = yield* stationIO(() => store.devices());
     return { devices, radios: radios.list() };
@@ -67,6 +69,28 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
     request: StationCommand,
   ): Effect.fn.Return<unknown, StationFailure> {
     switch (request.kind) {
+      case 'incident.note':
+      case 'incident.state':
+      case 'incident.respond': {
+        const result = yield* stationIO(() => store.incidentAction(request));
+        changed();
+        if ('kind' in result) return yield* submit(result, Effect.void, request.incident_id);
+        return result;
+      }
+      case 'friend.set':
+      case 'team.save':
+      case 'team.link':
+      case 'team.unlink':
+      case 'team.remove': {
+        const result = yield* stationIO(() => store.directoryCommand(request));
+        changed();
+        return result;
+      }
+      case 'schedule.master':
+      case 'schedule.save':
+      case 'schedule.clear':
+      case 'schedule.run_now':
+        return yield* schedules.command(request);
       case 'device.configure':
       case 'radio.configure':
       case 'channel.configure':

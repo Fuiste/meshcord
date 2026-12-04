@@ -13,6 +13,7 @@ import { stationDirectory } from './profile';
 import { stageLegacyProfile } from './profileCapture';
 import { exportStationProfile } from './profileExport';
 import { readRoomPassword } from './roomCli';
+import { readScheduleDefinition } from './scheduleCli';
 import { deviceSettingNames, readChannelKey, readDeviceSecretFile } from './settingsCli';
 import { runSpectrum } from './spectrumCli';
 
@@ -125,6 +126,22 @@ export async function runStationCli(
     }
     let result: unknown;
     if (plan.action === 'device-list') result = deviceSettingNames();
+    if (plan.action === 'schedule-file') {
+      const definition = await readScheduleDefinition(plan.path);
+      const cmd = {
+        kind: 'schedule.save',
+        command_id: plan.commandId,
+        slot: plan.slot,
+        expect: plan.expect,
+        definition,
+      };
+      await line(io.err, 'command id ' + JSON.stringify(plan.commandId));
+      result = await stationQuery(dir, '/v1/commands', {
+        method: 'POST',
+        body: JSON.stringify(cmd),
+        signal: io.signal,
+      });
+    }
     if (plan.action === 'channel-key-file') {
       const selected = plan.radio ?? (await snap()).radios;
       const radio =
