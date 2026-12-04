@@ -17,7 +17,6 @@ describe('serialDisconnectRouter', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    // Each case needs a fresh debounce window (module-level lastSerialDisconnectNotifyAt).
     caseEpochMs += 10_000;
     vi.setSystemTime(caseEpochMs);
     vi.mocked(serialPortMatchesPersistedIdentity).mockReturnValue(true);
@@ -33,7 +32,7 @@ describe('serialDisconnectRouter', () => {
     vi.useRealTimers();
   });
 
-  it('notifies the first connected protocol target', () => {
+  it('does not guess which unidentified session owns a disconnect', () => {
     const meshtasticOnDisconnected = vi.fn();
     const meshcoreOnDisconnected = vi.fn();
     registerMeshtasticSerialDisconnectTarget({
@@ -47,11 +46,12 @@ describe('serialDisconnectRouter', () => {
 
     routeSerialServiceDisconnect({} as SerialPort);
 
-    expect(meshtasticOnDisconnected).toHaveBeenCalledTimes(1);
+    expect(meshtasticOnDisconnected).not.toHaveBeenCalled();
     expect(meshcoreOnDisconnected).not.toHaveBeenCalled();
   });
 
   it('prefers the target whose open port matches the disconnected port', () => {
+    vi.mocked(serialPortMatchesPersistedIdentity).mockReturnValue(false);
     const port = {} as SerialPort;
     const meshtasticOnDisconnected = vi.fn();
     const meshcoreOnDisconnected = vi.fn();
@@ -70,6 +70,43 @@ describe('serialDisconnectRouter', () => {
 
     expect(meshcoreOnDisconnected).toHaveBeenCalledTimes(1);
     expect(meshtasticOnDisconnected).not.toHaveBeenCalled();
+  });
+
+  it('ignores a second radio with the same saved signature while the live port differs', () => {
+    const onDisconnected = vi.fn();
+    const heltec = {} as SerialPort;
+    const deck = {} as SerialPort;
+    registerMeshcoreSerialDisconnectTarget({
+      isSerialConnected: () => true,
+      getOpenSerialPort: () => heltec,
+      onDisconnected,
+    });
+
+    routeSerialServiceDisconnect(deck);
+    expect(onDisconnected).not.toHaveBeenCalled();
+    routeSerialServiceDisconnect(heltec);
+    expect(onDisconnected).toHaveBeenCalledOnce();
+  });
+
+  it('routes two different unplugged ports even inside the debounce window', () => {
+    const first = {} as SerialPort;
+    const second = {} as SerialPort;
+    const a = vi.fn();
+    const b = vi.fn();
+    registerMeshtasticSerialDisconnectTarget({
+      isSerialConnected: () => true,
+      getOpenSerialPort: () => first,
+      onDisconnected: a,
+    });
+    registerMeshcoreSerialDisconnectTarget({
+      isSerialConnected: () => true,
+      getOpenSerialPort: () => second,
+      onDisconnected: b,
+    });
+    routeSerialServiceDisconnect(first);
+    routeSerialServiceDisconnect(second);
+    expect(a).toHaveBeenCalledOnce();
+    expect(b).toHaveBeenCalledOnce();
   });
 
   it('skips targets that are not serial-connected', () => {
@@ -103,17 +140,18 @@ describe('serialDisconnectRouter', () => {
 
   it('debounces duplicate disconnect notifications within 500ms', () => {
     const onDisconnected = vi.fn();
+    const port = {} as SerialPort;
     registerMeshtasticSerialDisconnectTarget({
       isSerialConnected: () => true,
       onDisconnected,
     });
 
-    routeSerialServiceDisconnect({} as SerialPort);
-    routeSerialServiceDisconnect({} as SerialPort);
+    routeSerialServiceDisconnect(port);
+    routeSerialServiceDisconnect(port);
     expect(onDisconnected).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(500);
-    routeSerialServiceDisconnect({} as SerialPort);
+    routeSerialServiceDisconnect(port);
     expect(onDisconnected).toHaveBeenCalledTimes(2);
   });
 

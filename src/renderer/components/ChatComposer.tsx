@@ -1,5 +1,6 @@
 /* eslint-disable react-hooks/refs */
 import 'emoji-picker-element';
+import './meshcord/composer.css';
 
 import {
   ChevronDown,
@@ -8,6 +9,7 @@ import {
   Info,
   MapPin,
   Mic,
+  Paperclip,
   Send,
   Smile,
   TriangleAlert,
@@ -256,6 +258,9 @@ export interface ChatComposerProps {
   onVoiceMemo?: () => void;
   /** Extra compose action rendered in the action row, before the Send button. */
   actionSlot?: ReactNode;
+  /** The Meshcord workspace combines the field and actions into a single surface. */
+  presentation?: 'tabs' | 'conversation';
+  mediaControls?: ReactNode;
   className?: string;
   /**
    * When provided and returns true, ChatComposer clears the draft and skips split/send
@@ -328,6 +333,8 @@ export function ChatComposer({
   textareaRef,
   onVoiceMemo,
   actionSlot,
+  presentation = 'tabs',
+  mediaControls,
   className,
   onInterceptSend,
   useWireByteCount = false,
@@ -339,6 +346,11 @@ export function ChatComposer({
   allowScheduledSend = false,
 }: ChatComposerProps) {
   const { t } = useTranslation();
+  const workspace = presentation === 'conversation';
+  const [tray, setTray] = useState<'attachments' | 'tools' | null>(null);
+  const attachmentsId = useId();
+  const toolsId = useId();
+  const showTools = !workspace || tray === 'tools';
   const { addToast } = useToast();
   const iconTrigger = useIconTrigger();
   const capabilities = useRadioProvider(protocol);
@@ -1499,6 +1511,44 @@ export function ChatComposer({
     });
   })();
 
+  const packetCounter = showCounter && (
+    <div className="flex items-center justify-end gap-1 text-right text-xs">
+      <span
+        className={
+          limitStatus.phase === 'overMax'
+            ? 'text-red-400'
+            : limitStatus.phase === 'split' || counterAtLimit
+              ? 'text-orange-400'
+              : 'text-muted'
+        }
+      >
+        {counterMainText}
+      </span>
+      {limitStatus.phase === 'split' && (
+        <HelpTooltip text={t('chatPanel.composeLimit.splitHint')}>
+          <span
+            role="img"
+            className="text-muted inline-flex cursor-help select-none"
+            aria-label={t('chatPanel.composeLimit.splitHint')}
+          >
+            <Info aria-hidden className="h-3.5 w-3.5" size={14} />
+          </span>
+        </HelpTooltip>
+      )}
+      {singlePacketProtocol && limitStatus.phase === 'warn' && (
+        <HelpTooltip text={t('chatPanel.composeLimit.meshcoreSingleNotice.hint')}>
+          <span
+            role="img"
+            className="text-muted inline-flex cursor-help select-none"
+            aria-label={t('chatPanel.composeLimit.meshcoreSingleNotice.hint')}
+          >
+            <Info aria-hidden className="h-3.5 w-3.5" size={14} />
+          </span>
+        </HelpTooltip>
+      )}
+    </div>
+  );
+
   const counterLiveText =
     limitStatus.phase === 'split' || limitStatus.phase === 'overMax' ? counterMainText : undefined;
 
@@ -1578,9 +1628,51 @@ export function ChatComposer({
   const showMeshcoreGifButton =
     protocol === 'meshcore' && meshcoreOpenWireCompat && variant === 'chat';
   const showShareLocationButton = variant === 'chat' && typeof resolveShareLocation === 'function';
+  const hasAttachments = Boolean(mediaControls || showMeshcoreGifButton || showShareLocationButton);
+  const toolsLabel = showMacros
+    ? `${t('chatPanel.markdownToolbar')} · ${t('chatMacros.toolbarAria')}`
+    : t('chatPanel.markdownToolbar');
+
+  const attachmentActions = (
+    <>
+      {showMeshcoreGifButton && (
+        <HelpTooltip text={t('chatPanel.meshcoreGifButtonHint')}>
+          <button
+            type="button"
+            onClick={() => {
+              setShowGifModal(true);
+              setGifInput('');
+              setGifPreviewFailed(false);
+            }}
+            disabled={disabled || !isConnected}
+            aria-label={t('chatPanel.meshcoreGifButton')}
+            className={emojiButtonClass}
+          >
+            GIF
+          </button>
+        </HelpTooltip>
+      )}
+      {showShareLocationButton && (
+        <HelpTooltip text={t('chatPanel.shareLocationHint')}>
+          <button
+            type="button"
+            onClick={() => {
+              void handleShareLocation();
+            }}
+            disabled={disabled || (!isConnected && !allowOutbox) || sending}
+            aria-label={t('chatPanel.shareLocation')}
+            className={emojiButtonClass}
+          >
+            <MapPin aria-hidden className="h-4 w-4" trigger={iconTrigger} size={16} />
+            {workspace && t('chatPanel.shareLocation')}
+          </button>
+        </HelpTooltip>
+      )}
+    </>
+  );
 
   return (
-    <div className={className}>
+    <div className={className} data-meshcord-composer={workspace || undefined}>
       {isCascadiaChanDm?.() && (
         <details className="text-muted mb-1 text-xs">
           <summary className="hover:text-ink-100 w-fit cursor-pointer rounded px-1 py-1 focus-visible:outline">
@@ -1728,6 +1820,7 @@ export function ChatComposer({
 
       <span id={limitHintId} className="sr-only">
         {limitHintText}
+        {workspace && ` ${t('chatPanel.composeHint')}`}
       </span>
       {counterLiveText != null && (
         <span id={counterLiveId} className="sr-only" aria-live="polite" aria-atomic="true">
@@ -1735,8 +1828,23 @@ export function ChatComposer({
         </span>
       )}
 
-      <div className="flex min-w-0 items-end gap-2">
-        <div className="relative min-w-0 flex-1">
+      <div className={workspace ? 'meshcord-compose-row' : 'flex min-w-0 items-end gap-2'}>
+        {workspace && hasAttachments && (
+          <button
+            type="button"
+            className="meshcord-compose-tool"
+            title={t('chatPanel.attachment.attachAria')}
+            aria-label={t('chatPanel.attachment.attachAria')}
+            aria-controls={attachmentsId}
+            aria-expanded={tray === 'attachments'}
+            onClick={() => {
+              setTray(tray === 'attachments' ? null : 'attachments');
+            }}
+          >
+            <Paperclip aria-hidden size={18} />
+          </button>
+        )}
+        <div className="relative min-w-0 flex-1" data-compose-input={workspace || undefined}>
           {mentionQuery != null && mentionCandidates.length > 0 && (
             <MentionAutocomplete
               candidates={mentionCandidates}
@@ -1800,7 +1908,24 @@ export function ChatComposer({
             maxLength={suppressLimits ? undefined : maxInputLength}
           />
         </div>
-        <HelpTooltip text={t('chatPanel.insertEmoji')}>
+        {workspace && (
+          <button
+            type="button"
+            className="meshcord-compose-tool"
+            title={toolsLabel}
+            aria-label={toolsLabel}
+            aria-controls={toolsId}
+            aria-expanded={showTools}
+            onClick={() => {
+              setTray(showTools ? null : 'tools');
+            }}
+          >
+            <span aria-hidden className="text-base leading-none font-semibold tracking-tight">
+              Aa
+            </span>
+          </button>
+        )}
+        <HelpTooltip text={t('chatPanel.insertEmoji')} nonFocusableWrapper={workspace}>
           <button
             type="button"
             onMouseDown={(e) => {
@@ -1820,43 +1945,12 @@ export function ChatComposer({
             }}
             disabled={disabled || !isConnected}
             aria-label={t('chatPanel.emojiButton')}
-            className={emojiButtonClass}
+            className={workspace ? 'meshcord-compose-tool' : emojiButtonClass}
           >
             <Smile aria-hidden className="h-4 w-4" trigger={iconTrigger} size={16} />
           </button>
         </HelpTooltip>
-        {showMeshcoreGifButton && (
-          <HelpTooltip text={t('chatPanel.meshcoreGifButtonHint')}>
-            <button
-              type="button"
-              onClick={() => {
-                setShowGifModal(true);
-                setGifInput('');
-                setGifPreviewFailed(false);
-              }}
-              disabled={disabled || !isConnected}
-              aria-label={t('chatPanel.meshcoreGifButton')}
-              className={emojiButtonClass}
-            >
-              GIF
-            </button>
-          </HelpTooltip>
-        )}
-        {showShareLocationButton && (
-          <HelpTooltip text={t('chatPanel.shareLocationHint')}>
-            <button
-              type="button"
-              onClick={() => {
-                void handleShareLocation();
-              }}
-              disabled={disabled || (!isConnected && !allowOutbox) || sending}
-              aria-label={t('chatPanel.shareLocation')}
-              className={emojiButtonClass}
-            >
-              <MapPin aria-hidden className="h-4 w-4" trigger={iconTrigger} size={16} />
-            </button>
-          </HelpTooltip>
-        )}
+        {!workspace && attachmentActions}
         {actionSlot}
         {showSendSplit ? (
           <div className="flex items-center gap-1">
@@ -2175,64 +2269,51 @@ export function ChatComposer({
         )}
       </div>
 
-      <div className="mt-1 flex min-w-0 items-center gap-2">
-        <ChatMarkdownToolbar
-          onWrap={wrapMarkdownSelection}
-          disabled={disabled || (!isConnected && !allowOutbox)}
-        />
-        {/* The inline Small toolbar takes the leftover width; the hint keeps only its text width. */}
-        <div className={macroToolbarInline ? 'min-w-0' : 'min-w-0 flex-1'}>
-          {!showCounter && (
-            // Keyboard hint (Option B). Touch keyboards send with their own key, so it is hidden there.
-            <p
-              className={`text-label text-muted pointer-coarse:hidden ${macroToolbarInline ? 'truncate' : ''}`}
-            >
-              {t('chatPanel.composeHint')}
-            </p>
-          )}
-          {showCounter && (
-            <div className="flex items-center justify-end gap-1 text-right text-xs">
-              <span
-                className={
-                  limitStatus.phase === 'overMax'
-                    ? 'text-red-400'
-                    : limitStatus.phase === 'split' || counterAtLimit
-                      ? 'text-orange-400'
-                      : 'text-muted'
-                }
-              >
-                {counterMainText}
-              </span>
-              {limitStatus.phase === 'split' && (
-                <HelpTooltip text={t('chatPanel.composeLimit.splitHint')}>
-                  <span
-                    role="img"
-                    className="text-muted inline-flex cursor-help select-none"
-                    aria-label={t('chatPanel.composeLimit.splitHint')}
-                  >
-                    <Info aria-hidden className="h-3.5 w-3.5" size={14} />
-                  </span>
-                </HelpTooltip>
-              )}
-              {singlePacketProtocol && limitStatus.phase === 'warn' && (
-                <HelpTooltip text={t('chatPanel.composeLimit.meshcoreSingleNotice.hint')}>
-                  <span
-                    role="img"
-                    className="text-muted inline-flex cursor-help select-none"
-                    aria-label={t('chatPanel.composeLimit.meshcoreSingleNotice.hint')}
-                  >
-                    <Info aria-hidden className="h-3.5 w-3.5" size={14} />
-                  </span>
-                </HelpTooltip>
-              )}
-            </div>
+      {workspace && hasAttachments && (
+        <div id={attachmentsId} hidden={tray !== 'attachments'} className="meshcord-compose-tray">
+          {mediaControls}
+          {(showMeshcoreGifButton || showShareLocationButton) && (
+            <div className="flex flex-wrap gap-2">{attachmentActions}</div>
           )}
         </div>
-        {showMacros && (
-          <ChatMacroBar placement="inline" onApply={applyMacro} onEdit={openMacroDialog} />
+      )}
+      {workspace && packetCounter}
+      <div
+        id={workspace ? toolsId : undefined}
+        hidden={!showTools}
+        className={workspace ? 'meshcord-compose-tools' : undefined}
+      >
+        {showTools && (
+          <>
+            <div className="mt-1 flex min-w-0 items-center gap-2">
+              <ChatMarkdownToolbar
+                onWrap={wrapMarkdownSelection}
+                disabled={disabled || (!isConnected && !allowOutbox)}
+              />
+              <div className={macroToolbarInline ? 'min-w-0' : 'min-w-0 flex-1'}>
+                {!showCounter && (
+                  <p
+                    className={`text-label text-muted pointer-coarse:hidden ${macroToolbarInline ? 'truncate' : ''}`}
+                  >
+                    {t('chatPanel.composeHint')}
+                  </p>
+                )}
+                {!workspace && packetCounter}
+              </div>
+              {showMacros && !workspace && (
+                <ChatMacroBar placement="inline" onApply={applyMacro} onEdit={openMacroDialog} />
+              )}
+            </div>
+            {showMacros && (
+              <ChatMacroBar
+                placement={workspace ? 'workspace' : 'row'}
+                onApply={applyMacro}
+                onEdit={openMacroDialog}
+              />
+            )}
+          </>
         )}
       </div>
-      {showMacros && <ChatMacroBar placement="row" onApply={applyMacro} onEdit={openMacroDialog} />}
       {showMacros && macroDialogFocus !== null && (
         <EditMacrosDialog
           protocol={protocol}

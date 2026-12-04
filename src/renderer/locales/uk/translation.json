@@ -1,5 +1,6 @@
 {
   "meshcord": {
+    "workspaceActions": "дії в робочому просторі",
     "openInNetwork": "відкрити в мережі",
     "importProfile": "імпортувати профіль cascadia",
     "importing": "імпорт локального профілю…",
@@ -730,6 +731,7 @@
     "cancelReply": "Скасувати відповідь",
     "insertEmoji": "Вставте емодзі",
     "directMessage": "Пряме повідомлення {{name}}",
+    "composePlaceholderChannel": "Повідомлення в #{{name}}",
     "composePlaceholderDm": "DM до {{name}}…",
     "composePlaceholderConnectFirst": "Підключіться, щоб надсилати повідомлення",
     "composePlaceholderMqttOnly": "Введіть повідомлення (через MQTT)...",

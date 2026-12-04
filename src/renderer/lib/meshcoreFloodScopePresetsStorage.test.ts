@@ -8,6 +8,7 @@ import {
   MESHCORE_FLOOD_SCOPE_PRESETS_SETTING_KEY,
   rememberMeshcoreFloodScopePreset,
   removeMeshcoreFloodScopePreset,
+  resolveMeshcoreFloodScopePresets,
   sanitizeMeshcoreFloodScopePresets,
   saveMeshcoreFloodScopePresets,
 } from './meshcoreFloodScopePresetsStorage';
@@ -63,6 +64,13 @@ describe('meshcoreFloodScopePresetsStorage', () => {
     expect(
       sanitizeMeshcoreFloodScopePresets(['eu', '#eu', '', '#', 12, null, '  #Japan  ', ...many]),
     ).toEqual(['#eu', '#Japan', ...many.slice(0, MESHCORE_FLOOD_SCOPE_PRESETS_MAX - 2)]);
+  });
+
+  it('resolves the first-render presets without changing operator settings', () => {
+    const settings = Object.freeze({ meshcoreFloodScopeHashtag: 'berlin' });
+    localStorage.setItem(APP_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    expect(resolveMeshcoreFloodScopePresets(settings)).toEqual(['#berlin']);
+    expect(localStorage.getItem(APP_SETTINGS_STORAGE_KEY)).toBe(JSON.stringify(settings));
   });
 
   it('seeds from meshcoreFloodScopeHashtag when presets key is absent', () => {

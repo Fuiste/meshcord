@@ -110,6 +110,14 @@ linux:
 deb:
 rpm:
 win:
+  files:
+    # A platform matcher with only exclusions implicitly includes the entire project.
+    - package.json
+    # node-gyp-build loads build/Release/*.node or a vendor prebuild. MSBuild's other outputs record local paths.
+    - '!node_modules/classic-level/build/!(Release){,/**/*}'
+    - '!node_modules/classic-level/build/Release/!(*.node){,/**/*}'
+    - '!node_modules/classic-level/deps/{leveldb,snappy}/{Debug,Release}{,/**/*}'
+    - '!node_modules/classic-level/deps/{leveldb,snappy}/*.{vcxproj,vcxproj.filters}'
   target:
     - target: nsis
       arch:

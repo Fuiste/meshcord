@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 
+import { MESHCORE_UNKNOWN_SENDER_STUB_ID } from '@/renderer/lib/meshcoreUtils';
 import { resetTranslation } from '@/renderer/lib/translation/translationTestFixtures';
 import { disposeAiSummaries, useAiSummaryStore } from '@/renderer/stores/aiSummaryStore';
 import { formatIsoDate, formatIsoDateTime } from '@/shared/formatIsoDate';
@@ -7099,6 +7100,74 @@ describe('ChatPanel — Option B bubbles and toolbar', () => {
     const own = screen.getByText('mine').closest('[data-chat-message-key]');
     expect(own?.querySelector('[data-chat-avatar]')).toBeNull();
   });
+
+  it('groups a station’s nearby messages in the workspace and starts a new byline after silence', async () => {
+    const now = Date.now();
+    const messages = [
+      makeMsg({ sender_id: 2, sender_name: 'Alder', payload: 'first call', timestamp: now }),
+      makeMsg({
+        sender_id: 2,
+        sender_name: 'Alder',
+        payload: 'same station',
+        timestamp: now + 1_000,
+      }),
+      makeMsg({
+        sender_id: 2,
+        sender_name: 'Alder',
+        payload: 'later call',
+        timestamp: now + 600_000,
+      }),
+      makeMsg({ sender_id: 1, sender_name: 'Me', payload: 'copy', timestamp: now + 601_000 }),
+    ];
+    const { container } = render(
+      <ToastProvider>
+        <ChatPanel {...baseProps} presentation="conversation" messages={messages} />
+      </ToastProvider>,
+    );
+    await screen.findByText('later call');
+    expect(
+      Array.from(container.querySelectorAll('[data-chat-avatar]'), (el) =>
+        el.getAttribute('data-chat-avatar'),
+      ),
+    ).toEqual(['sender', 'spacer', 'sender', 'sender']);
+    expect(
+      screen
+        .getByText('copy')
+        .closest('[data-chat-message-key]')
+        ?.querySelector('[data-local-station]'),
+    ).toBeTruthy();
+  });
+
+  it.each([0, MESHCORE_UNKNOWN_SENDER_STUB_ID])(
+    'keeps unidentified packets separately attributed (sender %d)',
+    async (sender_id) => {
+      const now = Date.now();
+      const { container } = render(
+        <ToastProvider>
+          <ChatPanel
+            {...baseProps}
+            presentation="conversation"
+            messages={[
+              makeMsg({
+                sender_id,
+                sender_name: 'Unknown',
+                payload: 'first signal',
+                timestamp: now,
+              }),
+              makeMsg({
+                sender_id,
+                sender_name: 'Unknown',
+                payload: 'second signal',
+                timestamp: now + 1_000,
+              }),
+            ]}
+          />
+        </ToastProvider>,
+      );
+      await screen.findByText('second signal');
+      expect(container.querySelectorAll('[data-chat-avatar="sender"]')).toHaveLength(2);
+    },
+  );
 
   it('shows the leading emoji of a sender name in the avatar instead of initials', async () => {
     const { container } = render(

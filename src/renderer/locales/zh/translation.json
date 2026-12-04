@@ -1,5 +1,6 @@
 {
   "meshcord": {
+    "workspaceActions": "工作区操作",
     "openInNetwork": "在网络中打开",
     "importProfile": "导入 cascadia 配置",
     "importing": "正在导入本地配置…",
@@ -712,6 +713,7 @@
     "cancelReply": "取消回复",
     "insertEmoji": "插入表情符号",
     "directMessage": "私信{{name}}",
+    "composePlaceholderChannel": "向 #{{name}} 发送消息",
     "composePlaceholderDm": "给 {{name}} 发私信…",
     "composePlaceholderConnectFirst": "连接以发送消息",
     "composePlaceholderMqttOnly": "输入消息（通过MQTT ） …",

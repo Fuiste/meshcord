@@ -85,8 +85,8 @@ function rootRemPx(): number {
 }
 
 export interface ChatMacroBarProps {
-  /** `inline` sits on the hint row (collapsed chip or Small bar); `row` is the full Medium/Large row. */
-  placement: 'inline' | 'row';
+  /** The workspace wraps all slots on a dedicated line. Tabbed layouts share space with the hint. */
+  placement: 'inline' | 'row' | 'workspace';
   onApply: (index: number) => void;
   onEdit: (focusIndex: number) => void;
 }
@@ -101,9 +101,8 @@ export function ChatMacroBar({ placement, onApply, onEdit }: ChatMacroBarProps) 
   const setCollapsed = useChatMacrosStore((s) => s.setCollapsed);
   const size = resolveChatMacroSize(storedSize);
 
-  const ownsPlacement =
-    collapsed || size === 'small' ? placement === 'inline' : placement === 'row';
-  if (!ownsPlacement) return null;
+  const tabPlacement = collapsed || size === 'small' ? 'inline' : 'row';
+  if (placement !== 'workspace' && placement !== tabPlacement) return null;
 
   if (collapsed) {
     return (
@@ -139,7 +138,7 @@ export function ChatMacroBar({ placement, onApply, onEdit }: ChatMacroBarProps) 
 
 interface MacroToolbarProps {
   size: ChatMacroSize;
-  placement: 'inline' | 'row';
+  placement: ChatMacroBarProps['placement'];
   slots: ChatMacroSlot[];
   lastUsedIndex: number | null;
   onApply: (index: number) => void;
@@ -165,6 +164,7 @@ function MacroToolbar({
   const moreWrapRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
+    if (placement === 'workspace') return;
     const el = containerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver((entries) => {
@@ -175,7 +175,7 @@ function MacroToolbar({
     return () => {
       observer.disconnect();
     };
-  }, []);
+  }, [placement]);
 
   useEffect(() => {
     if (!moreOpen) return;
@@ -194,7 +194,10 @@ function MacroToolbar({
     };
   }, [moreOpen]);
 
-  const visibleCount = computeVisibleMacroCount(widthPx, size, rootRemPx());
+  const visibleCount =
+    placement === 'workspace'
+      ? CHAT_MACRO_SLOT_COUNT
+      : computeVisibleMacroCount(widthPx, size, rootRemPx());
   const indices = Array.from({ length: CHAT_MACRO_SLOT_COUNT }, (_, i) => i);
   const visible = indices.slice(0, visibleCount);
   const overflow = indices.slice(visibleCount);
@@ -208,7 +211,11 @@ function MacroToolbar({
       ref={containerRef}
       role="toolbar"
       aria-label={t('chatMacros.toolbarAria')}
-      className={`flex min-w-0 items-center gap-1 ${fill ? 'mt-2 w-full' : 'flex-1 justify-end'}`}
+      className={
+        placement === 'workspace'
+          ? 'meshcord-macro-strip'
+          : `flex min-w-0 items-center gap-1 ${fill ? 'mt-2 w-full' : 'flex-1 justify-end'}`
+      }
     >
       {visible.map((index) => (
         <MacroButton

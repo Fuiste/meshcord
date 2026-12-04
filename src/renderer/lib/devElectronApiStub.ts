@@ -523,6 +523,9 @@ export function createDevElectronApiStub(): typeof window.electronAPI {
     flasher: {
       saveFirmwareBackup: async () => ({ saved: false }),
     },
+    deepLink: {
+      onOpenUrl: noopUnsub,
+    },
     support: {
       exportBundle: async () => null,
     },

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import type { ChatPanelProps } from '../components/ChatPanel';
 import ChatSurface from '../components/ChatSurface';
@@ -61,7 +61,9 @@ export default function ChatRoute({
   const self = useMeshcordSelf(session);
   const ownNodeIds = useMemo(() => Array.from(self.ids), [self]);
   const settings = useMeshcordOperatorSettings();
-  const [scopePresets, setScopePresets] = useState(loadMeshcoreFloodScopePresets);
+  useEffect(() => {
+    loadMeshcoreFloodScopePresets();
+  }, []);
   const onSend: ChatPanelProps['onSend'] = (text, channel, destination, reply) =>
     runChatCommand((commands) =>
       commands.send(
@@ -136,9 +138,9 @@ export default function ChatRoute({
         meshcoreChatMessageRoute(message, runtime.rawPackets, runtime.channels)
       }
       meshcoreFloodScopeHashtag={settings.meshcoreFloodScopeHashtag}
-      meshcoreFloodScopePresets={scopePresets}
+      meshcoreFloodScopePresets={settings.meshcoreFloodScopePresets}
       onRememberMeshcoreFloodScopePreset={(hashtag) => {
-        setScopePresets(rememberMeshcoreFloodScopePreset(loadMeshcoreFloodScopePresets(), hashtag));
+        rememberMeshcoreFloodScopePreset(loadMeshcoreFloodScopePresets(), hashtag);
       }}
       applyMeshcoreFloodScopeHashtag={runtime.applyMeshcoreFloodScopeHashtag}
       resolveShareLocation={

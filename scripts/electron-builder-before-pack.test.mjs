@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { FileMatcher } from 'app-builder-lib/out/fileMatcher.js';
+import {
+  FileMatcher,
+  getMainFileMatchers,
+  getNodeModuleFileMatcher,
+} from 'app-builder-lib/out/fileMatcher.js';
+import { doMergeConfigs } from 'app-builder-lib/out/util/config/config.js';
 import yaml from 'js-yaml';
 import path from 'path';
 import {
@@ -10,7 +15,7 @@ import {
   stagedSidecarPath,
 } from './reticulum-sidecar-staging.mjs';
 
-const projectRoot = '/repo/mesh-client';
+const projectRoot = path.resolve('/repo/mesh-client');
 
 describe('reticulum-sidecar-staging', () => {
   it('maps electron-builder Arch enum to staging keys', () => {
@@ -92,5 +97,45 @@ describe('packaged sidecar resources', () => {
         expect(filter(path.join(staged, 'RESOLVED_SHAS.txt'), file)).toBe(false);
       }
     }
+  });
+});
+
+describe('windows native addon packaging', () => {
+  it('includes native bindings and excludes local MSBuild intermediates', () => {
+    const config = doMergeConfigs([yaml.load(readFileSync('electron-builder.yml', 'utf8'))]);
+    const info = {
+      projectDir: projectRoot,
+      buildResourcesDir: config.directories.buildResources,
+      debugLogger: { isEnabled: false },
+      config,
+    };
+    const destination = path.resolve('/bundle');
+    const args = [projectRoot, destination, (v) => v, config.win];
+    const filters = getMainFileMatchers(
+      ...args,
+      { info },
+      path.join(projectRoot, config.directories.output),
+      false,
+    ).map((matcher) => matcher.createFilter());
+    const inApp = (file) =>
+      filters.some((filter) => filter(path.join(projectRoot, file), { isDirectory: () => false }));
+    expect(inApp('dist/renderer/index.html')).toBe(true);
+    expect(inApp('dist-electron/main/index.js')).toBe(true);
+    expect(inApp('src/renderer/index.tsx')).toBe(false);
+    expect(inApp('.npmrc')).toBe(false);
+
+    const filter = getNodeModuleFileMatcher(...args, info).createFilter();
+    const matched = (relative, directory = false) =>
+      filter(path.join(projectRoot, 'node_modules/classic-level', relative), {
+        isDirectory: () => directory,
+      });
+    expect(matched('build/Release', true)).toBe(true);
+    expect(matched('build/Release/classic_level.node')).toBe(true);
+    expect(matched('prebuilds/win32-x64/classic-level.node')).toBe(true);
+    expect(matched('build/binding.sln')).toBe(false);
+    expect(matched('build/Release/leveldb.lib')).toBe(false);
+    expect(matched('build/Release/obj', true)).toBe(false);
+    expect(matched('deps/leveldb/Release', true)).toBe(false);
+    expect(matched('deps/snappy/snappy.vcxproj.filters')).toBe(false);
   });
 });

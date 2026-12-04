@@ -19,7 +19,7 @@ import { ConfirmModal } from '../ConfirmModal';
  * off, and asks first while a link is up, a MAYDAY or URGENT incident is open, or an emergency
  * message is still waiting to send.
  */
-export function QuitButton() {
+export function QuitButton({ showLabel = false }: { showLabel?: boolean }) {
   const { t } = useTranslation();
   const linkUp = useConnectionStore(selectAnyLinkUp);
   const [risks, setRisks] = useState<QuitRisks | null>(null);
@@ -50,9 +50,10 @@ export function QuitButton() {
         }}
         aria-label={label}
         title={label}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-red-400 transition-colors hover:bg-red-950/40 hover:text-red-300"
+        className={`flex h-8 shrink-0 items-center rounded-lg text-red-400 transition-colors hover:bg-red-950/40 hover:text-red-300 ${showLabel ? 'w-full gap-2 px-2 text-xs' : 'w-8 justify-center'}`}
       >
         <LogOut aria-hidden className={ICON_MD} size={16} />
+        {showLabel && label}
       </button>
       {risks && (
         <ConfirmModal

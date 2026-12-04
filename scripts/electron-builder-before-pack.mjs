@@ -53,6 +53,12 @@ export default async function beforePack(context) {
     throw new Error(`[beforePack] Unsupported electronPlatformName: ${platform}`);
   }
 
+  if (platform === 'win32') {
+    // MSVC otherwise embeds the absolute workspace path to its PDB in the native addon.
+    const flag = '/PDBALTPATH:%_PDB%';
+    const flags = process.env._LINK_ ?? '';
+    if (!flags.split(/\s+/).includes(flag)) process.env._LINK_ = (flags + ' ' + flag).trim();
+  }
   stageOptionalAiHelper(projectRoot, platform);
 
   const stagedPath = resolveStagedSidecarPathForPackContext(projectRoot, platform, context.arch);

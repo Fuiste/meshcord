@@ -25,7 +25,7 @@ function computeMenuPosition(button: HTMLButtonElement): MenuPosition {
   };
 }
 
-export default function LanguageSelector() {
+export default function LanguageSelector({ showLabel = false }: { showLabel?: boolean }) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<MenuPosition | null>(null);
@@ -38,6 +38,14 @@ export default function LanguageSelector() {
     setIsOpen(false);
     setMenuPos(null);
   };
+
+  useEffect(() => {
+    if (isOpen) {
+      menuRef.current
+        ?.querySelector<HTMLButtonElement>('[aria-selected="true"] button')
+        ?.focus({ preventScroll: true });
+    }
+  }, [isOpen]);
 
   // Reconcile DB locale with current i18n locale on mount
   useEffect(() => {
@@ -55,19 +63,22 @@ export default function LanguageSelector() {
     })();
   }, []);
 
-  // Close dropdown on outside click (button + portaled menu)
+  // Keep the button and its portaled menu together for pointer and keyboard navigation.
   useEffect(() => {
     if (!isOpen) return;
-    const handleMouseDown = (e: MouseEvent) => {
-      const target = e.target as Node;
+    const closeOutside = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
       if (containerRef.current?.contains(target) || menuRef.current?.contains(target)) {
         return;
       }
       closeMenu();
     };
-    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('mousedown', closeOutside);
+    document.addEventListener('focusin', closeOutside);
     return () => {
-      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('mousedown', closeOutside);
+      document.removeEventListener('focusin', closeOutside);
     };
   }, [isOpen]);
 
@@ -116,6 +127,13 @@ export default function LanguageSelector() {
             ref={menuRef}
             role="listbox"
             aria-label={t('aria.languageSelector')}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape') return;
+              event.preventDefault();
+              event.stopPropagation();
+              closeMenu();
+              buttonRef.current?.focus();
+            }}
             style={{
               position: 'fixed',
               top: menuPos.top,
@@ -129,6 +147,7 @@ export default function LanguageSelector() {
                   type="button"
                   onClick={() => {
                     handleSelect(code);
+                    buttonRef.current?.focus();
                   }}
                   className={`w-full px-3 py-1.5 text-start text-xs transition-colors ${
                     i18n.language === code
@@ -164,7 +183,7 @@ export default function LanguageSelector() {
           }
           setIsOpen(true);
         }}
-        className={`flex items-center gap-1 rounded-lg p-1.5 text-xs transition-all ${
+        className={`flex items-center rounded-lg text-xs transition-all ${showLabel ? 'min-h-8 w-full gap-2 px-2' : 'gap-1 p-1.5'} ${
           isOpen
             ? 'bg-secondary-dark text-ink-100 ring-1 ring-cyan-400/50'
             : 'text-muted hover:bg-secondary-dark hover:text-ink-200'
@@ -178,6 +197,7 @@ export default function LanguageSelector() {
           trigger={parentTrigger}
           size={16}
         />
+        {showLabel && t('aria.languageSelector')}
       </button>
       {menu}
     </div>

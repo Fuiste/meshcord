@@ -1,5 +1,6 @@
 {
   "meshcord": {
+    "workspaceActions": "작업 공간 작업",
     "openInNetwork": "네트워크에서 열기",
     "importProfile": "cascadia 프로필 가져오기",
     "importing": "로컬 프로필을 가져오는 중…",
@@ -712,6 +713,7 @@
     "cancelReply": "답장 취소",
     "insertEmoji": "이모티콘 삽입",
     "directMessage": "쪽지 {{name}}",
+    "composePlaceholderChannel": "#{{name}}에 메시지 보내기",
     "composePlaceholderDm": "{{name}}번으로 DM…",
     "composePlaceholderConnectFirst": "메시지를 보내려면 연결하세요.",
     "composePlaceholderMqttOnly": "메시지를 입력하세요(MQTT를 통해)…",

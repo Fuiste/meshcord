@@ -82,13 +82,15 @@ export function FloodRetryLine({
     }
   };
   return (
-    <div className="flex flex-wrap items-center gap-2 text-xs">
-      <span aria-live="polite">{evidence[last.outcome]}</span>
+    <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs">
+      <span aria-live="polite" className="text-ink-300">
+        {evidence[last.outcome]}
+      </span>
       {last.outcome === 'quiet' && !history.some((row) => row.outcome === 'heard') && (
         <button
           type="button"
           disabled={!connected || working || currentChannelFingerprint !== last.channelFingerprint}
-          className="rounded border border-amber-500/60 px-2 py-1 text-amber-300 disabled:opacity-50"
+          className="border-status-warning/60 text-ink-100 hover:bg-sidebar-active-bg rounded border px-2 py-1 font-medium disabled:opacity-50"
           onClick={(event) => {
             event.stopPropagation();
             void retry();
@@ -98,15 +100,17 @@ export function FloodRetryLine({
         </button>
       )}
       <details>
-        <summary className="cursor-pointer">attempt {last.sequence}</summary>
-        <ol>
+        <summary className="text-muted hover:text-ink-100 cursor-pointer rounded">
+          attempt {last.sequence}
+        </summary>
+        <ol className="border-ink-700 mt-1 space-y-1 border-s-2 ps-2">
           {history.map((attempt) => (
             <li key={attempt.sequence}>
               attempt {attempt.sequence} · {evidence[attempt.outcome]}
             </li>
           ))}
         </ol>
-        <span>recipient delivery unknown</span>
+        <span className="text-muted mt-1 block">recipient delivery unknown</span>
       </details>
       {error && (
         <span role="alert" className="text-orange-400">

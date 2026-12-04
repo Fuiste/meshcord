@@ -15,8 +15,8 @@ export interface SerialDisconnectTarget {
 
 const serialDisconnectTargets = new Map<MeshProtocol, SerialDisconnectTarget | null>();
 
-/** Debounce duplicate per-port + global service disconnect notifications. */
-let lastSerialDisconnectNotifyAt = 0;
+/** Debounce repeated service events for the same port without masking a second radio's unplug. */
+const lastDisconnectByPort = new WeakMap<SerialPort, number>();
 const SERIAL_DISCONNECT_DEBOUNCE_MS = 500;
 
 export function registerSerialDisconnectTarget(
@@ -51,23 +51,26 @@ export function getRegisteredSerialDisconnectTargets(): ReadonlyMap<
 }
 
 export function routeSerialServiceDisconnect(port: SerialPort): void {
-  if (!serialPortMatchesPersistedIdentity(port)) return;
   const now = Date.now();
-  if (now - lastSerialDisconnectNotifyAt < SERIAL_DISCONNECT_DEBOUNCE_MS) return;
+  const previous = lastDisconnectByPort.get(port);
+  if (previous !== undefined && now - previous < SERIAL_DISCONNECT_DEBOUNCE_MS) return;
 
-  const tryNotify = (target: SerialDisconnectTarget | null | undefined) => {
-    if (!target?.isSerialConnected()) return false;
-    lastSerialDisconnectNotifyAt = now;
-    target.onDisconnected();
-    return true;
-  };
-
-  for (const target of serialDisconnectTargets.values()) {
-    const open = target?.getOpenSerialPort?.() ?? null;
-    if (open != null && open === port && tryNotify(target)) return;
+  const active = [...serialDisconnectTargets.values()]
+    .filter((target): target is SerialDisconnectTarget => target?.isSerialConnected() === true)
+    .map((target) => ({ target, open: target.getOpenSerialPort?.() }));
+  let owner = active.find(({ open }) => open === port);
+  // A saved identity can identify a lone session whose driver hides its port.
+  // Shared VID/PID, multiple sessions, or a known different live port cannot.
+  if (
+    !owner &&
+    active.length === 1 &&
+    !active[0].open &&
+    serialPortMatchesPersistedIdentity(port)
+  ) {
+    owner = active[0];
   }
-
-  for (const target of serialDisconnectTargets.values()) {
-    if (tryNotify(target)) return;
+  if (owner) {
+    lastDisconnectByPort.set(port, now);
+    owner.target.onDisconnected();
   }
 }

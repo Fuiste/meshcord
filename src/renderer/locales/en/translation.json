@@ -1,5 +1,6 @@
 {
   "meshcord": {
+    "workspaceActions": "workspace actions",
     "openInNetwork": "open in network",
     "importProfile": "import cascadia profile",
     "importing": "importing your local profile…",
@@ -1028,6 +1029,7 @@
     "meshcoreGifSend": "Send GIF",
     "meshcoreGifInvalid": "Enter a valid Giphy URL or GIF id.",
     "directMessage": "Direct message {{name}}",
+    "composePlaceholderChannel": "Message #{{name}}",
     "composePlaceholderDm": "DM to {{name}}…",
     "composePlaceholderConnectFirst": "Connect to send messages",
     "composePlaceholderMqttOnly": "Type a message (via MQTT)…",

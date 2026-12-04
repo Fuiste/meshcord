@@ -1,5 +1,6 @@
 {
   "meshcord": {
+    "workspaceActions": "werkruimteacties",
     "openInNetwork": "openen in netwerk",
     "importProfile": "cascadia-profiel importeren",
     "importing": "lokaal profiel importeren…",
@@ -711,6 +712,7 @@
     "cancelReply": "Antwoord annuleren",
     "insertEmoji": "Emoji invoegen",
     "directMessage": "Direct bericht {{name}}",
+    "composePlaceholderChannel": "Bericht aan #{{name}}",
     "composePlaceholderDm": "DM naar {{name}}…",
     "composePlaceholderConnectFirst": "Maak verbinding om berichten te verzenden",
     "composePlaceholderMqttOnly": "Typ een bericht (via MQTT)…",

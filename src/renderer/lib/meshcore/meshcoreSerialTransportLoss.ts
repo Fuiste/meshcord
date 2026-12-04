@@ -12,9 +12,12 @@ export const isWebSerialTransportLostError = isMeshtasticTransportLostError;
 
 /** Resolve underlying Web Serial port from a MeshCore WebSerialConnection handle. */
 export function getSerialPortFromMeshcoreConnection(conn: unknown): SerialPort | null {
-  const candidate = conn as { port?: SerialPort; connection?: SerialPort };
+  const candidate = conn as { serialPort?: SerialPort; port?: SerialPort; connection?: SerialPort };
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Runtime callers may pass null or undefined handles.
   if (!candidate) return null;
+  if (candidate.serialPort && typeof candidate.serialPort.close === 'function') {
+    return candidate.serialPort;
+  }
   if (candidate.port && typeof candidate.port.close === 'function') {
     return candidate.port;
   }

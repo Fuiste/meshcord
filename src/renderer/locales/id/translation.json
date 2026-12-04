@@ -1,5 +1,6 @@
 {
   "meshcord": {
+    "workspaceActions": "tindakan ruang kerja",
     "openInNetwork": "buka di jaringan",
     "importProfile": "impor profil cascadia",
     "importing": "mengimpor profil lokal…",
@@ -712,6 +713,7 @@
     "cancelReply": "Batalkan balasan",
     "insertEmoji": "Masukkan emoji",
     "directMessage": "Pesan langsung {{name}}",
+    "composePlaceholderChannel": "Kirim pesan ke #{{name}}",
     "composePlaceholderDm": "DM ke {{name}}…",
     "composePlaceholderConnectFirst": "Hubungkan untuk mengirim pesan",
     "composePlaceholderMqttOnly": "Ketik pesan (melalui MQTT)…",

@@ -6,52 +6,64 @@ import { errLikeToLogString } from '@/renderer/lib/errLikeToLogString';
 
 import { HelpTooltip } from '../HelpTooltip';
 import { useToast } from '../Toast';
-import { IconButton } from '../ui/Button';
+import { Button, IconButton } from '../ui/Button';
 
 export function RadioChatSyncButton({
   onSync,
   disabled,
   feedback = 'inline',
+  showLabel = false,
 }: {
   onSync: () => Promise<void>;
   disabled: boolean;
   feedback?: 'inline' | 'toast';
+  showLabel?: boolean;
 }) {
   const { t } = useTranslation();
   const { addToast } = useToast();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<'done' | 'failed' | null>(null);
+  const label = t(busy ? 'radioChatSync.busy' : 'radioChatSync.sync');
+  const buttonProps = {
+    'aria-label': label,
+    'aria-busy': busy,
+    title: '',
+    disabled: disabled || busy,
+    icon: <RefreshCw aria-hidden size={16} className={busy ? 'animate-spin' : ''} />,
+    onClick: () => {
+      setBusy(true);
+      setResult(null);
+      void onSync()
+        .then(() => {
+          if (feedback === 'toast') addToast(t('radioChatSync.done'), 'success');
+          setResult('done');
+        })
+        .catch((error: unknown) => {
+          console.warn('mcL0629 [RadioChatSyncButton] sync failed ' + errLikeToLogString(error));
+          if (feedback === 'toast') addToast(t('radioChatSync.failed'), 'error');
+          setResult('failed');
+        })
+        .finally(() => {
+          setBusy(false);
+        });
+    },
+  };
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1">
-      <HelpTooltip text={t(busy ? 'radioChatSync.busy' : 'radioChatSync.sync')} nonFocusableWrapper>
-        <IconButton
+      {showLabel ? (
+        <Button
+          {...buttonProps}
+          variant="ghost"
           size="sm"
-          aria-label={t(busy ? 'radioChatSync.busy' : 'radioChatSync.sync')}
-          title=""
-          disabled={disabled || busy}
-          aria-busy={busy}
-          icon={<RefreshCw aria-hidden size={16} className={busy ? 'animate-spin' : ''} />}
-          onClick={() => {
-            setBusy(true);
-            setResult(null);
-            void onSync()
-              .then(() => {
-                if (feedback === 'toast') addToast(t('radioChatSync.done'), 'success');
-                setResult('done');
-              })
-              .catch((error: unknown) => {
-                console.warn(
-                  'mcL0629 [RadioChatSyncButton] sync failed ' + errLikeToLogString(error),
-                );
-                if (feedback === 'toast') addToast(t('radioChatSync.failed'), 'error');
-                setResult('failed');
-              })
-              .finally(() => {
-                setBusy(false);
-              });
-          }}
-        />
-      </HelpTooltip>
+          className="w-full justify-start! gap-2 px-2! text-xs"
+        >
+          {label}
+        </Button>
+      ) : (
+        <HelpTooltip text={label} nonFocusableWrapper>
+          <IconButton {...buttonProps} size="sm" />
+        </HelpTooltip>
+      )}
       {result && (
         <span
           role={result === 'failed' ? 'alert' : 'status'}

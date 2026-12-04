@@ -1,5 +1,6 @@
 {
   "meshcord": {
+    "workspaceActions": "azioni dell’area di lavoro",
     "openInNetwork": "apri nella rete",
     "importProfile": "importa profilo cascadia",
     "importing": "importazione del profilo locale…",
@@ -711,6 +712,7 @@
     "cancelReply": "Annulla risposta",
     "insertEmoji": "Inserisci emoji",
     "directMessage": "Messaggio diretto {{name}}",
+    "composePlaceholderChannel": "Scrivi in #{{name}}",
     "composePlaceholderDm": "Da DM a {{name}}…",
     "composePlaceholderConnectFirst": "Connettiti per inviare messaggi",
     "composePlaceholderMqttOnly": "Digita un messaggio (tramite MQTT)...",

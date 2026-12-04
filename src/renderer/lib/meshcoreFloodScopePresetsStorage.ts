@@ -45,12 +45,8 @@ function readAppSettingsRecord(parseContext: string): Record<string, unknown> {
   return parseStoredJson<Record<string, unknown>>(getAppSettingsRaw(), parseContext) ?? {};
 }
 
-/**
- * Load saved quick-picks. When the presets key is absent, seed once from
- * `meshcoreFloodScopeHashtag` (if valid) and persist the result.
- */
-export function loadMeshcoreFloodScopePresets(): string[] {
-  const settings = readAppSettingsRecord('loadMeshcoreFloodScopePresets');
+/** Resolve the visible quick-picks without publishing a settings change during render. */
+export function resolveMeshcoreFloodScopePresets(settings: Record<string, unknown>): string[] {
   if (Object.hasOwn(settings, MESHCORE_FLOOD_SCOPE_PRESETS_SETTING_KEY)) {
     return sanitizeMeshcoreFloodScopePresets(settings[MESHCORE_FLOOD_SCOPE_PRESETS_SETTING_KEY]);
   }
@@ -59,7 +55,14 @@ export function loadMeshcoreFloodScopePresets(): string[] {
     typeof settings.meshcoreFloodScopeHashtag === 'string'
       ? settings.meshcoreFloodScopeHashtag
       : '';
-  const seeded = sanitizeMeshcoreFloodScopePresets(seedRaw ? [seedRaw] : []);
+  return sanitizeMeshcoreFloodScopePresets(seedRaw ? [seedRaw] : []);
+}
+
+/** Persist the initial quick-picks once, including an empty seed, for existing profiles. */
+export function loadMeshcoreFloodScopePresets(): string[] {
+  const settings = readAppSettingsRecord('loadMeshcoreFloodScopePresets');
+  const seeded = resolveMeshcoreFloodScopePresets(settings);
+  if (Object.hasOwn(settings, MESHCORE_FLOOD_SCOPE_PRESETS_SETTING_KEY)) return seeded;
   // Persist empty or seeded list so subsequent loads skip re-seeding.
   mergeAppSetting(
     MESHCORE_FLOOD_SCOPE_PRESETS_SETTING_KEY,

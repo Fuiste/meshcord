@@ -1,5 +1,6 @@
 {
   "meshcord": {
+    "workspaceActions": "arbeitsbereichsaktionen",
     "openInNetwork": "im netzwerk öffnen",
     "importProfile": "cascadia-profil importieren",
     "importing": "lokales profil wird importiert…",
@@ -711,6 +712,7 @@
     "cancelReply": "Antwort abbrechen",
     "insertEmoji": "Emoji einfügen",
     "directMessage": "Direktnachricht {{name}}",
+    "composePlaceholderChannel": "Nachricht an #{{name}}",
     "composePlaceholderDm": "DM an {{name}}…",
     "composePlaceholderConnectFirst": "Verbinden, um Nachrichten zu senden",
     "composePlaceholderMqttOnly": "Geben Sie eine Nachricht ein (über MQTT)…",

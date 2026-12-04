@@ -29,6 +29,15 @@ export const destinations = {
   App: 'App',
 } as const;
 
+/** Open the language-independent actions disclosure from any workspace. */
+export async function openWorkspaceActions(page: Page) {
+  const trigger = page.locator('[data-workspace-actions]');
+  if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
+  const actions = page.locator('[data-workspace-actions-panel]');
+  await expect(actions).toBeVisible();
+  return actions;
+}
+
 export async function openTool(page: Page, slot: keyof typeof destinations) {
   await page.getByRole('button', { name: 'all tools', exact: true }).click();
   const launcher = page.locator('[data-panel-launcher]');
