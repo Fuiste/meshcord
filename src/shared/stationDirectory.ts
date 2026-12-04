@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 
-const key = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
-const id = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/));
+const key = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u));
+const id = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/u));
 const unit = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 }));
 const revision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 const name = Schema.NonEmptyString.check(Schema.isMaxLength(64));

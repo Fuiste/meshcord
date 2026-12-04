@@ -90,6 +90,7 @@ export const StationHistory = Schema.Struct({
       conversation_id: Schema.String,
       sender: Schema.String,
       text: Schema.String,
+      channel_scope: Schema.optional(Schema.String),
       timestamp: Schema.Finite,
       direction: Schema.Literals(['inbound', 'outbound']),
       latest_attempt: Schema.NullOr(

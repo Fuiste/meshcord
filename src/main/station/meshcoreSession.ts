@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { Effect, type Scope } from 'effect';
 
 import type { ContactPermission } from '../../shared/stationRadioAccess';
+import { companionScope } from './channelScope';
 import { setContactPermission } from './contactPermissions';
 import { asMeshcoreError, MeshcoreCompanionError, MeshcoreLink } from './meshcoreByteLink';
 import {
@@ -44,6 +45,7 @@ export interface MeshcoreStationRxLog {
 }
 
 export interface MeshcoreHandlers {
+  readonly onScopeOverride?: (radio: string, pending: boolean) => Promise<void>;
   readonly onRotationGuard?: (radio: string, slot: number, guarded: boolean) => Promise<void>;
   readonly onUnassignedData?: (event: {
     radioId: string;
@@ -83,7 +85,9 @@ export interface MeshcoreSession extends ReturnType<typeof meshcoreMediaTranspor
     fingerprint: string,
     text: string,
     timestampSeconds: number,
+    channelScope?: string,
   ): Promise<void>;
+  restoreChannelScope(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -242,6 +246,11 @@ export async function connectMeshcoreTransport(
     const { radioId } = self;
     ownerId = radioId;
     const { channels, secrets, firmwareVersion, capacity } = await discoverChannels(link);
+    const scope = companionScope(
+      link,
+      firmwareVersion,
+      (pending) => handlers.onScopeOverride?.(radioId, pending) ?? Promise.resolve(),
+    );
     const settings = radioAdmin(
       link,
       radioId,
@@ -349,7 +358,8 @@ export async function connectMeshcoreTransport(
           });
         return meshcoreSentGroupDigest(secret, self.name, text, timestampSeconds);
       },
-      async sendChannel(slot, fingerprint, text, timestampSeconds) {
+      restoreChannelScope: scope.restore,
+      async sendChannel(slot, fingerprint, text, timestampSeconds, channelScope) {
         verify(slot, fingerprint);
         const packet = prepare(slot, text, timestampSeconds);
         await link.serialize(async () => {
@@ -359,7 +369,9 @@ export async function connectMeshcoreTransport(
               code: 'rejected',
               message: 'MeshCore channel changed before send',
             });
-          await link.request(packet, (code) => code === response.ok, true);
+          await scope.sending(channelScope, async () => {
+            await link.request(packet, (code) => code === response.ok, true);
+          });
         });
       },
       close() {

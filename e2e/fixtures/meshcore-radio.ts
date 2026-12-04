@@ -5,6 +5,10 @@ import { createServer, type Socket } from 'node:net';
 export async function startMeshcoreRadio(selfId = 171) {
   const sockets = new Set<Socket>();
   const commands: number[] = [];
+  const sentScopes: string[] = [];
+  let transientScope = 'default',
+    dropScopeReset = false,
+    denyScope = false;
   const channelSends: { channel: number; timestamp: number; text: string }[] = [];
   const directSends: { prefix: string; text: string }[] = [];
   const chatContacts = new Map<string, string>();
@@ -402,11 +406,30 @@ export async function startMeshcoreRadio(selfId = 171) {
           send(Buffer.concat([Buffer.from([6, 0]), u32(directSends.length), u32(2000)]));
           break;
         case 3:
+          sentScopes.push(transientScope);
           channelSends.push({
             channel: command[2],
             timestamp: command.readUInt32LE(3),
             text: command.subarray(7).toString('utf8'),
           });
+          send(Buffer.from([0]));
+          break;
+        case 54:
+          if (denyScope) {
+            send(Buffer.from([1, 4]));
+            break;
+          }
+          if (command.length === 2 && command[1] === 0 && dropScopeReset) {
+            dropScopeReset = false;
+            socket.destroy();
+            break;
+          }
+          transientScope =
+            command[1] === 1
+              ? 'unscoped'
+              : command.length === 18
+                ? command.subarray(2).toString('hex')
+                : 'default';
           send(Buffer.from([0]));
           break;
         case 31: {
@@ -604,6 +627,13 @@ export async function startMeshcoreRadio(selfId = 171) {
     },
     setStatsReply(type: number, reply: Buffer) {
       statsReplies.set(type, reply);
+    },
+    sentScopes,
+    rejectScope(value: boolean) {
+      denyScope = value;
+    },
+    dropNextScopeReset() {
+      dropScopeReset = true;
     },
     channelSends,
     directSends,
