@@ -84,6 +84,7 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord radio pair-ble <address>            request Windows pairing for one device
   meshcord radio add-ble <address>             register a bluetooth companion
   meshcord station diagnostics                inspect the station process and database counts
+  meshcord monitor activity [--before <seq>]   inspect recent committed changes
   meshcord monitor packets [--kind <type>]     page received packets on this radio
   meshcord monitor packet <sequence>           inspect its bytes, path hashes and signal readings
   meshcord monitor paths                      count adjacent path hashes in recent packets
@@ -193,6 +194,7 @@ export function planCli(args: string[], newId: () => string) {
       'radio add-ble': 3,
       'radio pair-ble': 3,
       'station diagnostics': 2,
+      'monitor activity': 2,
       'monitor packets': 2,
       'monitor paths': 2,
       'monitor packet': 3,
@@ -241,6 +243,7 @@ export function planCli(args: string[], newId: () => string) {
       'profile archive': ['kind', 'limit', 'after'],
       'chat mute': ['radio', 'command-id'],
       'chat unmute': ['radio', 'command-id'],
+      'monitor activity': ['before'],
       'monitor packets': ['radio', 'limit', 'before', 'kind'],
       'monitor packet': ['radio'],
       'monitor paths': ['radio'],
@@ -366,6 +369,14 @@ export function planCli(args: string[], newId: () => string) {
         };
       case 'station diagnostics':
         return { action: 'query', path: '/v1/diagnostics' };
+      case 'monitor activity': {
+        if (values.before)
+          params.set(
+            'before',
+            String(natural(values.before, 'event sequence', Number.MAX_SAFE_INTEGER)),
+          );
+        return { action: 'query', path: pathWithQuery('/v1/monitor/activity', params) };
+      }
       case 'monitor packet':
       case 'monitor packets':
       case 'monitor paths': {
