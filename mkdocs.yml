@@ -101,7 +101,36 @@ markdown_extensions:
 
 nav:
   - Home: index.md
-  - Use meshcord:
+  - Meshcord station:
+      - Start here: rebuild/index.md
+      - Get running:
+          - Windows desktop and CLI: rebuild/windows-package.md
+          - Desktop walkthrough: rebuild/station-desktop.md
+          - Terminal walkthrough: rebuild/station-preview.md
+          - Import and rollback: rebuild/profile-migration.md
+      - Operator guides:
+          - MediaMesh: rebuild/station-media.md
+          - Network and offline maps: rebuild/station-contacts.md
+          - Friends and teams: rebuild/station-directory.md
+          - Scheduled broadcasts: rebuild/station-broadcasts.md
+          - Incident desk: rebuild/station-incidents.md
+          - Companion settings: rebuild/station-radio-settings.md
+          - Repeaters: rebuild/station-repeaters.md
+          - Radio identities: rebuild/radio-identity.md
+          - Firmware maintenance: rebuild/firmware-maintenance.md
+      - Design and maintenance:
+          - Product requirements: rebuild/prd.md
+          - Architecture: rebuild/architecture.md
+          - Client and API contract: rebuild/clients.md
+          - Desktop and themes: rebuild/desktop.md
+          - Spectrum and channel activity: rebuild/spectrum.md
+          - Maintainer guide: rebuild/maintaining.md
+      - Release evidence:
+          - Feature coverage: rebuild/station-coverage.md
+          - Verification: rebuild/verification.md
+          - Desktop measurements: rebuild/station-desktop-measurements.md
+          - Storage measurements: rebuild/station-worker-measurements.md
+  - Use meshcord 1.x:
       - Install and connect: install.md
       - Chat, boards and media: features.md
       - MeshCore operator guide: meshcore.md
@@ -125,14 +154,6 @@ nav:
       - Log Analysis: log-analysis.md
       - Community: https://coloradomesh.org/
   - Engineering:
-      - Client/server rebuild proposal:
-          - Wiki overview: rebuild/index.md
-          - Product requirements: rebuild/prd.md
-          - Server architecture and migration: rebuild/architecture.md
-          - Desktop and cli contract: rebuild/clients.md
-          - Desktop design and themes: rebuild/desktop.md
-          - Spectrum and channel activity: rebuild/spectrum.md
-          - Verification and release: rebuild/verification.md
       - Build and test meshcord: meshcord-build.md
       - Architecture and requirements: meshcord-architecture.md
       - MeshCore feature coverage: meshcord-parity.md

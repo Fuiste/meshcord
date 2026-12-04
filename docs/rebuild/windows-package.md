@@ -18,15 +18,14 @@ find the installer and unpacked application in `release/station-preview`. the fi
 
 ## start either client
 
-open **meshcord station preview** from start, choose a profile name and select **open station**. opening the desktop again attaches to the same profile. the **meshcord station terminal** shortcut opens a shell with the bundled `meshcord` command on its path.
+open **meshcord station preview** from start, enter `field` as the profile name and select **open station**. the **meshcord station terminal** shortcut opens a shell with the bundled `meshcord` command on its path. inspect the same station there.
 
 ```powershell
 meshcord station status --profile field --json
-meshcord station stop --profile field
-meshcord serve --profile field
+meshcord chat list --profile field --json
 ```
 
-`serve` starts a foreground station for a terminal-only session. run other commands from a second terminal. the cli also runs by its full path at `<install directory>\resources\station\meshcord.cmd`.
+for a terminal-only session, start `meshcord serve --profile field` in one terminal and run commands in a second. closing the desktop leaves the station running. use `meshcord station stop --profile field` when you want to stop the receiver and release its radios. the cli also runs by its full path at `<install directory>\resources\station\meshcord.cmd`. [two-client walkthrough](clients.md)
 
 ## release evidence
 
