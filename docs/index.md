@@ -1,35 +1,25 @@
----
-hide:
-  - navigation
----
+# meshcord guide
 
-# meshcord
+meshcord is a desktop chat app for meshcore radios. use **chat** for channels, direct messages, rooms and boards. **network** lists stations your radio knows about. **map** shows stations that have reported a position.
 
-meshcord is a chat-first meshcore desktop app. channels, dms, rooms and radio boards share a conversation sidebar. network and map stay one click away.
+## start here
 
-[download the windows x64 preview](https://github.com/Fuiste/meshcord/releases/download/meshcord-v1.1.1-preview.1/meshcord-Setup-1.1.1.exe){ .md-button .md-button--primary }
-[getting started](install.md){ .md-button }
-[meshcore feature parity](meshcord-parity.md){ .md-button }
-[build from source](meshcord-build.md){ .md-button }
+1. [install the windows preview](../README.md#getting-started). on first launch, choose **open offline** to explore, **choose a radio** to connect a companion, or **import cascadia profile** to bring over existing history.
+2. [connect a meshcore companion](meshcore.md). close its connection in any other client, then select bluetooth, usb serial or tcp in meshcord.
+3. [send a message](../README.md#using-meshcord). the same guide covers retrying a channel message, joining a board and sharing a photo or voice clip.
 
-![meshcord chat workspace with a synthetic meshcore companion](images/meshcord-workspace.png)
+## find a guide
 
-## first launch
+| i want to…                                   | open                                                    |
+| -------------------------------------------- | ------------------------------------------------------- |
+| understand message status, replies or drafts | [chat and messaging](chat.md)                           |
+| find a station or download map tiles         | [maps and offline maps](maps.md)                        |
+| get a radio connected again                  | [meshcore troubleshooting](troubleshooting-meshcore.md) |
+| change preferences or look up a shortcut     | [settings and shortcuts](settings.md)                   |
+| update a radio or configure a tak gateway    | [device firmware](firmware.md) · [tak gateway](tak.md)  |
 
-choose a radio to connect over bluetooth, usb serial or tcp. open offline to explore the workspace and read saved history. if you already use cascadia, the import button opens a native folder picker for your existing profile. meshcord keeps its own local data.
+## develop meshcord
 
-## radio workflows
+start with [building meshcord](meshcord-build.md) to run the app and its desktop tests. the [architecture](meshcord-architecture.md) covers the electron and effect services. the [meshcore feature checklist](meshcord-parity.md) maps the cascadia baseline to working screens, tests and outstanding hardware checks.
 
-open a channel or dm from chat. a manual re-send appears for an eligible broadcast after a full listening interval with no matched repeat. open a board to browse indexed posts and send a reply to its host. compatible mediamesh companions can exchange photo and voice attachments. the feature guide covers the radio requirements. [radio workflows](features.md)
-
-network opens the contact directory and repeater tools. map shows known positions. all tools opens the complete meshcore panel list, including connection, diagnostics, telemetry and settings.
-
-## operator guides
-
-- [meshcore setup](meshcore.md) · [chat and messaging](chat.md) · [settings and shortcuts](settings.md)
-- [maps and offline tiles](maps.md) · [tak gateway](tak.md) · [device firmware](firmware.md)
-
-## contributor references
-
-- [meshcord architecture](meshcord-architecture.md) · [firmware flasher internals](development/firmware-flash.md) · [tak gateway internals](development/tak.md)
-- [upstream mesh client meshtastic guide](meshtastic.md) · [credits](credits.md)
+the [firmware flasher](development/firmware-flash.md) and [tak gateway](development/tak.md) have separate engineering references. the [meshtastic guide](meshtastic.md) documents upstream mesh client.

@@ -1,165 +1,77 @@
-# MeshCore in mesh-client
+# meshcore operator guide
 
-MeshCore is one of three protocols in mesh-client (cyan **MC** on the rail protocol switcher), alongside Meshtastic and Reticulum. All three can stay connected at the same time. This guide is the operator view of the MeshCore tab set: connect a companion radio, manage contacts and channels, chat and DMs, Repeaters and Rooms, companion CLI, and security. Wire-level repeater and room detail lives in the development docs linked from each section — this page stays at operator depth.
+## quick start
 
-Related docs: [README — MeshCore Features](../README.md#meshcore-features), [Meshtastic vs MeshCore parity](meshcore-meshtastic-parity.md), [MeshCore troubleshooting](troubleshooting-meshcore.md), [Meshtastic](meshtastic.md), [Chat](chat.md), [EMCOMM](emcomm.md).
+1. open meshcord. if you want to bring over cascadia history, close cascadia first, choose **import cascadia profile**, and select the folder containing `mesh-client.db`.
+2. select **choose a radio**, pick a transport in **connection**, and connect your companion. wait for its channels and contacts to load.
+3. open **chat** and pick a channel in the sidebar. type a short message and send it. to start a direct message, choose **contacts** in the sidebar and open a chat contact.
+4. use **network** to look up stations, **map** to see reported positions, and **all tools** to find radio settings and diagnostics.
 
----
+choose **open offline** in setup to read cached conversations and boards. when you have a radio ready, open **all tools → connection**.
 
-## What MeshCore is here
+## connect
 
-MeshCore companions speak a different companion protocol than Meshtastic. mesh-client talks to them over Bluetooth, USB serial, or TCP, and can also ingest public JSON MQTT chat. Panels are grouped into rail sections: **Chat**, **Network** (Contacts, Repeaters, Rooms, TAK), **Map**, **Monitor**, **Device** (Connection, Radio, Administration), then **Incident** and **App**.
+| connection | what to select                                                                                                                                             |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| usb serial | plug the companion in with a data cable. choose usb serial, connect, and select the port for that device. release the port in any other open client first. |
+| bluetooth  | select the companion in meshcord. on windows, enter the radio’s pairing pin if prompted. disconnect any phone or desktop client currently using it.        |
+| tcp/ip     | enter the companion’s host and tcp port, then connect. the usual port is `5000`.                                                                           |
 
-Where Meshtastic uses **Nodes** and **Modules**, MeshCore uses **Contacts** and **Repeaters**. Room BBS traffic has its own **Rooms** tab (not channel chips in Chat).
+choose a transport your companion firmware supports. mqtt is a separate broker connection for supported mesh traffic. boards, room login, and mediamesh transfers need a connected companion. [mqtt setup](letsmesh-mqtt-auth.md) · [connection troubleshooting](troubleshooting-meshcore.md)
 
----
+## channels
 
-## Quick start
+choose the channel in the **chat** sidebar. use **all tools → radio** to add a channel or change its key. for a private channel, everyone needs the same key. a flood scope controls which repeaters forward a message. choose the default, unscoped, or a region beside the composer when your mesh uses regional routing.
 
-1. Select **MC** (MeshCore, cyan) on the rail.
-2. **Device → Connection**: pick **Bluetooth**, **USB Serial**, or **TCP**, then **Connect** (or configure MQTT for receive/uplink without a radio).
-3. Wait for contacts and channels to finish loading. The header may show queued-message sync (**Fetching queued messages…** / **Sync now**).
-4. **Chat** shows channels and DMs. Discover rooms under **Network → Room servers**; joined or engaged rooms appear under **Chat → Rooms**. **Contacts** defaults to chat users; use **All contacts** for every contact type (including Sensors), or the Repeaters / Rooms Network tabs for those types.
-5. Open **Device → Radio** for name/position advert, channels, and regional flood scope before you transmit on a new mesh.
+keep your text within the composer’s single-packet limit. the status under your own channel message tells you what your radio heard:
 
-Optional: enable auto-connect on the Connection tab so the same radio reconnects on launch.
+- **repeat heard** means the radio heard a matching repeat. recipient delivery is still unknown.
+- **no repeats heard** means the listening window finished quietly. to try again, choose **re-send message** on the original message with the same radio and channel key. someone who received the first attempt may see both.
+- **observation incomplete** appears if the observation was interrupted, for example by a disconnect or another send. expand **attempt** to see the history for that message.
 
----
+## direct messages
 
-## Connect
+open a contact in **network → contacts** and choose the message action. return to the conversation from **direct messages** in the chat sidebar. a companion acknowledgement applies to that dm. channel repeat indicators apply to broadcasts. for a full radio contact table, use the [dm recovery steps](troubleshooting-meshcore.md#meshcore-dm-fails-with-radio-contact-table-full).
 
-| Connection type | What you need                                                                                                        |
-| --------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Bluetooth LE    | MeshCore firmware on the radio; Bluetooth enabled. Pairing behaviour follows the OS (Windows can pair from the app). |
-| USB Serial      | USB data cable; **Select Serial Port** after Connect.                                                                |
-| TCP             | Hostname/IP of a companion that exposes MeshCore TCP (default port **5000**, including OpenHop / pyMC).              |
-| MQTT            | Broker URL and MeshCore JSON chat path; presets include LetsMesh, MeshMapper, and others.                            |
+## boards
 
-Notes:
+1. in the chat sidebar, open **boards → board directory → add board**. choose a radio contact or paste the operator’s contact link. verify the full public key with the operator.
+2. choose **check board**. when the host returns its index, choose **add board**. for a host that offers only a numbered dm menu, choose **save for chat**.
+3. open the board from the sidebar. choose **discussions** or **bulletins**, then **refresh index**. select a subject and fetch its thread or bulletin to read the full text. fetched posts stay available offline.
+4. reply to a discussion, start a new thread, or post a bulletin. the counter includes the encoded radio request. **saved on** followed by the board’s name confirms the host stored the post. if the receipt times out, retry on the same board with the original text so the host can match the request.
 
-- A physical radio can belong to only one protocol at a time. If it is already connected as Meshtastic, disconnect there first (`blePeripheralInUse` style errors).
-- BLE needs MeshCore GATT services; wrong firmware fails with a clear missing-services message.
-- After sleep/wake, use **Disconnect → Connect** if auto-reconnect does not recover. Dual-radio BLE with Meshtastic uses a staggered wake settle.
-- LetsMesh MQTT auth (v1 username / token): [LetsMesh MQTT auth](letsmesh-mqtt-auth.md).
-- General BLE / serial / TCP / MQTT failures: [Troubleshooting](troubleshooting.md) and [MeshCore troubleshooting](troubleshooting-meshcore.md).
+## mediamesh
 
----
+open a channel or dm and use the paperclip beside the composer. choose **photo**, **audio file**, or **record voice**. choose **stop and send** to finish a recording. **serve for** sets how long this copy is offered for fetching.
 
-## Contacts
+the attachment first appears in chat as **announced**. the recipient chooses **fetch over radio2**, or **resume fetch** after a partial transfer. **saved locally** means the file is ready to open on that computer.
 
-**Contacts** is the MeshCore node list. Contact types include **Chat**, **Repeater**, **Room**, and **Sensor** (plus placeholders the UI labels **None** / **Unknown**).
+the companion must support a transmit-capable radio2 media route. if the media controls are unavailable, open the paperclip, read the route status, and choose **check radio2** after reconnecting or correcting the radio settings. direct attachments use unencrypted radio2 packets.
 
-- The list defaults to **Type: Chat** (chat users only) because Repeaters and Rooms have their own Network tabs. Choose **All contacts** to see every type, or filter by **Type: Repeater** / **Type: Room**.
-- Contacts arrive from heard **adverts**, radio contact sync after connect, optional MQTT stubs, and manual import / share.
-- **Favourites** are exempt from age-based prune. Stars are stored with the contact.
-- Built-in type filters: **Type: Chat** (default), **Type: Repeater**, **Type: Room**. Custom **Contact Groups** work the same as on Meshtastic — see [Settings — Contact groups](settings.md#contact-groups).
-- **Radio →** contact management controls how the companion auto-adds adverts (**Auto add all** / **Auto add selected**, overwrite oldest non-favourites, max hops). Offload frees slots when the radio table is full (~350) while keeping rows in the app database.
-- Deleting a contact removes local DB rows (and that room’s BBS messages). If the radio still has the contact, it may return on the next dump.
+## contacts
 
-Export / share a contact from the contact detail when you need to move a public key to another operator.
+**network → contacts** opens the directory. search for a name or change the group filter to **all contacts** to include repeaters, rooms, and sensors. a station may come from a radio advert, an import, or mqtt. check the source and last-heard time before using a listing as evidence that your radio can reach it.
 
----
+for a contact with a reported position, choose **show on map**. from its map detail, **open in network** returns to the contact. stations without coordinates stay searchable in the directory. [map layers and offline tiles](maps.md)
 
-## Channels
+## repeaters
 
-MeshCore channels are configured on **Device → Radio → Channels (MeshCore)** (and appear as Chat chips).
+open **network → repeaters** to request status, sensors, neighbors, or a ping trace. wait for one request to finish before starting another, especially across several hops. a timeout can mean the remote station lacks a return path. [repeater troubleshooting](troubleshooting-meshcore.md#meshcore-trace-route-or-ping-trace-times-out) · [repeater reference](development/meshcore-repeaters.md)
 
-- Add, edit, or remove channel slots; set name and PSK; derive a key from a `#hashtag` where the UI offers it.
-- Channel QR import/export can carry regional flood-scope preferences for mesh-client.
-- **Single-packet rule:** outbound channel (and DM / room) text that does not fit one radio packet is **blocked** in the composer — mesh-client does not split MeshCore sends into `[i/N]` parts (busy repeaters drop parts). Inbound multi-part from other clients is still merged for display. Details and rationale: [Meshtastic vs MeshCore parity — Chat composer](meshcore-meshtastic-parity.md).
-- Removing a channel chip or clearing history follows the shared Chat patterns — see [Chat](chat.md).
+## rooms (bbs)
 
-**Regional flood scope** (radio-wide default on Radio; per-view override beside Chat Send as Default / Unscoped / named hashtag) limits which repeaters forward floods. PSK still controls who can decrypt. Community naming: [RegionMesh MeshCore region configuration](https://www.regionmesh.com/meshcore-region-configuration/). Parity notes: [meshcore-meshtastic-parity.md — regional flood scope](meshcore-meshtastic-parity.md#meshcore-regional-flood-scope).
+open **network → room servers** and select a room. **continue read-only** works when the host allows guests. to post, log in with the room’s guest password from its operator. **remember password** enables automatic login on this computer. open **room details** to manage automatic login and sync.
 
----
+return to a joined room from **rooms** in the chat sidebar. the companion must be connected to log in or receive new posts. [room troubleshooting](troubleshooting-meshcore.md#meshcore-room-server-login-posts-and-windows-10) · [room reference](development/meshcore-rooms.md)
 
-## Direct messages
+## companion cli
 
-Open a DM from a Chat contact or from Chat’s DM list.
+open **all tools → radio** for local companion cli settings on supported firmware. remote cli also requires permission from the peer. a sensor contact can offer telemetry subscriptions when its firmware supports them. [companion cli reference](development/meshcore-companion-cli.md)
 
-- Delivery uses companion ACK / path feedback; failed sends show in the outbox with retry. Read [Chat — Outbox and delivery](chat.md) for shared honesty rules.
-- Close or clear a DM thread from the conversation controls; that does not delete the contact from the radio by itself.
-- If a multi-hop peer has no path, send a **Flood Advert** (header / Radio device actions) and wait for contact path updates before retrying.
-- Optional **MeshCore Open wire (experimental)** under App enables keyed replies, compact `r:` reactions, and `g:` GIFs for Open-aware peers; default remains official companion keyless wire. See parity doc emoji / GIF sections.
+## security
 
----
+use **all tools → security** to back up the connected companion’s identity before changing firmware or replacing the radio. [key backup and restore](key-backup-and-crypto.md) · [firmware guide](firmware.md)
 
-## Repeaters
+## other tools
 
-The **Repeaters** tab is MeshCore repeater (and room-row) administration: status, sensors/telemetry, neighbors, ping/trace, and an expandable CLI. Prefer **Contacts** search for day-to-day lookup on large meshes; open Repeaters when you need bulk admin.
-
-Operator summary only — do not treat this page as the zero-hop / multi-hop RPC contract. Full behaviour, timeouts, and path rules: [MeshCore Repeaters (developer)](development/meshcore-repeaters.md). Field failures: [MeshCore troubleshooting](troubleshooting-meshcore.md).
-
----
-
-## Rooms (BBS)
-
-**Rooms** is the MeshCore room-server (BBS) UI. Login and posts use the companion radio over **RF** (BLE, serial, or TCP) — **MQTT does not carry room login/post**.
-
-- Blank guest login is read-only when the room allows it; guest password **`hello`** is the usual read/write default; admin uses the room password.
-- Pressing **Login** with **Remember password** ticked stores a per-room secret on this computer and turns on **Auto-login when connected** (**Continue read-only** saves nothing). Auto-login and **Auto-sync** (re-login on a timer while the radio stays connected) are in **Room details**, which opens from the room header before or after you log in. Auto-login needs a saved password, so turning it on while logged in saves the password you logged in with.
-- Posts appear under Rooms (not Chat channel chips). Unread badges the Rooms tab.
-- Room ACL / CLI admin for a room server also appears on Repeaters room rows.
-
-Operator depth and wire notes: [MeshCore Rooms (developer)](development/meshcore-rooms.md). Login problems: [MeshCore troubleshooting — Room server](troubleshooting-meshcore.md#meshcore-room-server-login-posts-and-windows-10).
-
----
-
-## Companion CLI
-
-Companions that report a new enough protocol version expose **Companion CLI** settings on Radio (device / radio / WiFi groups), plus reboot / power-off helpers that reconnect cleanly after a planned reboot.
-
-- Local CLI is for the connected companion (settings, reboot). Secrets such as WiFi password and BLE PIN are write-scoped and redacted in logs and support bundles.
-- **Remote CLI** on another chat companion requires the peer’s contact flag that allows it; grant/revoke from that contact’s detail.
-- Sensor **telemetry push** subscriptions (when firmware supports them) live on Sensor contact detail.
-
-Developer reference: [MeshCore companion CLI](development/meshcore-companion-cli.md). Repeater/room CLI remains under Repeaters — see the Repeaters development doc.
-
----
-
-## Security
-
-MeshCore **Security** covers backup/restore of the companion identity **per node id**, signing, and export/import helpers. It does **not** implement Meshtastic-style PKI remote admin. Active MQTT identity cache keys are documented with the backup flow.
-
-See [Key backup and crypto](key-backup-and-crypto.md). Flash or replace firmware only after you have a backup you can restore — [Firmware](firmware.md).
-
----
-
-## MECP, TAK, and Incident
-
-| Feature      | On MeshCore                                                                                                               |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| **MECP**     | Same Chat buttons and Incident tab as other protocols; flood scope follows the channel Send override. [EMCOMM](emcomm.md) |
-| **TAK**      | MeshCore nodes feed the CoT gateway like Meshtastic. [TAK gateway](tak.md)                                                |
-| **Incident** | Always-visible rail tab; map layer **Emergency incidents**. [EMCOMM](emcomm.md)                                           |
-
----
-
-## Differences from Meshtastic
-
-Do not duplicate the full matrix here. For transports, MQTT wire shape, hops, rooms, flood scope, reactions, and every known gap, use [Meshtastic vs MeshCore feature parity](meshcore-meshtastic-parity.md). High-level operator contrasts:
-
-- Contacts + Repeaters + Rooms instead of Nodes + Modules
-- Single-packet outbound chat (no multi-part send)
-- JSON MQTT chat (and LetsMesh packet JSON) instead of Meshtastic protobuf envelopes
-- No Meshtastic channel URL scheme or PKC remote admin
-
----
-
-## Troubleshooting
-
-Start here: [MeshCore troubleshooting](troubleshooting-meshcore.md).
-
-Also useful:
-
-- [Troubleshooting — MeshCore section](troubleshooting.md#meshcore) (index into the dedicated page)
-- [USB serial frozen](troubleshooting.md#meshcore--meshtastic-usb-serial-app-frozen-or-stuck-on-reconnecting)
-- [Bluetooth](troubleshooting.md#bluetooth-ble) / [Wi-Fi, HTTP, and TCP](troubleshooting.md#wi-fi-http-and-tcp) / [MQTT](troubleshooting.md#mqtt)
-
-### Related
-
-- [Chat](chat.md)
-- [Maps](maps.md)
-- [Settings](settings.md)
-- [Diagnostics](diagnostics.md)
-- [Firmware](firmware.md)
+open **all tools** and search for the tool by name. [incident reporting and mecp](emcomm.md) · [tak gateway](tak.md) · [diagnostics](diagnostics.md) · [meshcore troubleshooting](troubleshooting-meshcore.md)

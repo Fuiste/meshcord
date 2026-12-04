@@ -91,7 +91,7 @@ describe('generated pages', () => {
     expect(page).toContain('### not a heading');
     expect(page).toContain('[CONTRIBUTING](contributing.md#setup)');
     expect(page).toContain(`[arch](${REPO_BLOB_BASE}ARCHITECTURE.md)`);
-    expect(page).toContain('[Development Guide](development-environment.md)');
+    expect(page).toContain('[building meshcord](meshcord-build.md)');
   });
 
   it('builds the features page with limitations and keeps in-page anchors', () => {

@@ -1,59 +1,59 @@
 # meshcord
 
-meshcord is a chat-first desktop client for meshcore. channels, dms, joined rooms, and radio boards share a conversation sidebar. open **network** to inspect a station and **map** to find its reported position. **all tools** keeps the existing meshcore radio, monitoring, incident, and configuration panels within reach.
+meshcord is a desktop chat app for meshcore radios. open a channel, a direct message, or a radio board from the sidebar. switch to **network** to inspect a station or **map** to see where it last reported a position.
+
+**[download the windows x64 preview](https://github.com/Fuiste/meshcord/releases/download/meshcord-v1.1.1-preview.1/meshcord-Setup-1.1.1.exe)** · [1.1.1 release notes and checksum](https://github.com/Fuiste/meshcord/releases/tag/meshcord-v1.1.1-preview.1) · [documentation](docs/index.md)
+
+![a meshcord channel conversation with grouped messages, an unread direct message, and the re-send control](docs/images/meshcord-workspace.png)
 
 ## getting started
 
 <!-- docs-site:install:start -->
 
-**[download meshcord 1.1.1 preview for windows x64](https://github.com/Fuiste/meshcord/releases/download/meshcord-v1.1.1-preview.1/meshcord-Setup-1.1.1.exe)** · [release notes and checksum](https://github.com/Fuiste/meshcord/releases/tag/meshcord-v1.1.1-preview.1)
+1. run the [windows installer](https://github.com/Fuiste/meshcord/releases/download/meshcord-v1.1.1-preview.1/meshcord-Setup-1.1.1.exe) and open meshcord. the preview is unsigned. if you’re upgrading from the first preview, switch conversations to save your draft and quit meshcord before running the installer.
+2. choose **open offline** to explore, or **choose a radio** to connect a meshcore companion. disconnect it from any other client, then select **usb serial**, **bluetooth**, or **tcp** in the connection panel.
+3. once your channels and contacts load, open **chat** and pick a conversation from the sidebar.
 
-run the installer, then launch meshcord. if you already use the first meshcord preview, switch conversations to save any open draft, then quit it before upgrading. the installer reuses your meshcord profile, including your imported history and board enrollments.
-
-![meshcord channel chat, conversation sidebar, network navigation, and re-send control](docs/images/meshcord-workspace.png)
-
-1. open meshcord. choose **open offline** to look around, or **choose a radio** to open the connection panel.
-2. for a physical companion, disconnect it from any other client first. select the device under bluetooth, usb serial, or tcp and connect. leave the other application installed. meshcord keeps its own local profile.
-3. choose a channel or contact in chat. drafts and history stay on this computer. for a board, use **add board**, verify the operator’s full public key, then check the host.
-
-to bring over an existing cascadia profile, close the old client and choose **import cascadia profile** in setup before connecting your first radio. select the profile folder containing `mesh-client.db`. the importer reads meshcore history, contacts, recorded paths, enrolled boards, cached threads, pending board requests, and drafts. connection targets, passwords, and scheduled transmissions stay in the old profile.
+**coming from cascadia?** close mesh client cascadia. on meshcord’s welcome screen, choose **import cascadia profile** and select the folder containing `mesh-client.db`. meshcord copies chat history, contacts, paths, boards, and drafts into its own profile. connect the original radio to see its device-specific history. passwords, connection targets, and scheduled transmissions stay in cascadia.
 
 <!-- docs-site:install:end -->
 
-## radio behavior
+## using meshcord
 
 <!-- docs-site:features:start -->
 
 ### chat and radio tools
 
-- **channel retry** appears on your own eligible broadcast after a complete listening window with no matched repeat. each manual re-send creates a new attempt under the same local message. a receiver can hear both attempts. a radio disconnect or superseding send leaves the observation incomplete.
-- **boards** use addressed cc1 dms to an enrolled host. the composer counts the full encoded request. a matching host receipt confirms storage, and a retry of an unresolved write keeps the original request id.
-- **mediamesh** uses a compatible companion’s radio2 media-only routing for photo and voice payloads. stock companions can read the announcement. use the transfer state to distinguish an announced attachment from one saved on this computer.
-- **network and map** keep stations with unknown coordinates in the directory. local radio observations, mqtt sightings, cached positions, and recipient acknowledgements carry different meanings.
+- **channels and dms.** open a channel to broadcast or select a contact for a direct message. if your own channel message shows **no repeats heard**, **re-send message** sends another copy. someone may already have received the first one.
+- **radio boards.** choose **add board**, paste the host’s contact link, verify its full public key with the operator, then choose **check board**. when the index arrives, choose **add board** to save it to the sidebar. a **saved on** receipt confirms the host stored your post. [board guide](docs/meshcore.md#boards)
+- **mediamesh.** send a photo or voice clip from chat with a compatible companion. a stock radio can see the announcement. check the transfer status to see whether the attachment reached your computer.
+- **network and map.** use **network** to find contacts and repeaters, even when they have no known position. open **map** for stations with coordinates, or **all tools** for radio settings and diagnostics.
 
-[meshcore operator guide](docs/meshcore.md) · [meshcord architecture](docs/meshcord-architecture.md)
+[meshcore operator guide](docs/meshcore.md) · [connection troubleshooting](docs/troubleshooting-meshcore.md)
+
+| a cached board discussion                                                                                                    | station positions on the map                                                                                               |
+| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| [![a meshcord radio board showing a thread and two replies](docs/images/meshcord-board.png)](docs/images/meshcord-board.png) | [![two example stations on meshcord’s seattle waterfront map](docs/images/meshcord-map.png)](docs/images/meshcord-map.png) |
+
+the screenshots use example stations and messages. select a view for the full-size image. map data © [openstreetmap contributors](https://www.openstreetmap.org/copyright).
 
 <!-- docs-site:features:end -->
 
 <!-- docs-site:limitations:start -->
 
-mediamesh payload transfers require a verified media-only radio2 route. direct attachments travel in unencrypted media packets. sharing a physical companion between desktop clients requires disconnecting the current owner.
+mediamesh requires a verified media-only radio2 route on the companion. even in a direct message, photo and voice payloads travel over radio2 without encryption.
 
 <!-- docs-site:limitations:end -->
 
 ## building from source
 
-install node 24 and the pnpm version pinned in `package.json`. from the repository root:
+use node 24 and the pnpm version pinned in `package.json`. from the repository root, run the following commands.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-for a packaged build, stage the platform radio helper first. it supplies native bluetooth access. build it from the included rust source using the project’s sidecar staging script, or on windows x64 reuse the byte-identical helper from the documented v6.11.0 baseline. see the [build guide](docs/meshcord-build.md).
+the [build guide](docs/meshcord-build.md) covers the native bluetooth helper, packaging, and desktop tests. the [architecture guide](docs/meshcord-architecture.md) explains how the electron app uses effect v4.
 
-## development
-
-new meshcord services use effect v4. keep typed failures at io boundaries, scope resource lifetimes, and exercise radio behavior with recorded frames and a controllable clock. the installed `effect/AGENTS.md` and `effect/ai-docs` contain the maintainers’ examples for the locked version. [effect source](https://github.com/Effect-TS/effect) · [meshcore operator guide](docs/meshcore.md) · [radio boards](CASCADIA.md)
-
-meshcord derives from [mesh client cascadia](https://github.com/Fuiste/mesh-client/tree/90939173) and [mesh client](https://github.com/Colorado-Mesh/mesh-client). their authors and contributors are credited in [credits](docs/credits.md). meshcord is distributed under [gpl-3.0-or-later](LICENSE). bundled media codecs retain their own notices and corresponding source information.
+meshcord builds on [mesh client cascadia](https://github.com/Fuiste/mesh-client/tree/90939173) and [mesh client](https://github.com/Colorado-Mesh/mesh-client). [credits](docs/credits.md) · [gpl-3.0-or-later license](LICENSE) · [third-party licenses](docs/third-party-licenses.md)

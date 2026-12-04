@@ -1,6 +1,6 @@
 # Architecture
 
-Project layout, data flow, and code placement for human reference. For coding rules, see [AGENTS.md](AGENTS.md); for file-level subsystem notes, see [docs/development/](docs/development/index.md).
+start with the [meshcord architecture](docs/meshcord-architecture.md) for the shipping electron app, its meshcore companion session, and effect v4 services. this reference describes the shared repository layout and the inherited mesh client subsystems. [coding guidelines](AGENTS.md) · [subsystem notes](docs/development/index.md)
 
 ## Layout map
 
