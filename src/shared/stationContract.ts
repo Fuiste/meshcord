@@ -41,6 +41,11 @@ export const StationCommand = Schema.Union([
   }),
   Schema.Struct({
     ...common,
+    kind: Schema.Literal('radio.add_serial'),
+    path: Schema.NonEmptyString.check(Schema.isMaxLength(1024), Schema.isPattern(/^[^\0]+$/)),
+  }),
+  Schema.Struct({
+    ...common,
     kind: Schema.Literal('radio.connect'),
     device_id: identifier,
   }),

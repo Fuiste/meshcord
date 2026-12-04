@@ -163,6 +163,10 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     json(res, 200, yield* station.snapshot(params));
     return;
   }
+  if (path === '/v1/serial-ports') {
+    json(res, 200, yield* station.serialPorts());
+    return;
+  }
   if (path === '/v1/radios') {
     json(res, 200, yield* station.inventory());
     return;

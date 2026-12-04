@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { Effect, Exit, Scope, Semaphore } from 'effect';
 
 import { asFailure, StationFailure, stationIO } from './failure';
+import { openMeshcoreSerial } from './meshcoreSerial';
+import type { MeshcoreHandlers } from './meshcoreSession';
 import {
   type MeshcoreStationMessage,
   type MeshcoreTcpSession,
@@ -93,7 +95,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     let entry: ConnectedRadio | undefined;
     let lost = false;
     const open = Effect.gen(function* () {
-      const session = yield* openMeshcoreTcp(device, {
+      const handlers: MeshcoreHandlers = {
         onMessage: (frame) => entry && receive(entry, frame),
         onRxLog: async (event) => {
           if (!entry || live.get(event.radioId) !== entry) return;
@@ -114,7 +116,12 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
                 ),
             );
         },
-      }).pipe(Effect.mapError(asFailure));
+      };
+      const transport =
+        device.transport === 'serial'
+          ? openMeshcoreSerial(device, handlers)
+          : openMeshcoreTcp(device, handlers);
+      const session = yield* transport.pipe(Effect.mapError(asFailure));
       if (live.has(session.radioId))
         return yield* new StationFailure({
           code: 'conflict',
@@ -161,7 +168,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
       radio_id: session.radioId,
       name: session.name,
       device_id: device.device_id,
-      transport: 'tcp' as const,
+      transport: device.transport ?? ('tcp' as const),
       capabilities: { channel_chat: true, repeat_observations: observing },
     }));
   const selected = (key: string) => {

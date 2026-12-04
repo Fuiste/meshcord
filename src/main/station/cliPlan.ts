@@ -31,6 +31,8 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord serve                              start the station in this terminal
   meshcord station status                     inspect the current station
   meshcord radio add-tcp <host> <port>         register a tcp companion
+  meshcord radio ports                         list serial ports on the station host
+  meshcord radio add-serial <path>             register a usb companion
   meshcord radio list                         list configured devices and active radios
   meshcord radio connect <device-id>           connect a registered device
   meshcord radio disconnect --radio <key>      release a connected companion
@@ -88,6 +90,8 @@ export function planCli(args: string[], newId: () => string) {
       serve: 1,
       'station status': 2,
       'radio list': 2,
+      'radio ports': 2,
+      'radio add-serial': 3,
       'radio add-tcp': 4,
       'radio connect': 3,
       'radio disconnect': 2,
@@ -110,6 +114,7 @@ export function planCli(args: string[], newId: () => string) {
       'chat read': ['radio', 'through', 'command-id'],
       'radio connect': ['command-id'],
       'radio disconnect': ['radio', 'command-id'],
+      'radio add-serial': ['command-id'],
       'radio add-tcp': ['command-id'],
     };
     const allowed = new Set([
@@ -143,6 +148,14 @@ export function planCli(args: string[], newId: () => string) {
         return { action: 'query', path: '/v1/operations/' + encodeURIComponent(argument) };
       case 'chat watch':
         return { action: 'watch', after: values.after, radio };
+      case 'radio ports':
+        return { action: 'query', path: '/v1/serial-ports' };
+      case 'radio add-serial':
+        return {
+          action: 'mutate',
+          needsRadio: false,
+          command: () => ({ kind: 'radio.add_serial', command_id: commandId, path: argument }),
+        };
       case 'radio add-tcp': {
         const port = natural(last, 'port', 65535);
         return {

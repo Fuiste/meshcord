@@ -134,23 +134,34 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     sql('DELETE FROM change_log WHERE seq<=?').run(Number(lastInsertRowid) - retention);
   }
 
+  const deviceColumns = 'SELECT device_id,host,port,path,radio_id FROM device';
+  function deviceAddress(row: Record<string, unknown>): StationDevice {
+    const device_id = String(row.device_id);
+    return typeof row.path === 'string'
+      ? { device_id, transport: 'serial', path: row.path }
+      : { device_id, host: String(row.host), port: Number(row.port) };
+  }
+
   function registerDevice(input: StationDevice) {
-    const prior = sql('SELECT device_id,host,port FROM device WHERE device_id=?').get(
-      input.device_id,
-    );
+    const serial = input.transport === 'serial';
+    const host = serial ? null : input.host;
+    const port = serial ? null : input.port;
+    const path = serial ? input.path : null;
+    const prior = sql(deviceColumns + ' WHERE device_id=?').get(input.device_id);
     if (prior) {
-      if (prior.host !== input.host || prior.port !== input.port)
+      if (prior.host !== host || prior.port !== port || prior.path !== path)
         throw new StationStoreError('conflict', 'Device id already belongs to another address');
-      return prior as unknown as StationDevice;
+      return deviceAddress(prior);
     }
-    const existingAddress = sql(
-      'SELECT device_id,host,port FROM device WHERE host=? AND port=?',
-    ).get(input.host, input.port);
-    if (existingAddress) return existingAddress as unknown as StationDevice;
-    sql('INSERT INTO device(device_id,host,port) VALUES(?,?,?)').run(
+    const existingAddress = serial
+      ? sql(deviceColumns + ' WHERE path=?').get(path)
+      : sql(deviceColumns + ' WHERE host=? AND port=?').get(host, port);
+    if (existingAddress) return deviceAddress(existingAddress);
+    sql('INSERT INTO device(device_id,host,port,path) VALUES(?,?,?,?)').run(
       input.device_id,
-      input.host,
-      input.port,
+      host,
+      port,
+      path,
     );
     change('station.updated', null, null, input.device_id);
     return input;
@@ -160,19 +171,20 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     return transaction(() => registerDevice(input));
   }
 
-  function devices() {
-    return sql(
-      'SELECT device_id,host,port,radio_id FROM device ORDER BY device_id',
-    ).all() as unknown as StoredDevice[];
+  function devices(): StoredDevice[] {
+    return sql(deviceColumns + ' ORDER BY device_id')
+      .all()
+      .map((row) => ({
+        ...deviceAddress(row),
+        radio_id: row.radio_id === null ? null : String(row.radio_id),
+      }));
   }
 
   function verifyDeviceRadio(deviceId: string, radioId: string) {
     return transaction(() => {
       if (!/^[a-f0-9]{64}$/.test(radioId))
         throw new StationStoreError('invalid_input', 'Expected a full MeshCore public key');
-      const row = sql('SELECT device_id,host,port,radio_id FROM device WHERE device_id=?').get(
-        deviceId,
-      );
+      const row = sql(deviceColumns + ' WHERE device_id=?').get(deviceId);
       if (!row) throw new StationStoreError('not_found', 'Unknown device');
       if (row.radio_id !== null && row.radio_id !== radioId)
         throw new StationStoreError('conflict', 'Device presented a different radio identity');
@@ -180,7 +192,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         sql('UPDATE device SET radio_id=? WHERE device_id=?').run(radioId, deviceId);
         change('station.updated', radioId, null, deviceId);
       }
-      return { ...row, radio_id: radioId } as unknown as StoredDevice;
+      return { ...deviceAddress(row), radio_id: radioId };
     });
   }
 
@@ -659,7 +671,6 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
   }
 
   return {
-    ...makeControlJournal({ sql, transaction, register: registerDevice, markRead }),
     instrumentStart: instruments.instrumentStart,
     instrumentObserve: instruments.instrumentObserve,
     instrumentObserveBatch: instruments.instrumentObserveBatch,
@@ -667,6 +678,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     instrumentHistory: instruments.instrumentHistory,
     instrumentHistogram: instruments.instrumentHistogram,
     instrumentWatch: instruments.instrumentWatch,
+    ...makeControlJournal({ sql, transaction, register: registerDevice, markRead }),
     saveChannel,
     reconcileChannels,
     saveDevice,

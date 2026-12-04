@@ -30,6 +30,8 @@ function payload(command: Control) {
   switch (command.kind) {
     case 'radio.add_tcp':
       return JSON.stringify([command.kind, command.host, command.port]);
+    case 'radio.add_serial':
+      return JSON.stringify([command.kind, command.path]);
     case 'radio.connect':
       return JSON.stringify([command.kind, command.device_id]);
     case 'radio.disconnect':
@@ -104,12 +106,14 @@ export function makeControlJournal({ sql, transaction, register, markRead }: Dep
       if (!reservation.created) return reservation;
       let entry: ControlEntry;
       try {
-        if (command.kind === 'radio.add_tcp' && !deviceId)
+        if (command.kind !== 'chat.read' && !deviceId)
           throw new StationStoreError('invalid_input', 'A device id is required');
         const result =
           command.kind === 'chat.read'
             ? markRead(command.conversation_id, command.message_id, command.radio_id)
-            : register({ device_id: deviceId!, host: command.host, port: command.port });
+            : command.kind === 'radio.add_serial'
+              ? register({ device_id: deviceId!, transport: 'serial', path: command.path })
+              : register({ device_id: deviceId!, host: command.host, port: command.port });
         entry = { state: 'complete', result };
       } catch (error) {
         if (!(error instanceof StationStoreError)) throw error;

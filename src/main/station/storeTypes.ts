@@ -19,15 +19,11 @@ export interface ChannelInput {
   name: string;
 }
 
-export interface StationDevice {
-  device_id: string;
-  host: string;
-  port: number;
-}
+export type StationDevice =
+  | { device_id: string; transport?: 'tcp'; host: string; port: number }
+  | { device_id: string; transport: 'serial'; path: string };
 
-export interface StoredDevice extends StationDevice {
-  radio_id: string | null;
-}
+export type StoredDevice = StationDevice & { radio_id: string | null };
 
 export interface StationConversation extends ChannelInput {
   conversation_id: string;

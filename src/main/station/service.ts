@@ -6,6 +6,7 @@ import { Context, Effect, Layer, PubSub } from 'effect';
 import { STATION_API_VERSION, type StationCommand } from '../../shared/stationContract';
 import { asFailure, StationFailure, stationIO } from './failure';
 import { validateMeshcoreTcpTarget } from './meshcoreLink';
+import { listMeshcoreSerialPorts } from './meshcoreSerial';
 import { makeOutbox } from './outbox';
 import { makeRadioRegistry } from './radios';
 import { startStationStoreWorker, type StationStoreClient } from './storeWorker';
@@ -36,6 +37,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
       case 'chat.send':
       case 'chat.retry':
         return yield* submit(request);
+      case 'radio.add_serial':
       case 'radio.add_tcp':
       case 'chat.read': {
         if (request.kind === 'radio.add_tcp')
@@ -86,7 +88,10 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
       }
     }
   }, Effect.uninterruptible);
-  return { store, wake, inventory, snapshot, command };
+  const serialPorts = Effect.fn('Station.serialPorts')(function* () {
+    return { ports: yield* stationIO(listMeshcoreSerialPorts) };
+  });
+  return { store, wake, inventory, snapshot, command, serialPorts };
 });
 
 export class Station extends Context.Service<

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
 import { instrumentSchema } from './instrumentStore';
+import { serialDeviceSchema } from './serialDeviceSchema';
 
 // This database has its own filename and version history, independent of the desktop import source.
 const versionOne = `
@@ -61,8 +62,13 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  if (schema?.user_version === 3) return;
-  if (schema?.user_version !== 0 && schema?.user_version !== 1 && schema?.user_version !== 2)
+  if (schema?.user_version === 4) return;
+  if (
+    !schema ||
+    typeof schema.user_version !== 'number' ||
+    schema.user_version < 0 ||
+    schema.user_version > 3
+  )
     throw new Error('Unsupported station database version');
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -86,8 +92,8 @@ export function initializeStore(db: DatabaseSync, generation: string) {
       DROP TABLE previous_change_log;
       PRAGMA user_version=2;
     `);
-    db.exec(instrumentSchema);
-    db.exec('PRAGMA user_version=3');
+    if (schema.user_version < 3) db.exec(instrumentSchema);
+    if (schema.user_version < 4) db.exec(serialDeviceSchema);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
