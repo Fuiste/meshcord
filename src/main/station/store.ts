@@ -346,6 +346,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     timestamp: number,
     frame: string | null,
     id: string = randomUUID(),
+    selectedIncident?: string,
   ) {
     const direction = frame === null ? 'outbound' : 'inbound';
     const totals = sql(
@@ -376,6 +377,8 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       timestamp,
       id,
       frame === null,
+      false,
+      selectedIncident,
     );
     if (frame !== null) announceMedia(conversation, sender, text, timestamp);
     change(
@@ -650,7 +653,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     return operation(String(found.operation_id));
   }
 
-  function accept(command: StoreCommand) {
+  function accept(command: StoreCommand, selectedIncident?: string) {
     return transaction(() => {
       const found = findAccepted(command);
       if (found) return { operation: found, created: false };
@@ -677,7 +680,15 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         conversation = channel(command.conversation_id);
         if (conversation.radio_id !== command.radio_id)
           throw new StationStoreError('conflict', 'Radio does not own conversation');
-        messageId = append(conversation, command.radio_id, command.text, now(), null).message_id;
+        messageId = append(
+          conversation,
+          command.radio_id,
+          command.text,
+          now(),
+          null,
+          undefined,
+          selectedIncident,
+        ).message_id;
         attempt = 1;
       }
       if (!conversation.active)

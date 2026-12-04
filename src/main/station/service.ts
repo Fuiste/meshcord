@@ -67,7 +67,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
       case 'incident.respond': {
         const result = yield* stationIO(() => store.incidentAction(request));
         changed();
-        if ('kind' in result) return yield* submit(result);
+        if ('kind' in result) return yield* submit(result, Effect.void, request.incident_id);
         return result;
       }
       case 'friend.set':

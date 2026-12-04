@@ -58,7 +58,7 @@ it('shares station incidents and operator cards across the desktop bridge and te
       callsign: 'cedar',
       links: [{ peer_key: peer }],
     });
-    fixture.receiveChannel(0, 'shelter: MECP/2/M01 #valley');
+    fixture.receiveChannel(0, 'shelter: MECP/2/M01');
     const desktop = desktopIncidents(() => profile);
     await vi.waitFor(async () => {
       expect((await desktop.incidents('test', radio_id, false)).incidents).toHaveLength(1);

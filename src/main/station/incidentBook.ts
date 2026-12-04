@@ -82,6 +82,7 @@ export function incidentBook({ sql, transaction, now, change }: Dependencies) {
     messageId: string,
     own: boolean,
     archived = false,
+    selectedIncident?: string,
   ) {
     if (!isMECP(message) || getByteLength(message) > MAX_MESSAGE_BYTES) return;
     const p = decode(message);
@@ -95,10 +96,15 @@ export function incidentBook({ sql, transaction, now, change }: Dependencies) {
     if (ack || cancel) {
       // Ambiguous channel observations stay visible in chat without attaching to a person.
       // A display name alone cannot authenticate someone else's "I am OK".
-      if (!ref) return;
-      const candidates = sql(
-        "SELECT incident_id,sender,own,beacon FROM incident WHERE conversation_id=? AND reference=? AND drill=? AND status='open' LIMIT 2",
-      ).all(conversation, ref, drill);
+      if (!ref && !selectedIncident) return;
+      const candidates =
+        own && selectedIncident
+          ? sql(
+              'SELECT incident_id,sender,own,beacon FROM incident WHERE incident_id=? AND radio_id=? AND conversation_id=? AND drill=?',
+            ).all(selectedIncident, radio, conversation, drill)
+          : sql(
+              "SELECT incident_id,sender,own,beacon FROM incident WHERE conversation_id=? AND reference=? AND drill=? AND status='open' LIMIT 2",
+            ).all(conversation, ref, drill);
       if (candidates.length !== 1) return;
       const candidate = candidates[0],
         id = String(candidate.incident_id);

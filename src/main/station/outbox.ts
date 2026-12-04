@@ -98,6 +98,7 @@ export function makeOutbox(store: StationStoreClient, radios: RadioRegistry, cha
   return Effect.fn('Outbox.submit')(function* (
     command: StationRetryCommand | StationSendCommand,
     beforeHandoff: Effect.Effect<void, StationFailure> = Effect.void,
+    selectedIncident?: string,
   ) {
     // A lost HTTP response is recoverable even when the radio has since gone offline.
     const prior = yield* stationIO(() => store.findAccepted(command));
@@ -111,7 +112,7 @@ export function makeOutbox(store: StationStoreClient, radios: RadioRegistry, cha
       if (remaining === 0) queued.delete(entry);
       else queued.set(entry, remaining);
     };
-    const accepted = yield* stationIO(() => store.accept(command)).pipe(
+    const accepted = yield* stationIO(() => store.accept(command, selectedIncident)).pipe(
       Effect.onError(() => Effect.sync(release)),
     );
     if (!accepted.created) {
