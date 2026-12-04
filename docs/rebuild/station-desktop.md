@@ -69,11 +69,13 @@ choose **remember and rejoin on this computer** to save a successful login under
 
 ![chat, channel list and composer in the night theme](assets/station-chat.png)
 
+your messages use an accent-colored **you**. replies to your messages and mentions of your radio name have a highlighted edge and a text label. use `@name` or `@[name with spaces]` to mention someone. each chatter has a contour glyph. direct chats use the radio’s public key for the glyph. channel chat supplies only an advertised name, so two people using the same name share a glyph there.
+
 public https links can show a preview beneath the message. compatible image and gif links render there too. selecting the link or card opens it in your default browser. if a preview is unavailable, the link stays usable.
 
 hop count appears beside messages when the receiver recorded it. under **appearance → message reception labels**, choose hop count, signal-to-noise ratio, signal strength, or times heard. these settings are saved per profile. a missing reading stays blank, and the heard count reflects captures that the station can match to that message.
 
-hover over a message or tab to its actions to reply, react, copy text, or inspect delivery. replies keep their target while you compose. **send signal acknowledgement** sends the reception evidence saved for that message. **send details** shows the latest attempt and its outcome. [send details in a simulated conversation](assets/station-chat-details.png)
+hover over a message or tab to its actions to reply, react, copy text, or inspect delivery. replies keep their target while you compose. **send signal acknowledgement** sends the reception evidence saved for that message. open **send details → repeaters heard** to see the last hop on each captured repeat, grouped by attempt. a unique match in that radio’s contacts shows the repeater name. unknown and ambiguous hashes stay labeled, and older sends may have no retained path. [mentions and repeater details in a simulated conversation](assets/station-chatter.png)
 
 in a channel, **scope** selects where the next message may flood. leave the field blank for the companion’s saved default, enter a region such as `#valley`, or select `unscoped`. the desktop remembers your choice for that conversation. the terminal uses `chat send <conversation> --text "check in" --scope "#valley"`. an explicit re-send retains the original message’s scope.
 
@@ -82,6 +84,8 @@ the station serializes the temporary scope, transmission and return to the radio
 open **broadcasts** to edit recurring messages or send one saved slot now. [scheduled broadcasts](station-broadcasts.md)
 
 use **search** or `ctrl+k` (`cmd+k` on macos) to search a radio’s retained messages. opening a match shows the message in context. **newest** returns to the live timeline. unread badges clear when the focused conversation reaches its latest message. after an outbound channel message hears no repeats, its delivery controls let you explicitly resend.
+
+select **+** beside a radio’s **channels** heading to join a hashtag or private channel. open a channel and choose **remove channel from radio** in its header to review and confirm removal. the radio frees the slot and meshcord keeps the conversation as read-only history. the public slot is protected.
 
 use the paperclip beside the composer to open attachments. **check media radio** checks the route before you choose a photo or voice clip. closing the drawer preserves your message draft. [open attachment drawer](assets/station-chat-attachments.png)
 
