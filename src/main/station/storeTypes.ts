@@ -1,4 +1,5 @@
 import type { StationRetryCommand, StationSendCommand } from '../../shared/stationContract';
+import type { MessageReception } from './messageReception';
 
 export type StoreCommand = StationSendCommand | StationRetryCommand;
 export type StoreErrorCode =
@@ -52,6 +53,7 @@ export type StationDirect = ConversationSummary & {
 export type StationConversation = StationChannel | StationDirect;
 
 export interface InboundMessage {
+  reception?: MessageReception;
   conversation_id: string;
   frame_id: string;
   sender: string;
@@ -61,6 +63,7 @@ export interface InboundMessage {
 }
 
 export interface UnresolvedDirectInput {
+  reception?: MessageReception;
   radio_id: string;
   peer_prefix: string;
   sender_prefix?: string;

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { StatementSync } from 'node:sqlite';
 
+import { rememberReception } from './messageReception';
 import {
   type StationConversation,
   type StationDirect,
@@ -39,6 +40,7 @@ export interface StationContact {
   modified_seconds: number | null;
   updated_at: number;
   active: boolean;
+  favorite: boolean;
   conversation_id: string | null;
 }
 interface Dependencies {
@@ -59,10 +61,15 @@ interface Dependencies {
 }
 const keyPattern = /^[a-f0-9]{64}$/;
 const columns = `SELECT c.radio_id,c.public_key,c.name,c.type,c.flags,c.latitude,c.longitude,
-  c.last_advert AS last_advert_seconds,c.modified_seconds,c.updated_at,c.active,d.conversation_id
+  coalesce(c.last_advert,0) AS last_advert_seconds,c.modified_seconds,c.updated_at,c.active,d.conversation_id,
+  EXISTS(SELECT 1 FROM friend f WHERE f.radio_id=c.radio_id AND f.peer_key=c.public_key) AS favorite
   FROM contact c LEFT JOIN conversation d ON d.radio_id=c.radio_id AND d.peer_key=c.public_key`;
 function contactRow(row: Record<string, unknown>) {
-  return { ...row, active: row.active === 1 } as unknown as StationContact;
+  return {
+    ...row,
+    active: row.active === 1,
+    favorite: row.favorite === 1,
+  } as unknown as StationContact;
 }
 
 export function makeContactStore({
@@ -114,7 +121,7 @@ export function makeContactStore({
       after = token.slice(identity.length + 1);
     }
     const where =
-      ` WHERE c.radio_id=? AND c.active=1 AND c.public_key>?
+      ` WHERE c.radio_id=? AND c.public_key>?
       AND (?=0 OR c.latitude IS NOT NULL) AND (?='' OR instr(lower(c.name),?)>0 OR substr(c.public_key,1,length(?))=?)
       ` +
       (bounds
@@ -162,6 +169,7 @@ export function makeContactStore({
           ? Buffer.from(identity + '|' + items[limit - 1].public_key).toString('base64url')
           : null,
       total: Number(stats?.total ?? 0),
+      on_radio: Number(stats?.on_radio ?? 0),
       located: Number(stats?.located ?? 0),
       updated_at: stats?.updated_at === null ? null : Number(stats?.updated_at),
       extent,
@@ -169,9 +177,9 @@ export function makeContactStore({
   }
 
   function directorySummary(radio: string) {
-    return sql(`SELECT count(*) AS total,count(latitude) AS located,MIN(latitude) AS south,MAX(latitude) AS north,MIN(longitude) AS west,MAX(longitude) AS east,
+    return sql(`SELECT count(*) AS total,count(latitude) AS located,coalesce(sum(active),0) AS on_radio,MIN(latitude) AS south,MAX(latitude) AS north,MIN(longitude) AS west,MAX(longitude) AS east,
       MIN(CASE WHEN longitude<0 THEN longitude+360 ELSE longitude END) AS west360,MAX(CASE WHEN longitude<0 THEN longitude+360 ELSE longitude END) AS east360,MAX(updated_at) AS updated_at
-      FROM contact WHERE radio_id=? AND active=1`).get(radio);
+      FROM contact WHERE radio_id=?`).get(radio);
   }
 
   function thread(peer: StationContact) {
@@ -220,6 +228,7 @@ export function makeContactStore({
 
   function receiveDirect(frame: UnresolvedDirectInput) {
     return transaction(() => {
+      rememberReception(sql, frame.radio_id, frame.frame_id, frame.reception);
       const origin = sql(
         'SELECT message_id FROM direct_origin WHERE radio_id=? AND frame_id=?',
       ).get(frame.radio_id, frame.frame_id);
@@ -301,7 +310,7 @@ export function makeContactStore({
           throw new StationStoreError('invalid_input', 'Invalid or duplicate contact record');
         seen.add(p.public_key);
         sql(`INSERT INTO contact(radio_id,public_key,name,type,flags,latitude,longitude,last_advert,modified_seconds,updated_at,active,sync_token) VALUES(?,?,?,?,?,?,?,?,?,?,1,?)
-          ON CONFLICT(radio_id,public_key) DO UPDATE SET name=excluded.name,type=excluded.type,flags=excluded.flags,latitude=excluded.latitude,longitude=excluded.longitude,last_advert=excluded.last_advert,modified_seconds=excluded.modified_seconds,updated_at=excluded.updated_at,active=1,sync_token=excluded.sync_token`).run(
+          ON CONFLICT(radio_id,public_key) DO UPDATE SET name=excluded.name,type=excluded.type,flags=excluded.flags,latitude=coalesce(excluded.latitude,contact.latitude),longitude=coalesce(excluded.longitude,contact.longitude),last_advert=excluded.last_advert,modified_seconds=excluded.modified_seconds,updated_at=excluded.updated_at,active=1,sync_token=excluded.sync_token`).run(
           radio,
           p.public_key,
           p.name,

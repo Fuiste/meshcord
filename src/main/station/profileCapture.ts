@@ -336,7 +336,7 @@ function capture(
     );
   if (counts.messages)
     warnings.add(
-      'legacy channels are read-only; existing live direct conversations keep their own timeline and earlier imported records remain available in the archive',
+      'verified channel matches share the current timeline; unmatched channels stay read-only, and earlier records for existing live direct conversations remain available in the archive',
     );
   if (counts.outbox || counts.board_requests || counts.radio_attempts)
     warnings.add('saved sends and board writes are imported without dispatch');

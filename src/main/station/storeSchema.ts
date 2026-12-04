@@ -9,8 +9,11 @@ import { identitySchema } from './identityStore';
 import { incidentSchema } from './incidentBook';
 import { instrumentSchema } from './instrumentStore';
 import { mediaSchema } from './mediaSchema';
+import { messageReceptionSchema } from './messageReception';
 import { packetSchema } from './packetStore';
 import { profileChannelNamesSchema } from './profileChannelNames';
+import { profileChannelThreadsSchema, seedVerifiedPublicThreads } from './profileChannelThreads';
+import { restoreProfileDirectory } from './profileDirectory';
 import { restoreImportedHashtagNames } from './profileHashtagNames';
 import { profileSchema } from './profileSchema';
 import { scheduleSchema } from './scheduleSchema';
@@ -76,7 +79,7 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  const latestVersion = 19;
+  const latestVersion = 22;
   if (schema?.user_version === latestVersion) return;
   if (
     !schema ||
@@ -151,6 +154,23 @@ export function initializeStore(db: DatabaseSync, generation: string) {
         );
       }
     }
+    if (schema.user_version < 20) {
+      db.exec(`UPDATE contact SET active=0 WHERE sync_token='import';
+        UPDATE conversation SET active=0 WHERE kind='direct' AND EXISTS
+          (SELECT 1 FROM contact c WHERE c.radio_id=conversation.radio_id AND c.public_key=conversation.peer_key AND c.sync_token='import');
+        DELETE FROM metadata WHERE key LIKE 'contact-summary:%';
+        PRAGMA user_version=20;`);
+      const sql = (query: string) => db.prepare(query);
+      for (const row of sql(
+        "SELECT DISTINCT source_id FROM migration_record WHERE kind='contacts'",
+      ).all())
+        restoreProfileDirectory(sql, String(row.source_id));
+    }
+    if (schema.user_version < 21) {
+      db.exec(profileChannelThreadsSchema);
+      seedVerifiedPublicThreads((query) => db.prepare(query));
+    }
+    if (schema.user_version < 22) db.exec(messageReceptionSchema);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

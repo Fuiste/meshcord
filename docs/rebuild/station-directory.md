@@ -1,6 +1,6 @@
 # friends, team cards and roster
 
-open **network** and choose a receiver. **contacts** lists that companion’s address book. pin a contact to **friends** to keep it handy. opening a friend’s chat uses the full public key on the selected radio.
+open **network** and choose a receiver. **contacts** includes the companion’s address book and saved nodes recovered from your previous profile. select a node to see its identity, location and radio availability. mark a favorite to keep it in **friends**. opening a friend’s chat uses the full public key on the selected radio.
 
 **team cards** describes people or units. give each card a unit number and callsign, then link contacts from the radios that can reach that person. a contact can belong to one card. choose **on roster** on a link to list it in **roster**. removing a card keeps its underlying radio contacts and their message history.
 

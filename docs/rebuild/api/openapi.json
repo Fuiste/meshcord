@@ -3653,6 +3653,9 @@
       "Snapshot": {
         "type": "object",
         "properties": {
+          "directory_radios": {
+            "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }]
+          },
           "directory_revision": {
             "anyOf": [{ "type": "string" }, { "type": "null" }, { "type": "null" }]
           },
@@ -3833,6 +3836,9 @@
       "History": {
         "type": "object",
         "properties": {
+          "merged_conversation_ids": {
+            "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }]
+          },
           "imported_draft": {
             "anyOf": [{ "type": "string" }, { "type": "null" }, { "type": "null" }]
           },
@@ -3846,6 +3852,28 @@
                 "sender": { "type": "string" },
                 "text": { "type": "string" },
                 "channel_scope": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "reception": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "snr_db": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                        "hops": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            { "type": "null" }
+                          ]
+                        }
+                      },
+                      "additionalProperties": true
+                    },
+                    { "type": "null" }
+                  ]
+                },
                 "timestamp": { "type": "number" },
                 "direction": { "type": "string", "enum": ["inbound", "outbound"] },
                 "latest_attempt": {
@@ -3859,7 +3887,8 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
-                        "operation_id": { "type": "string" }
+                        "operation_id": { "type": "string" },
+                        "updated_at": { "anyOf": [{ "type": "number" }, { "type": "null" }] }
                       },
                       "required": ["state", "attempt", "operation_id"],
                       "additionalProperties": true
@@ -4094,6 +4123,9 @@
           "directory_revision": {
             "anyOf": [{ "type": "string" }, { "type": "null" }, { "type": "null" }]
           },
+          "directory_radios": {
+            "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }]
+          },
           "incident_revision": {
             "anyOf": [
               { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
@@ -4109,6 +4141,12 @@
         "properties": {
           "radio_id": { "type": "string" },
           "total": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+          "on_radio": {
+            "anyOf": [
+              { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+              { "type": "null" }
+            ]
+          },
           "located": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -4158,7 +4196,8 @@
                   "maximum": 9007199254740991
                 },
                 "updated_at": { "type": "number" },
-                "active": { "type": "boolean" }
+                "active": { "type": "boolean" },
+                "favorite": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] }
               },
               "required": [
                 "public_key",
@@ -4195,7 +4234,8 @@
             "maximum": 9007199254740991
           },
           "updated_at": { "type": "number" },
-          "active": { "type": "boolean" }
+          "active": { "type": "boolean" },
+          "favorite": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] }
         },
         "required": [
           "public_key",

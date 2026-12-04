@@ -14,6 +14,7 @@ import {
   type MeshcoreTcpSession,
   openMeshcoreTcp,
 } from './meshcoreTcp';
+import { companionReception } from './messageReception';
 import { radioClaims } from './radioClaims';
 import type { StationConversation, StationDevice } from './storeTypes';
 import type { StationStoreClient } from './storeWorker';
@@ -112,6 +113,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
       }
       return store
         .receiveDirect({
+          reception: companionReception(frame.pathLength, frame.snr),
           radio_id: frame.radioId,
           peer_prefix: frame.peerPrefix,
           sender_prefix: frame.senderPrefix,
@@ -130,6 +132,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     const text = separator > 0 ? frame.text.slice(separator + 2) : frame.text;
     return store
       .receive({
+        reception: companionReception(frame.pathLength, frame.snr),
         conversation_id: channel.conversation_id,
         frame_id: frameId,
         sender,

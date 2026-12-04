@@ -13,6 +13,7 @@ export type StationContactQuery = typeof StationContactQuery.Type;
 export const StationContactPage = Schema.Struct({
   radio_id: Schema.String,
   total: Schema.Int,
+  on_radio: Schema.optional(Schema.Int),
   located: Schema.Int,
   updated_at: nullableNumber,
   extent: Schema.NullOr(MapBounds),
@@ -29,6 +30,7 @@ export const StationContactPage = Schema.Struct({
       last_advert_seconds: Schema.Int,
       updated_at: Schema.Finite,
       active: Schema.Boolean,
+      favorite: Schema.optional(Schema.Boolean),
     }),
   ),
 });

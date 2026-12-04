@@ -3,6 +3,7 @@ import type { StatementSync } from 'node:sqlite';
 
 import { parseEnvelope } from '../../shared/meshcordMedia/wire';
 import type { RecordIncident } from './incidentBook';
+import { importedReception, rememberReception } from './messageReception';
 import { importedChannelName } from './profileChannelNames';
 import { legacyNodeId } from './profileIdentity';
 
@@ -54,9 +55,6 @@ function archivedThread(
     const key = peer.public_key.toLowerCase(),
       name = label(peer.nickname) || label(peer.adv_name) || key.slice(0, 12);
     // A historical peer may be displayed while offline. Only a verified current inventory can admit a transmission.
-    const active = sql('SELECT 1 FROM contact_inventory WHERE radio_id=? AND verified=1').get(radio)
-      ? 0
-      : 1;
     const lat = typeof peer.adv_lat === 'number' ? peer.adv_lat : null,
       lon = typeof peer.adv_lon === 'number' ? peer.adv_lon : null;
     const position =
@@ -76,7 +74,7 @@ function archivedThread(
       position ? lon : null,
       Number(peer.last_advert ?? 0),
       ts(row.timestamp),
-      active,
+      0,
       'import',
     );
     const existing = sql(
@@ -125,6 +123,7 @@ function message(sql: Sql, source: string, entry: ArchivedRow, recordIncident: R
   const id = hashId(source, 'messages', entry.source_key),
     incoming = r.sender_id !== r.radio_node_id;
   const receipt = ts(r.received_at) || ts(r.timestamp);
+  if (incoming) rememberReception(sql, radio, 'migration:' + id, importedReception(r));
   const totals = sql(
     'UPDATE conversation SET inbound_total=inbound_total+? WHERE conversation_id=? RETURNING inbound_total',
   ).get(Number(incoming), dest.id);

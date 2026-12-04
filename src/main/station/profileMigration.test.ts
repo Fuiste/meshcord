@@ -292,20 +292,24 @@ it('recovers imported channel names by receiver and legacy key before or after i
     store.close();
     // The previous desktop already imported the timeline and synchronized an identical live slot.
     const old = new DatabaseSync(filename);
-    old.exec('DROP TABLE legacy_channel_name; PRAGMA user_version=18;');
+    old.exec(`DROP VIEW merged_channel_summary; DROP VIEW merged_channel_member; DROP INDEX channel_history_time;
+      DROP TABLE imported_channel_link; DROP TABLE observed_channel_key; DROP TABLE IF EXISTS message_reception;
+      PRAGMA user_version=19;`);
     old.close();
     store = openStationStore(filename);
     const cursor = store.snapshot().cursor;
     const observation = { ...live, legacy_key: legacyKey };
-    store.saveChannel(observation);
+    const canonical = store.saveChannel(observation);
     const renamed = store
       .snapshot()
       .conversations.find((c) => c.conversation_id === initial.conversation_id);
-    expect(renamed).toEqual({ ...initial, name: '#field (imported)' });
+    expect(renamed).toBeUndefined();
+    expect(store.history(canonical.conversation_id)).toMatchObject({
+      merged_conversation_ids: [initial.conversation_id],
+      messages: [{ text: 'history', conversation_id: canonical.conversation_id }],
+    });
     expect(store.history(initial.conversation_id).messages).toHaveLength(1);
-    expect(store.events(cursor).events.map((e) => e.conversation_id)).toEqual([
-      initial.conversation_id,
-    ]);
+    expect(store.events(cursor).events.map((e) => e.kind)).toContain('station.updated');
     const refreshed = store.snapshot();
     expect(
       refreshed.conversations
@@ -319,7 +323,23 @@ it('recovers imported channel names by receiver and legacy key before or after i
     expect(store.events(refreshed.cursor).events).toEqual([]);
     store.close();
     store = openStationStore(filename);
+    // A late import stays in chronological order around existing reception and an accepted send.
+    const liveMessage = store.receive({
+      conversation_id: canonical.conversation_id,
+      frame_id: 'fresh',
+      sender: 'peer',
+      text: 'history live',
+      timestamp: 1_800_000_000_000,
+    });
+    const pending = store.accept({
+      kind: 'chat.send',
+      command_id: randomUUID(),
+      radio_id: receiver,
+      conversation_id: canonical.conversation_id,
+      text: 'outgoing history',
+    });
     add.run(3, legacyKey, 1);
+    source.exec("UPDATE meshcore_messages SET payload='VE3:4:1:1:1' WHERE channel_idx=3");
     const later = await stageLegacyProfile(donor, target);
     expect(
       store.applyProfile({
@@ -328,10 +348,59 @@ it('recovers imported channel names by receiver and legacy key before or after i
         capture_id: later.capture_id,
         digest: later.digest,
       }),
-    ).toMatchObject({ added: 1, conflicts: 0 });
-    expect(store.snapshot().conversations.find((c) => c.channel_index === 3)?.name).toBe(
-      '#field (imported)',
-    );
+    ).toMatchObject({ added: 2, conflicts: 0 });
+    expect(store.snapshot().conversations.some((c) => c.channel_index === 3)).toBe(false);
+    const attachments = store.mediaList(canonical.conversation_id).artifacts;
+    expect(attachments).toHaveLength(1);
+    expect(
+      store.mediaList(canonical.conversation_id, undefined, attachments[0].sid).artifacts,
+    ).toEqual(attachments);
+    expect(store.operation(pending.operation.operation_id).state).toBe('accepted');
+    const activeStore = store;
+    expect(() =>
+      activeStore.accept({
+        kind: 'chat.send',
+        command_id: randomUUID(),
+        radio_id: receiver,
+        conversation_id: initial.conversation_id,
+        text: 'stay archived',
+      }),
+    ).toThrow();
+    const newest = store.history(canonical.conversation_id, { limit: 2 });
+    const older = store.history(canonical.conversation_id, { limit: 2, before: newest.next! });
+    expect(new Set([...newest.messages, ...older.messages].map((m) => m.message_id)).size).toBe(4);
+    expect(older.messages.map((m) => m.timestamp)).toEqual([1700000000000, 1700000000000]);
+    expect(
+      store.search({
+        radio_id: receiver,
+        conversation_id: canonical.conversation_id,
+        query: 'history',
+      }).messages,
+    ).toHaveLength(3);
+    const summary = store
+      .snapshot({ radio_id: receiver })
+      .conversations.find((c) => c.conversation_id === canonical.conversation_id);
+    expect(summary?.unread_count).toBe(3);
+    expect(store.read(canonical.conversation_id, liveMessage.message_id).unread_count).toBe(0);
+    const allVisible = store
+      .snapshot({ radio_id: receiver })
+      .conversations.map((c) => c.conversation_id);
+    const pages: string[] = [];
+    let after: string | undefined;
+    do {
+      const page = store.snapshot({ radio_id: receiver, limit: 1, after });
+      pages.push(...page.conversations.map((c) => c.conversation_id));
+      after = page.next ?? undefined;
+    } while (after);
+    expect(pages).toEqual(allVisible);
+    // Multiple active slots with identical key evidence are ambiguous; removing one restores the link.
+    store.reconcileChannels(receiver, [observation, { ...observation, channel_index: 8 }]);
+    expect(
+      store.snapshot().conversations.some((c) => c.conversation_id === initial.conversation_id),
+    ).toBe(true);
+    store.reconcileChannels(receiver, [observation]);
+    expect(store.history(canonical.conversation_id).messages).toHaveLength(4);
+    expect(store.operation(pending.operation.operation_id).state).toBe('accepted');
     // A collision with contradictory evidence must invalidate even previously resolved labels.
     store.saveChannel({ ...observation, name: '#elsewhere', fingerprint: 'different' });
     expect(

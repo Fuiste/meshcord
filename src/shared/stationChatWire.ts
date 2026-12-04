@@ -57,6 +57,7 @@ export const StationSerialPorts = Schema.Struct({
 });
 export type StationSerialPorts = typeof StationSerialPorts.Type;
 export const StationSnapshot = Schema.Struct({
+  directory_radios: Schema.optional(Schema.Array(Schema.String)),
   directory_revision: Schema.optional(nullable),
   incident_revision: Schema.optional(Schema.Int),
   api_version: Schema.Literal(1),
@@ -83,6 +84,7 @@ export const StationNegotiation = Schema.Struct({
 });
 export type StationNegotiation = typeof StationNegotiation.Type;
 export const StationHistory = Schema.Struct({
+  merged_conversation_ids: Schema.optional(Schema.Array(Schema.String)),
   imported_draft: Schema.optional(Schema.NullOr(Schema.String)),
   messages: Schema.Array(
     Schema.Struct({
@@ -91,6 +93,12 @@ export const StationHistory = Schema.Struct({
       sender: Schema.String,
       text: Schema.String,
       channel_scope: Schema.optional(Schema.String),
+      reception: Schema.optional(
+        Schema.Struct({
+          snr_db: Schema.optional(Schema.Finite),
+          hops: Schema.optional(Schema.Int),
+        }),
+      ),
       timestamp: Schema.Finite,
       direction: Schema.Literals(['inbound', 'outbound']),
       latest_attempt: Schema.NullOr(
@@ -98,6 +106,7 @@ export const StationHistory = Schema.Struct({
           state: Schema.String,
           attempt: Schema.Int,
           operation_id: Schema.String,
+          updated_at: Schema.optional(Schema.Finite),
         }),
       ),
     }),

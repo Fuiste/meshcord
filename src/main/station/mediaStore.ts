@@ -326,20 +326,27 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
   }
   function mediaList(conversation: string, after?: string, sid?: number) {
     channel(conversation);
-    if (sid !== undefined) {
-      const item = sql('SELECT * FROM media_artifact WHERE conversation_id=? AND sid=?').get(
-        conversation,
-        sid,
-      ) as unknown as Row | undefined;
-      return { artifacts: item ? [view(item)] : [], next: null };
-    }
+    const members =
+      '(SELECT ? UNION ALL SELECT archive_id FROM imported_channel_link WHERE live_id=?)';
     const anchor = after ? row(after) : undefined;
-    if (anchor && anchor.conversation_id !== conversation)
+    if (
+      anchor &&
+      anchor.conversation_id !== conversation &&
+      !sql('SELECT 1 FROM imported_channel_link WHERE archive_id=? AND live_id=?').get(
+        anchor.conversation_id,
+        conversation,
+      )
+    )
       throw new StationStoreError('invalid_input', 'Invalid media cursor');
     const rows = sql(
-      'SELECT * FROM media_artifact WHERE conversation_id=? AND (created_at,artifact_id)<(?,?) ORDER BY created_at DESC,artifact_id DESC LIMIT 51',
+      'SELECT * FROM media_artifact WHERE conversation_id IN ' +
+        members +
+        (sid === undefined ? '' : ' AND sid=?') +
+        ' AND (created_at,artifact_id)<(?,?) ORDER BY created_at DESC,artifact_id DESC LIMIT 51',
     ).all(
       conversation,
+      conversation,
+      ...(sid === undefined ? [] : [sid]),
       anchor?.created_at ?? Number.MAX_SAFE_INTEGER,
       after ?? '~',
     ) as unknown as Row[];

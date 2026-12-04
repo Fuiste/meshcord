@@ -52,6 +52,7 @@ const {
   next,
   unread_groups,
   directory_revision,
+  directory_radios,
   incident_revision,
 } = StationSnapshot.fields;
 export const wireSchemas = {
@@ -74,6 +75,7 @@ export const wireSchemas = {
     next,
     unread_groups,
     directory_revision,
+    directory_radios,
     incident_revision,
   }),
   ContactPage: StationContactPage,

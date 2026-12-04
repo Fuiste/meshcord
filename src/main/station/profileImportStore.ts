@@ -5,6 +5,8 @@ import { DatabaseSync, type StatementSync } from 'node:sqlite';
 
 import type { ProfileApply, ProfileImportResult } from '../../shared/stationMigration';
 import type { RecordIncident } from './incidentBook';
+import { reconcileImportedThreads } from './profileChannelThreads';
+import { restoreProfileDirectory } from './profileDirectory';
 import { restoreImportedHashtagNames } from './profileHashtagNames';
 import { type ArchivedRow, projectImport } from './profileProjection';
 import { finishCommand, reserveCommand } from './storeControl';
@@ -132,8 +134,14 @@ export function makeProfileImportStore({
         }
       }
       if (hash.digest('hex') !== c.digest) throw mismatch();
+      if (added)
+        for (const radio of restoreProfileDirectory(sql, manifest.source_id))
+          changedRadios.add(radio);
       for (const radio of changedRadios) {
-        if (radio) restoreImportedHashtagNames(sql, manifest.source_id, radio);
+        if (radio) {
+          restoreImportedHashtagNames(sql, manifest.source_id, radio);
+          reconcileImportedThreads(sql, radio);
+        }
       }
       const report = { capture_id: c.capture_id, added, unchanged, conflicts };
       sql('INSERT INTO migration_run(capture_id,source_id,digest,result) VALUES(?,?,?,?)').run(
