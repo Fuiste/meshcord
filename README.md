@@ -56,4 +56,6 @@ pnpm dev
 
 the [build guide](docs/meshcord-build.md) covers the native bluetooth helper, packaging, and desktop tests. the [architecture guide](docs/meshcord-architecture.md) explains how the electron app uses effect v4.
 
+the [rebuild proposal](docs/rebuild/index.md) describes the planned headless station, electron and cli clients, refreshed themes, and spectrum instrument.
+
 meshcord builds on [mesh client cascadia](https://github.com/Fuiste/mesh-client/tree/90939173) and [mesh client](https://github.com/Colorado-Mesh/mesh-client). [credits](docs/credits.md) · [gpl-3.0-or-later license](LICENSE) · [third-party licenses](docs/third-party-licenses.md)

@@ -125,6 +125,14 @@ nav:
       - Log Analysis: log-analysis.md
       - Community: https://coloradomesh.org/
   - Engineering:
+      - Client/server rebuild proposal:
+          - Wiki overview: rebuild/index.md
+          - Product requirements: rebuild/prd.md
+          - Server architecture and migration: rebuild/architecture.md
+          - Desktop and cli contract: rebuild/clients.md
+          - Desktop design and themes: rebuild/desktop.md
+          - Spectrum and channel activity: rebuild/spectrum.md
+          - Verification and release: rebuild/verification.md
       - Build and test meshcord: meshcord-build.md
       - Architecture and requirements: meshcord-architecture.md
       - MeshCore feature coverage: meshcord-parity.md

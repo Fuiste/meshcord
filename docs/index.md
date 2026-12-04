@@ -20,6 +20,8 @@ meshcord is a desktop chat app for meshcore radios. use **chat** for channels, d
 
 ## develop meshcord
 
+the [client/server rebuild wiki](rebuild/index.md) contains the proposed v1 requirements, desktop and cli designs, spectrum research, and release gates.
+
 start with [building meshcord](meshcord-build.md) to run the app and its desktop tests. the [architecture](meshcord-architecture.md) covers the electron and effect services. the [meshcore feature checklist](meshcord-parity.md) maps the cascadia baseline to working screens, tests and outstanding hardware checks.
 
 the [firmware flasher](development/firmware-flash.md) and [tak gateway](development/tak.md) have separate engineering references. the [meshtastic guide](meshtastic.md) documents upstream mesh client.
