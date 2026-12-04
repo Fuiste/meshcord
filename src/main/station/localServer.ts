@@ -1,5 +1,5 @@
 import { generateKeyPair, randomBytes, timingSafeEqual } from 'node:crypto';
-import { chmod, lstat, mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, rename, rm } from 'node:fs/promises';
 import type { RequestListener } from 'node:http';
 import { createServer } from 'node:https';
 import type { Socket } from 'node:net';
@@ -17,7 +17,7 @@ import {
   runtimeDirectory,
   stationHostname,
 } from './localEndpoint';
-import { privateDirectory, restrictWindowsPipe } from './localPermissions';
+import { openPrivateFile, privateDirectory, restrictWindowsPipe } from './localPermissions';
 
 const generateRsaKey = promisify(generateKeyPair);
 export class StationAlreadyRunningError extends Error {
@@ -212,7 +212,12 @@ export async function acquireLocalStation(
       secret,
       certificate: identity.authority,
     };
-    await writeFile(pending, JSON.stringify(descriptor), { flag: 'wx', mode: 0o600 });
+    const file = await openPrivateFile(pending);
+    try {
+      await file.writeFile(JSON.stringify(descriptor));
+    } finally {
+      await file.close();
+    }
     await rename(pending, discovery);
     published = true;
     return { close: () => (closing ??= shutdown()) };

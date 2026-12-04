@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createReadStream } from 'node:fs';
 import { lstat, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pipeline } from 'node:stream/promises';
 
 import type { MapPack } from '../../shared/stationMapPack';
-import { checkPrivateFile, privateDirectory } from './localPermissions';
+import { checkPrivateFile, openPrivateFile, privateDirectory } from './localPermissions';
 
 const filename = 'offline-map.mbtiles';
 const maxPackBytes = 2 * 1024 ** 3;
@@ -166,10 +166,15 @@ export async function installMapPack(profile: string, source: string): Promise<M
   await privateDirectory(profile, true);
   const scratch = join(profile, '.map-' + randomUUID() + '.tmp');
   try {
-    await pipeline(
-      createReadStream(source, { end: before.bytes - 1 }),
-      createWriteStream(scratch, { flags: 'wx', mode: 0o600 }),
-    );
+    const output = await openPrivateFile(scratch);
+    try {
+      await pipeline(
+        createReadStream(source, { end: before.bytes - 1 }),
+        output.createWriteStream(),
+      );
+    } finally {
+      await output.close();
+    }
     await checkPrivateFile(scratch);
     if ((await identity(source)).revision !== before.revision)
       throw Error('source map changed during import');
