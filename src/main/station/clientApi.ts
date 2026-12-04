@@ -60,6 +60,7 @@ const eventKinds = {
   'message.created': true,
   'operation.updated': true,
   'directory.updated': true,
+  'incident.updated': true,
   'station.updated': true,
   'direct.unresolved': true,
 } satisfies Record<StationEvent['kind'], boolean>;

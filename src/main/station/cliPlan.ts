@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import type { StationCommand } from '../../shared/stationContract';
 import { boardUsage, planBoard } from './boardCli';
 import { directoryUsage, planDirectory } from './directoryCli';
+import { incidentUsage, planIncident } from './incidentCli';
 import { type MediaFilePlan, mediaUsage, planMedia } from './mediaCli';
 import { validProfileName } from './profile';
 import { planSchedule, type ScheduleFilePlan, scheduleUsage } from './scheduleCli';
@@ -94,6 +95,7 @@ export const cliHelp = `meshcord — local meshcore station
 ${settingsUsage}
 ${scheduleUsage}
 ${directoryUsage}
+${incidentUsage}
   meshcord chat list                          list conversations and unread counts
   meshcord chat history <conversation>         read a page without marking it read
   meshcord chat search <phrase>                search message text and senders
@@ -166,6 +168,7 @@ export function planCli(args: string[], newId: () => string) {
     if (area === 'schedule') return planSchedule(verb, positionals.slice(2), values, commandId);
     if (area === 'friend' || area === 'team')
       return planDirectory(area, verb, positionals.slice(2), values, commandId);
+    if (area === 'incident') return planIncident(verb, positionals.slice(2), values, commandId);
     if (area === 'media') return planMedia(verb, positionals.slice(2), values, commandId);
     if (area === 'board') return planBoard(verb, positionals.slice(2), values, commandId);
     const command = verb ? area + ' ' + verb : area;

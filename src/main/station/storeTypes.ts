@@ -133,6 +133,7 @@ export interface StationEvent {
     | 'message.created'
     | 'operation.updated'
     | 'directory.updated'
+    | 'incident.updated'
     | 'station.updated'
     | 'board.updated'
     | 'media.updated'

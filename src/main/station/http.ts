@@ -8,6 +8,7 @@ import { RoomCredential } from '../../shared/stationRooms';
 import { boardQuery } from './boardApi';
 import { contactQuery } from './contactHttp';
 import { StationFailure, stationIO } from './failure';
+import { incidentQuery } from './incidentApi';
 import { instrumentQuery } from './instrumentApi';
 import { mediaQuery } from './mediaApi';
 import { monitorQuery } from './monitorApi';
@@ -298,6 +299,10 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
       200,
       yield* stationIO(() => station.store.teamMembers(roster === 'true', Number(p.after ?? 0))),
     );
+    return;
+  }
+  if (path.startsWith('/v1/incidents/')) {
+    json(res, 200, yield* incidentQuery(url));
     return;
   }
   const allowed =

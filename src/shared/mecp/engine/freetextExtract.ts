@@ -60,7 +60,8 @@ function validateGps(m: RegExpMatch): boolean {
 }
 
 function validateCallsign(m: RegExpMatch): boolean {
-  return m[1].length <= 12;
+  const callsign = m.at(1);
+  return callsign !== undefined && callsign.length <= 12;
 }
 
 function toMinutes(kind: string, m: RegExpMatch): number {
@@ -85,7 +86,7 @@ function toMinutes(kind: string, m: RegExpMatch): number {
 /** True when group 1 is the fractional part of a decimal (digit + .|, before it). */
 function isDecimalFraction(freetext: string, group1Start: number): boolean {
   const before = freetext[group1Start - 1];
-  const before2 = freetext[group1Start - 2];
+  const before2 = freetext.charAt(group1Start - 2);
   return (before === '.' || before === ',') && before2 >= '0' && before2 <= '9';
 }
 
@@ -111,8 +112,8 @@ function firstValidMatch(
 
     const abs = pos + m.index;
     const full = m[0];
-    const usedLeftB = abs > 0 && full.length > 0 && B_ONE.test(full[0]);
-    const usedRightB = full.length > 0 && B_ONE.test(full[full.length - 1]);
+    const usedLeftB = abs > 0 && full.length > 0 && B_ONE.test(full.charAt(0));
+    const usedRightB = full.length > 0 && B_ONE.test(full.charAt(full.length - 1));
 
     let tokenEnd = abs + full.length - (usedRightB ? 1 : 0);
     const tokenStart = abs + (usedLeftB ? 1 : 0);
@@ -145,9 +146,9 @@ function decodeDuration(
 
   let best: { minutes: number; token: string; index: number } | null = null;
 
-  for (let i = 0; i < decodeList.length; i++) {
-    const kind = kinds[i];
-    const pat = decodeList[i];
+  for (const [i, pat] of decodeList.entries()) {
+    const kind = kinds.at(i);
+    if (!kind) continue;
     // Bare number is only used when no unit-bearing value matched.
     if (best && kind === 'bare') break;
 
@@ -160,7 +161,7 @@ function decodeDuration(
         if (indices[2]) return false;
         const group1End = ctx.pos + indices[1][1];
         const sep = freetext[group1End];
-        const next = freetext[group1End + 1];
+        const next = freetext.charAt(group1End + 1);
         if ((sep === '.' || sep === ',') && next >= '0' && next <= '9') return false;
         return true;
       }
@@ -200,18 +201,18 @@ function decodeTimestamp(freetext: string): string | null {
 function decodeLanguage(freetext: string): string | null {
   const found = firstValidMatch(PATTERNS.language.decode, freetext, null);
   if (!found) return null;
-  return found.match[1].toLowerCase().replace(/_/g, '-');
+  return found.match.at(1)?.toLowerCase().replace(/_/g, '-') ?? null;
 }
 
 function decodeCallsign(freetext: string): string | null {
   const found = firstValidMatch(PATTERNS.callsign.decode, freetext, validateCallsign);
   if (!found) return null;
-  return found.match[1].toUpperCase();
+  return found.match.at(1)?.toUpperCase() ?? null;
 }
 
 function decodeReference(freetext: string): string | null {
   const found = firstValidMatch(PATTERNS.reference.decode, freetext, null);
-  return found ? found.match[1] : null;
+  return found?.match[1] ?? null;
 }
 
 const EMPTY_EXTRACTED: FreetextExtracted = {
@@ -259,6 +260,6 @@ export function matchMessageEnvelope(
   input: string,
 ): { severity: string; codes: string[]; freetext: string } | null {
   const m = MESSAGE_ENVELOPE_RE.exec(stripTrailingLineEnding(input));
-  if (!m) return null;
+  if (!m?.[1] || !m[2]) return null;
   return { severity: m[1], codes: m[2].split(' '), freetext: m[3] || '' };
 }

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { StatementSync } from 'node:sqlite';
 
 import { parseEnvelope } from '../../shared/meshcordMedia/wire';
+import type { RecordIncident } from './incidentBook';
 import { legacyNodeId } from './profileIdentity';
 
 type Sql = (query: string) => StatementSync;
@@ -114,7 +115,7 @@ function archivedThread(
   return { id, view };
 }
 
-function message(sql: Sql, source: string, entry: ArchivedRow) {
+function message(sql: Sql, source: string, entry: ArchivedRow, recordIncident: RecordIncident) {
   const r = entry.record,
     radio = entry.radio_id;
   if (!radio || typeof r.payload !== 'string') return;
@@ -138,6 +139,16 @@ function message(sql: Sql, source: string, entry: ArchivedRow) {
     incoming ? 'inbound' : 'outbound',
     Number(totals?.inbound_total),
   ).lastInsertRowid;
+  recordIncident(
+    radio,
+    dest.id,
+    label(r.sender_name) || label(r.sender_id),
+    r.payload,
+    ts(r.timestamp),
+    id,
+    !incoming,
+    true,
+  );
   sql('UPDATE conversation SET last_seq=? WHERE conversation_id=?').run(seq, dest.id);
   sql(
     'INSERT INTO migration_message(source_id,source_key,message_id,view,radio_id,conversation_id,received_at) VALUES(?,?,?,?,?,?,?)',
@@ -299,8 +310,13 @@ function board(sql: Sql, source: string, entry: ArchivedRow) {
     }
 }
 
-export function projectImport(sql: Sql, source: string, row: ArchivedRow) {
-  if (row.kind === 'messages') message(sql, source, row);
+export function projectImport(
+  sql: Sql,
+  source: string,
+  row: ArchivedRow,
+  recordIncident: RecordIncident,
+) {
+  if (row.kind === 'messages') message(sql, source, row, recordIncident);
   else if (
     row.kind === 'board_hosts' ||
     row.kind === 'board_requests' ||

@@ -62,6 +62,14 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
     request: StationCommand,
   ): Effect.fn.Return<unknown, StationFailure> {
     switch (request.kind) {
+      case 'incident.note':
+      case 'incident.state':
+      case 'incident.respond': {
+        const result = yield* stationIO(() => store.incidentAction(request));
+        changed();
+        if ('kind' in result) return yield* submit(result);
+        return result;
+      }
       case 'friend.set':
       case 'team.save':
       case 'team.link':
