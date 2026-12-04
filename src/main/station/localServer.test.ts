@@ -109,7 +109,7 @@ describe('local station transport', { timeout: 30000 }, () => {
     await expect(
       requestLocalStation(profile, '/v1/commands', { method: 'POST', body: 'private' }),
     ).rejects.toMatchObject({
-      code: 'DEPTH_ZERO_SELF_SIGNED_CERT',
+      code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
     });
     expect(received).toBe(0);
   });

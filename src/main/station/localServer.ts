@@ -48,12 +48,34 @@ function acquireProfileLock(directory: string): DatabaseSync {
   }
 }
 
-async function createServerIdentity() {
-  const { privateKey, publicKey } = await generateRsaKey('rsa', {
+function generateKeys() {
+  return generateRsaKey('rsa', {
     modulusLength: 2048,
     publicKeyEncoding: { type: 'spki', format: 'pem' },
     privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
   });
+}
+
+async function createServerIdentity() {
+  // Electron's TLS verifier requires an actual CA, even for a private IPC endpoint.
+  const [issuerKeys, { privateKey, publicKey }] = await Promise.all([
+    generateKeys(),
+    generateKeys(),
+  ]);
+  const issuer = forge.pki.createCertificate();
+  issuer.publicKey = forge.pki.publicKeyFromPem(issuerKeys.publicKey);
+  issuer.serialNumber = '01' + randomBytes(15).toString('hex');
+  issuer.validity.notBefore = new Date(Date.now() - 60_000);
+  issuer.validity.notAfter.setUTCFullYear(issuer.validity.notAfter.getUTCFullYear() + 10);
+  const authorityName = [{ name: 'commonName', value: 'meshcord ' + issuer.serialNumber }];
+  issuer.setSubject(authorityName);
+  issuer.setIssuer(authorityName);
+  issuer.setExtensions([
+    { name: 'basicConstraints', critical: true, cA: true, pathLenConstraint: 0 },
+    { name: 'keyUsage', critical: true, keyCertSign: true },
+  ]);
+  const issuerKey = forge.pki.privateKeyFromPem(issuerKeys.privateKey);
+  issuer.sign(issuerKey, forge.md.sha256.create());
   const cert = forge.pki.createCertificate();
   cert.publicKey = forge.pki.publicKeyFromPem(publicKey);
   cert.serialNumber = '01' + randomBytes(15).toString('hex');
@@ -61,15 +83,19 @@ async function createServerIdentity() {
   cert.validity.notAfter.setUTCFullYear(cert.validity.notAfter.getUTCFullYear() + 10);
   const subject = [{ name: 'commonName', value: stationHostname }];
   cert.setSubject(subject);
-  cert.setIssuer(subject);
+  cert.setIssuer(authorityName);
   cert.setExtensions([
     { name: 'basicConstraints', cA: false },
     { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
     { name: 'extKeyUsage', serverAuth: true },
     { name: 'subjectAltName', altNames: [{ type: 2, value: stationHostname }] },
   ]);
-  cert.sign(forge.pki.privateKeyFromPem(privateKey), forge.md.sha256.create());
-  return { key: privateKey, cert: forge.pki.certificateToPem(cert) };
+  cert.sign(issuerKey, forge.md.sha256.create());
+  return {
+    key: privateKey,
+    cert: forge.pki.certificateToPem(cert),
+    authority: forge.pki.certificateToPem(issuer),
+  };
 }
 
 async function prepareUnixSocket(path: string) {
@@ -138,7 +164,8 @@ export async function acquireLocalStation(
     const expected = Buffer.from('Bearer ' + secret);
     server = createServer(
       {
-        ...identity,
+        key: identity.key,
+        cert: identity.cert,
         minVersion: 'TLSv1.3',
         handshakeTimeout: 5000,
         maxHeaderSize: 8 * 1024,
@@ -183,7 +210,7 @@ export async function acquireLocalStation(
       version: 1,
       generation,
       secret,
-      certificate: identity.cert,
+      certificate: identity.authority,
     };
     await writeFile(pending, JSON.stringify(descriptor), { flag: 'wx', mode: 0o600 });
     await rename(pending, discovery);
