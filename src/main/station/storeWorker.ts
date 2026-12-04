@@ -92,6 +92,10 @@ export async function startStationStoreWorker(
   }
 
   return {
+    beginControl: (...args) => call('beginControl', ...args),
+    completeControl: (...args) => call('completeControl', ...args),
+    failControl: (...args) => call('failControl', ...args),
+    applyLocalControl: (...args) => call('applyLocalControl', ...args),
     saveChannel: (...args) => call('saveChannel', ...args),
     reconcileChannels: (...args) => call('reconcileChannels', ...args),
     saveDevice: (...args) => call('saveDevice', ...args),

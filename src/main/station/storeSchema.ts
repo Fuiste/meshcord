@@ -59,12 +59,30 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  if (schema?.user_version === 1) return;
-  if (schema?.user_version !== 0) throw new Error('Unsupported station database version');
+  if (schema?.user_version === 2) return;
+  if (schema?.user_version !== 0 && schema?.user_version !== 1)
+    throw new Error('Unsupported station database version');
   db.exec('BEGIN IMMEDIATE');
   try {
-    db.exec(versionOne);
-    db.prepare("INSERT INTO metadata(key,value) VALUES('generation',?)").run(generation);
+    if (schema.user_version === 0) {
+      db.exec(versionOne);
+      db.prepare("INSERT INTO metadata(key,value) VALUES('generation',?)").run(generation);
+    }
+    db.exec(`
+      CREATE TABLE control (
+        command_id TEXT PRIMARY KEY, payload TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('pending','complete','failed')),
+        result TEXT, code TEXT, message TEXT
+      ) STRICT;
+      ALTER TABLE change_log RENAME TO previous_change_log;
+      CREATE TABLE change_log (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL,
+        radio_id TEXT, conversation_id TEXT, entity_id TEXT NOT NULL
+      ) STRICT;
+      INSERT INTO change_log SELECT * FROM previous_change_log;
+      DROP TABLE previous_change_log;
+      PRAGMA user_version=2;
+    `);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

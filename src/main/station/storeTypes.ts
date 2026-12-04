@@ -109,7 +109,7 @@ export interface StationEvent {
     | 'operation.updated'
     | 'station.updated'
     | 'direct.unresolved';
-  radio_id: string;
+  radio_id: string | null;
   conversation_id: string | null;
   entity_id: string;
 }

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 
 import { MS_PER_MINUTE } from '../../shared/timeConstants';
+import { makeControlJournal } from './storeControl';
 import { initializeStore } from './storeSchema';
 import {
   type ChannelInput,
@@ -89,7 +90,12 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
   try {
     initializeStore(db, randomUUID());
     generation = String(sql("SELECT value FROM metadata WHERE key='generation'").get()?.value);
-    transaction(() => interrupt());
+    transaction(() => {
+      interrupt();
+      sql(
+        "UPDATE control SET state='failed',code='outcome_unknown',message='Station restarted before command completion' WHERE state='pending'",
+      ).run();
+    });
   } catch (error) {
     db.close();
     throw error;
@@ -114,7 +120,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
 
   function change(
     kind: StationEvent['kind'],
-    radio: string,
+    radio: string | null,
     conversation: string | null,
     entity: string,
   ) {
@@ -124,27 +130,30 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     sql('DELETE FROM change_log WHERE seq<=?').run(Number(lastInsertRowid) - retention);
   }
 
+  function registerDevice(input: StationDevice) {
+    const prior = sql('SELECT device_id,host,port FROM device WHERE device_id=?').get(
+      input.device_id,
+    );
+    if (prior) {
+      if (prior.host !== input.host || prior.port !== input.port)
+        throw new StationStoreError('conflict', 'Device id already belongs to another address');
+      return prior as unknown as StationDevice;
+    }
+    const existingAddress = sql(
+      'SELECT device_id,host,port FROM device WHERE host=? AND port=?',
+    ).get(input.host, input.port);
+    if (existingAddress) return existingAddress as unknown as StationDevice;
+    sql('INSERT INTO device(device_id,host,port) VALUES(?,?,?)').run(
+      input.device_id,
+      input.host,
+      input.port,
+    );
+    change('station.updated', null, null, input.device_id);
+    return input;
+  }
+
   function saveDevice(input: StationDevice) {
-    return transaction(() => {
-      const prior = sql('SELECT device_id,host,port FROM device WHERE device_id=?').get(
-        input.device_id,
-      );
-      if (prior) {
-        if (prior.host !== input.host || prior.port !== input.port)
-          throw new StationStoreError('conflict', 'Device id already belongs to another address');
-        return prior as unknown as StationDevice;
-      }
-      const existingAddress = sql(
-        'SELECT device_id,host,port FROM device WHERE host=? AND port=?',
-      ).get(input.host, input.port);
-      if (existingAddress) return existingAddress as unknown as StationDevice;
-      sql('INSERT INTO device(device_id,host,port) VALUES(?,?,?)').run(
-        input.device_id,
-        input.host,
-        input.port,
-      );
-      return input;
-    });
+    return transaction(() => registerDevice(input));
   }
 
   function devices() {
@@ -350,23 +359,25 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     return { messages, next: rows.length > limit ? messages[limit - 1].message_id : null };
   }
 
+  function markRead(conversationId: string, messageId: string, radioId?: string) {
+    const target = channel(conversationId);
+    if (radioId !== undefined && target.radio_id !== radioId)
+      throw new StationStoreError('conflict', 'Radio does not own conversation');
+    const message = sql(
+      'SELECT inbound_count FROM message WHERE message_id=? AND conversation_id=?',
+    ).get(messageId, conversationId);
+    if (!message)
+      throw new StationStoreError('not_found', 'Read position does not belong to conversation');
+    const result = sql(
+      'UPDATE channel SET read_total=? WHERE conversation_id=? AND read_total<?',
+    ).run(message.inbound_count, conversationId, message.inbound_count);
+    if (result.changes)
+      change('conversation.updated', target.radio_id, conversationId, conversationId);
+    return channel(conversationId);
+  }
+
   function read(conversationId: string, messageId: string, radioId?: string) {
-    return transaction(() => {
-      const target = channel(conversationId);
-      if (radioId !== undefined && target.radio_id !== radioId)
-        throw new StationStoreError('conflict', 'Radio does not own conversation');
-      const message = sql(
-        'SELECT inbound_count FROM message WHERE message_id=? AND conversation_id=?',
-      ).get(messageId, conversationId);
-      if (!message)
-        throw new StationStoreError('not_found', 'Read position does not belong to conversation');
-      const result = sql(
-        'UPDATE channel SET read_total=? WHERE conversation_id=? AND read_total<?',
-      ).run(message.inbound_count, conversationId, message.inbound_count);
-      if (result.changes)
-        change('conversation.updated', target.radio_id, conversationId, conversationId);
-      return channel(conversationId);
-    });
+    return transaction(() => markRead(conversationId, messageId, radioId));
   }
 
   function highWater() {
@@ -460,6 +471,8 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
   }
 
   function findAccepted(command: StoreCommand) {
+    if (sql('SELECT 1 FROM control WHERE command_id=?').get(command.command_id))
+      throw new StationStoreError('conflict', 'Command id was used for a different request');
     const found = sql('SELECT operation_id,payload FROM operation WHERE command_id=?').get(
       command.command_id,
     );
@@ -642,6 +655,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
   }
 
   return {
+    ...makeControlJournal({ sql, transaction, register: registerDevice, markRead }),
     saveChannel,
     reconcileChannels,
     saveDevice,
