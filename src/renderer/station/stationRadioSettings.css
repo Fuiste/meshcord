@@ -1,0 +1,42 @@
+.station-device-row:has(.station-radio-settings [aria-expanded='true']) {
+  align-items: flex-start;
+}
+.station-device-row > div:has(.station-radio-settings) {
+  min-width: 0;
+}
+.station-radio-settings {
+  margin-block-start: 0.7rem;
+}
+.station-radio-settings > div {
+  display: grid;
+  gap: 0.75rem;
+  margin-block-start: 0.75rem;
+}
+.station-radio-settings fieldset {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+}
+.station-radio-settings fieldset > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.station-radio-settings label {
+  display: grid;
+  gap: 0.25rem;
+}
+.station-radio-settings :is(select, input) {
+  width: 100%;
+  max-width: 18rem;
+  box-sizing: border-box;
+}
+.station-radio-settings button {
+  justify-self: start;
+}
+.station-radio-settings code {
+  overflow-wrap: anywhere;
+}

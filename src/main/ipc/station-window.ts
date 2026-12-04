@@ -6,6 +6,7 @@ import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'el
 import type { BoardSection } from '../../shared/stationBoardDesktop';
 import type { WindowSpan } from '../../shared/stationInstruments';
 import { ExportSelection } from '../../shared/stationInterchange';
+import type { RepeaterCommand } from '../../shared/stationRepeater';
 import type { RoomCommand } from '../../shared/stationRooms';
 import { createDesktopClient, stationLauncher } from '../station/desktopClient';
 import { selectionFile, writeSelection } from '../station/interchange';
@@ -154,6 +155,34 @@ export function registerStationWindow() {
       return client.incident(profile, radio, id, before);
     },
   );
+  ipcMain.handle('station:repeater-role', (event, profile: string, radio: string, peer: string) => {
+    guard(event);
+    return client.repeaterRole(profile, radio, peer);
+  });
+  ipcMain.handle(
+    'station:repeater-action',
+    (event, profile: string, command: RepeaterCommand, password?: string) => {
+      guard(event);
+      return client.repeaterAction(profile, command, password);
+    },
+  );
+  ipcMain.handle('station:repeater-operation', (event, profile: string, id: string) => {
+    guard(event);
+    return client.repeaterOperation(profile, id);
+  });
+
+  ipcMain.handle('station:bluetooth', (event, profile: string) => {
+    guard(event);
+    return client.bluetooth(profile);
+  });
+  ipcMain.handle('station:radio-settings', (event, profile: string, radio: string) => {
+    guard(event);
+    return client.radioSettings(profile, radio);
+  });
+  ipcMain.handle('station:device-setting', (event, profile: string, radio: string, key: string) => {
+    guard(event);
+    return client.deviceSetting(profile, radio, key);
+  });
 
   ipcMain.handle('station:export-selection', async (event, profile: string, input: unknown) => {
     guard(event);

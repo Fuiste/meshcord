@@ -6,6 +6,7 @@ import { Schema } from 'effect';
 import { app } from 'electron';
 
 import { MediaContent, MediaPage, MediaRoute } from '../../shared/meshcordMedia/station';
+import { BluetoothScan } from '../../shared/stationBluetooth';
 import { StationContactPage, StationContactQuery } from '../../shared/stationContacts';
 import { decodeStationCommand } from '../../shared/stationContract';
 import {
@@ -15,6 +16,7 @@ import {
   StationSearchResults,
   StationSerialPorts,
 } from '../../shared/stationDesktop';
+import { DeviceValue } from '../../shared/stationDeviceSetting';
 import {
   ReceiverChanges,
   ReceiverHistogram,
@@ -22,11 +24,13 @@ import {
   ReceiverStatus,
   type WindowSpan,
 } from '../../shared/stationInstruments';
+import { RadioSettings } from '../../shared/stationSettings';
 import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
 import { desktopBoards } from './desktopBoards';
 import { desktopDirectory } from './desktopDirectory';
 import { desktopIncidents } from './desktopIncidents';
 import { desktopMonitor } from './desktopMonitor';
+import { desktopRepeaters } from './desktopRepeaters';
 import { desktopRooms } from './desktopRooms';
 import { desktopSchedules } from './desktopSchedules';
 import { stationDirectory, validProfileName } from './profile';
@@ -131,6 +135,7 @@ export function createDesktopClient(
     ...desktopSchedules(profilePath),
     ...desktopRooms(profilePath),
     ...desktopIncidents(profilePath),
+    ...desktopRepeaters(profilePath),
     snapshot: getSnapshot,
     async conversation(profile: string, id: string) {
       if (typeof id !== 'string' || !/^[\w.:-]{1,128}$/.test(id))
@@ -198,6 +203,24 @@ export function createDesktopClient(
         if (cause instanceof StationRemoteError && cause.code === 'resync_required') return true;
         throw cause;
       }
+    },
+    async bluetooth(profile: string) {
+      return Schema.decodeUnknownSync(BluetoothScan)(
+        await stationQuery(profilePath(profile), '/v1/bluetooth'),
+      );
+    },
+    async radioSettings(profile: string, radio: string) {
+      return Schema.decodeUnknownSync(RadioSettings)(
+        await stationQuery(profilePath(profile), '/v1/radios/' + token(radio) + '/settings'),
+      );
+    },
+    async deviceSetting(profile: string, radio: string, key: string) {
+      return Schema.decodeUnknownSync(DeviceValue)(
+        await stationQuery(
+          profilePath(profile),
+          '/v1/radios/' + token(radio) + '/device-settings/' + token(key),
+        ),
+      );
     },
     async ports(profile: string) {
       return Schema.decodeUnknownSync(StationSerialPorts)(

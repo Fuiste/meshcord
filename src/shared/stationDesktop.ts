@@ -1,4 +1,5 @@
 import type { MediaDesktopApi } from './meshcordMedia/station';
+import type { BluetoothScan } from './stationBluetooth';
 import type { BoardDesktopApi } from './stationBoardDesktop';
 import type {
   StationConversationRow,
@@ -9,6 +10,7 @@ import type {
 } from './stationChatWire';
 import type { StationContactPage, StationContactQuery } from './stationContacts';
 import type { StationCommand } from './stationContract';
+import type { DeviceValue } from './stationDeviceSetting';
 import type { DirectoryDesktop } from './stationDirectory';
 import type { IncidentDesktopApi } from './stationIncidents';
 import type { ReceiverStudy, WindowSpan } from './stationInstruments';
@@ -17,7 +19,9 @@ import type { MapPackApi } from './stationMapPack';
 import type { StationNotificationApi } from './stationNotifications';
 import type { MonitorDesktopApi } from './stationPackets';
 import type { DesktopProfileApi } from './stationProfileDesktop';
+import type { RepeaterDesktopApi } from './stationRepeater';
 import type { RoomDesktopApi } from './stationRoomDesktop';
+import type { RadioSettings } from './stationSettings';
 
 export {
   StationConversationRow,
@@ -37,6 +41,7 @@ export interface StationDesktopApi
     StationNotificationApi,
     RoomDesktopApi,
     IncidentDesktopApi,
+    RepeaterDesktopApi,
     InterchangeApi,
     MapPackApi,
     ScheduleDesktopApi,
@@ -50,6 +55,9 @@ export interface StationDesktopApi
     query: string,
     before?: string,
   ): Promise<typeof StationSearchResults.Type>;
+  bluetooth(profile: string): Promise<BluetoothScan>;
+  radioSettings(profile: string, radio: string): Promise<RadioSettings>;
+  deviceSetting(profile: string, radio: string, key: string): Promise<DeviceValue>;
   contacts(profile: string, radio: string, query: StationContactQuery): Promise<StationContactPage>;
   open(profile: string): Promise<StationDesktopSnapshot>;
   snapshot(profile: string, after?: string): Promise<StationDesktopSnapshot>;
