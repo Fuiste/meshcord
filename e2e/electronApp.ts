@@ -137,8 +137,13 @@ export async function disposeUserData(userDataDir: string): Promise<void> {
 export async function launchApp(options: LaunchAppOptions = {}): Promise<LaunchedApp> {
   const stationApp = path.join(repoRoot, 'dist-electron', 'standalone', 'app');
   if (options.stationHome) {
-    if (!existsSync(path.join(stationApp, 'dist-electron', 'main', 'station.js'))) {
-      throw new Error('build the standalone desktop with node scripts/build-station-desktop.mjs');
+    for (const entry of [
+      'main/station.js',
+      'station/meshcord.cjs',
+      'station/station-store-worker.cjs',
+    ]) {
+      if (!existsSync(path.join(stationApp, 'dist-electron', entry)))
+        throw new Error(`missing standalone ${entry}. run node scripts/build-station-desktop.mjs`);
     }
   } else assertProductionBuildPresent();
 

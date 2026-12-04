@@ -19,11 +19,11 @@ if (fromUnpacked && !process.argv.includes('--win'))
 if (!fromUnpacked) {
   await import('./build-station.mjs');
   await mkdir(root, { recursive: true });
-  if (!process.argv.includes('--win') && !process.argv.includes('--dir')) {
-    await cp(join(project, 'dist-electron', 'station'), join(root, 'dist-electron', 'station'), {
-      recursive: true,
-    });
-  }
+  // The unpackaged desktop starts this CLI for profile transfers and station ownership.
+  // The Windows package uses the separate resources/station runtime staged below.
+  await cp(join(project, 'dist-electron', 'station'), join(root, 'dist-electron', 'station'), {
+    recursive: true,
+  });
   await writeFile(
     join(root, 'package.json'),
     JSON.stringify(
