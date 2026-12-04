@@ -112,6 +112,13 @@ export function registerStationWindow(mainWindow: () => BrowserWindow | null) {
       return client.boardActivity(profile, radio, host);
     },
   );
+  ipcMain.handle(
+    'station:search',
+    (event, profile: string, radio: string, query: string, before?: string) => {
+      guard(event);
+      return client.search(profile, radio, query, before);
+    },
+  );
   ipcMain.handle('station:open', (event, profile: string) => {
     guard(event);
     return client.open(profile);

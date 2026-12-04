@@ -4,6 +4,7 @@ import type {
   StationDesktopApi,
   StationDesktopHistory,
   StationDesktopSnapshot,
+  StationSearchHit,
 } from '../../shared/stationDesktop';
 import { describeFailure, type RunCommand } from './StationWorkspace';
 import { useClockFormat } from './useClockFormat';
@@ -37,6 +38,7 @@ export function StationChat({
   disabled,
   run,
   back,
+  searchHit,
 }: {
   api: StationDesktopApi;
   profile: string;
@@ -46,13 +48,14 @@ export function StationChat({
   disabled: boolean;
   run: RunCommand;
   back: () => void;
+  searchHit: StationSearchHit | null;
 }) {
   const draftKey = 'meshcord.station.draft.' + profile + '.' + conversation.conversation_id;
   const direct = conversation.kind === 'direct';
   const time = useClockFormat();
   const marker = direct ? '@' : '#';
   const [draft, setDraft] = useState(() => localStorage.getItem(draftKey) ?? '');
-  const [before, setBefore] = useState<string | undefined>();
+  const [before, setBefore] = useState<string | undefined>(searchHit?.message_id);
   const [history, setHistory] = useState<StationDesktopHistory | null>(null);
   const [failure, setFailure] = useState('');
   const list = useRef<HTMLDivElement>(null);
@@ -133,6 +136,12 @@ export function StationChat({
     run,
   ]);
   const messages = history ? [...history.messages].reverse() : [];
+  const viewingMatch = !!searchHit && before === searchHit.message_id;
+  if (viewingMatch && history) messages.push({ ...searchHit, latest_attempt: null });
+  const highlighted = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (history && viewingMatch) highlighted.current?.scrollIntoView({ block: 'nearest' });
+  }, [history, viewingMatch]);
   const canSend = !!radio && conversation.active && !disabled;
   const save = (text: string) => {
     setDraft(text);
@@ -248,7 +257,16 @@ export function StationChat({
           const author = m.direction === 'outbound' ? 'you' : m.sender || 'unknown sender';
           const evidence = m.latest_attempt;
           return (
-            <article key={m.message_id} className="station-message" data-grouped={grouped}>
+            <article
+              key={m.message_id}
+              className="station-message"
+              data-grouped={grouped}
+              ref={viewingMatch && searchHit?.message_id === m.message_id ? highlighted : undefined}
+              data-match={viewingMatch && searchHit?.message_id === m.message_id ? true : undefined}
+            >
+              {viewingMatch && searchHit?.message_id === m.message_id && (
+                <small>search match</small>
+              )}
               {newDay && <div className="station-date">{date}</div>}
               {!grouped && (
                 <header>

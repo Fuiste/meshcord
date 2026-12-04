@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { StationCommand } from '../../shared/stationContract';
-import type { StationDesktopApi, StationDesktopSnapshot } from '../../shared/stationDesktop';
+import type {
+  StationDesktopApi,
+  StationDesktopSnapshot,
+  StationSearchHit,
+} from '../../shared/stationDesktop';
 import { AppearanceControl } from './AppearanceControl';
+import { MessageSearch } from './MessageSearch';
 import { ReceiverStudy } from './ReceiverStudy';
 import { StationBoards } from './StationBoards';
 import { StationChat } from './StationChat';
 import { StationDevices } from './StationDevices';
 import { StationNetwork } from './StationNetwork';
+
+const destinations = ['chat', 'boards', 'network', 'map', 'spectrum', 'radios'] as const;
+type Destination = (typeof destinations)[number];
 
 type WithoutId<T> = T extends StationCommand ? Omit<T, 'command_id'> : never;
 export type RunCommand = (input: WithoutId<StationCommand>) => Promise<boolean>;
@@ -133,9 +141,7 @@ function StationSession({
   const [selected, setSelected] = useState<string | null>(
     initial.conversations[0]?.conversation_id ?? null,
   );
-  const [page, setPage] = useState<'chat' | 'radios' | 'spectrum' | 'network' | 'map' | 'boards'>(
-    initial.conversations.length ? 'chat' : 'radios',
-  );
+  const [page, setPage] = useState<Destination>(initial.conversations.length ? 'chat' : 'radios');
   const [filter, setFilter] = useState('');
   const [connection, setConnection] = useState('');
   const [error, setError] = useState('');
@@ -145,6 +151,10 @@ function StationSession({
   const [extra, setExtra] = useState<StationDesktopSnapshot['conversations']>([]);
   const [more, setMore] = useState(initial.next);
   const [detail, setDetail] = useState(false);
+  const [searchHit, setSearchHit] = useState<StationSearchHit | null>(null);
+  const [contextRow, setContextRow] = useState<
+    StationDesktopSnapshot['conversations'][number] | null
+  >(null);
 
   useEffect(() => {
     let mounted = true;
@@ -183,9 +193,6 @@ function StationSession({
     };
   }, [api, profile, initial]);
 
-  const [contextRow, setContextRow] = useState<
-    StationDesktopSnapshot['conversations'][number] | null
-  >(null);
   const all = [...snapshot.conversations, ...extra];
   const visibleRow = selected ? all.find((row) => row.conversation_id === selected) : all[0];
   const chosen = visibleRow ?? (contextRow?.conversation_id === selected ? contextRow : undefined);
@@ -204,7 +211,12 @@ function StationSession({
       current = false;
     };
   }, [api, profile, selected, visibleRow, snapshot.cursor]);
-
+  const openConversation = (id: string, hit: StationSearchHit | null = null) => {
+    setSearchHit(hit);
+    setSelected(id);
+    setDetail(true);
+    setPage('chat');
+  };
   const run: RunCommand = async (input) => {
     if (pending.current || connection) return false;
     pending.current = true;
@@ -230,41 +242,26 @@ function StationSession({
     <>
       <div className="station-toolbar">
         <nav aria-label="station views">
-          <button
-            aria-current={page === 'chat' ? 'page' : undefined}
-            onClick={() => {
-              setPage('chat');
-            }}
-          >
-            chat
-          </button>
-          {(['boards', 'network', 'map'] as const).map((item) => (
+          {destinations.map((destination) => (
             <button
-              key={item}
-              aria-current={page === item ? 'page' : undefined}
+              key={destination}
+              aria-current={page === destination ? 'page' : undefined}
               onClick={() => {
-                setPage(item);
+                setPage(destination);
               }}
             >
-              {item}
+              {destination}
             </button>
           ))}
-          <button
-            aria-current={page === 'radios' ? 'page' : undefined}
-            onClick={() => {
-              setPage('radios');
+          <MessageSearch
+            api={api}
+            profile={profile}
+            snapshot={snapshot}
+            selectedRadio={chosen?.radio_id}
+            choose={(hit) => {
+              openConversation(hit.conversation_id, hit);
             }}
-          >
-            radios
-          </button>
-          <button
-            aria-current={page === 'spectrum' ? 'page' : undefined}
-            onClick={() => {
-              setPage('spectrum');
-            }}
-          >
-            spectrum
-          </button>
+          />
         </nav>
         <div className="station-status">
           <span data-connected={!connection} />
@@ -296,9 +293,7 @@ function StationSession({
           snapshot={snapshot}
           radioId={chosen?.radio_id}
           onOpenConversation={(id) => {
-            setSelected(id);
-            setDetail(true);
-            setPage('chat');
+            openConversation(id);
           }}
         />
       ) : page === 'boards' ? (
@@ -345,8 +340,7 @@ function StationSession({
                       c.name + (c.unread_count ? ', ' + String(c.unread_count) + ' unread' : '')
                     }
                     onClick={() => {
-                      setSelected(c.conversation_id);
-                      setDetail(true);
+                      openConversation(c.conversation_id);
                     }}
                   >
                     <span className="station-hash" aria-hidden>
@@ -398,7 +392,8 @@ function StationSession({
           </aside>
           {chosen ? (
             <StationChat
-              key={chosen.conversation_id}
+              key={chosen.conversation_id + '|' + (searchHit?.message_id ?? '')}
+              searchHit={searchHit}
               api={api}
               profile={profile}
               conversation={chosen}

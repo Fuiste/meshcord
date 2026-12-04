@@ -10,6 +10,7 @@ import {
   StationConversationRow,
   StationDesktopHistory,
   StationDesktopSnapshot,
+  StationSearchResults,
   StationSerialPorts,
 } from '../../shared/stationDesktop';
 import {
@@ -119,6 +120,23 @@ export function createDesktopClient(
         throw new Error('invalid conversation');
       return Schema.decodeUnknownSync(StationConversationRow)(
         await stationQuery(profilePath(profile), '/v1/conversations/' + encodeURIComponent(id)),
+      );
+    },
+    async search(profile: string, radio: string, query: string, before?: string) {
+      if (
+        !/^[a-f0-9]{64}$/.test(radio) ||
+        typeof query !== 'string' ||
+        !query.trim() ||
+        query.length > 128
+      )
+        throw new Error('invalid message search');
+      const params = new URLSearchParams({ radio, q: query.trim(), limit: '40' });
+      if (before) {
+        token(before);
+        params.set('before', before);
+      }
+      return Schema.decodeUnknownSync(StationSearchResults)(
+        await stationQuery(profilePath(profile), '/v1/search?' + params.toString()),
       );
     },
     async contacts(profile: string, radio: string, input: unknown) {

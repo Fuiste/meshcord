@@ -81,8 +81,29 @@ export const StationDesktopHistory = Schema.Struct({
 export type StationDesktopHistory = typeof StationDesktopHistory.Type;
 import type { BoardDesktopApi } from './stationBoardDesktop';
 
+export const StationSearchResults = Schema.Struct({
+  messages: Schema.Array(
+    Schema.Struct({
+      message_id: Schema.String,
+      conversation_id: Schema.String,
+      conversation_name: Schema.String,
+      sender: Schema.String,
+      text: Schema.String,
+      timestamp: Schema.Number,
+      direction: Schema.Literals(['inbound', 'outbound']),
+    }),
+  ),
+  next: Schema.NullOr(Schema.String),
+});
+export type StationSearchHit = (typeof StationSearchResults.Type.messages)[number];
 export interface StationDesktopApi extends BoardDesktopApi {
   conversation(profile: string, id: string): Promise<typeof StationConversationRow.Type>;
+  search(
+    profile: string,
+    radio: string,
+    query: string,
+    before?: string,
+  ): Promise<typeof StationSearchResults.Type>;
   contacts(profile: string, radio: string, query: StationContactQuery): Promise<StationContactPage>;
   open(profile: string): Promise<StationDesktopSnapshot>;
   snapshot(profile: string, after?: string): Promise<StationDesktopSnapshot>;

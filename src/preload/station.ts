@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('station', {
     ipcRenderer.invoke('station:board-page', profile, radio, host, section, offset, entry),
   boardActivity: (profile, radio, host) =>
     ipcRenderer.invoke('station:board-activity', profile, radio, host),
+  search: (profile, radio, query, before) =>
+    ipcRenderer.invoke('station:search', profile, radio, query, before),
   contacts: (profile, radio, query) =>
     ipcRenderer.invoke('station:contacts', profile, radio, query),
   open: (profile) => ipcRenderer.invoke('station:open', profile),
