@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
+import { _electron as electron } from 'playwright';
+
+const exec = promisify(execFile);
+const appDirectory = resolve(process.argv[2] ?? 'release/station-preview/win-unpacked');
+const resources = join(appDirectory, 'resources');
+const runtime = join(resources, 'station');
+const home = await mkdtemp(join(tmpdir(), 'meshcord-package-'));
+const env = { ...process.env, MESHCORD_STATION_HOME: join(home, 'stations') };
+const options = { env, windowsHide: true, timeout: 15000, cwd: runtime };
+const cli = async (...args) =>
+  JSON.parse(
+    (
+      await exec(
+        join(runtime, 'node.exe'),
+        [join(runtime, 'meshcord.cjs'), '--json', ...args],
+        options,
+      )
+    ).stdout,
+  );
+let app;
+let opened = false;
+try {
+  const entries = await readdir(resources);
+  assert.deepEqual(entries.filter((name) => name !== 'elevate.exe').sort(), [
+    'app.asar',
+    'station',
+  ]);
+  assert.match((await exec(join(runtime, 'node.exe'), ['--version'], options)).stdout, /^v24\./);
+  assert.match(
+    (await exec(join(runtime, 'meshcord-ble.exe'), ['version'], options)).stdout,
+    /^meshcord-ble 1/,
+  );
+  await exec(
+    join(runtime, 'node.exe'),
+    [
+      '-e',
+      "const path=require('node:path');require(path.join(process.cwd(),'node_modules/serialport'));const {ClassicLevel}=require(path.join(process.cwd(),'node_modules/classic-level'));const db=new ClassicLevel(process.argv[1]);(async()=>{await db.open();await db.close()})().catch(e=>{console.error(e);process.exitCode=1});",
+      join(home, 'binding-check'),
+    ],
+    options,
+  );
+  console.log('packaged native bindings loaded');
+  app = await electron.launch({
+    executablePath: join(appDirectory, 'meshcord.exe'),
+    args: ['--user-data-dir=' + join(home, 'desktop')],
+    env,
+  });
+  const page = await app.firstWindow({ timeout: 15000 });
+  page.setDefaultTimeout(15000);
+  await page.getByRole('button', { name: 'open station', exact: true }).click();
+  opened = true;
+  try {
+    await page.getByRole('heading', { name: 'add a tcp companion' }).waitFor({ timeout: 25000 });
+  } catch (error) {
+    console.error('fixture desktop:', await page.locator('main').innerText());
+    try {
+      await cli('station', 'status');
+    } catch (stationError) {
+      console.error('fixture cli:', stationError.stderr);
+    }
+    throw error;
+  }
+  console.log('packaged station attached');
+  const first = await cli('station', 'status');
+  assert.equal(first.api_version, 1);
+  assert.deepEqual(first.radios, []);
+  // The detached station may retain the test runner's inherited debugger plumbing on Windows.
+  // Prove that the actual UI process exited, then allow Playwright to finish after stopping its station.
+  const closed = once(app.process(), 'exit', { signal: AbortSignal.timeout(15000) });
+  const wrapper = app.close().catch((error) => {
+    if (app?.process().exitCode === null) throw error;
+  });
+  await closed;
+  console.log('packaged window closed');
+  assert.equal((await cli('station', 'status')).cursor, first.cursor);
+  assert.equal((await cli('station', 'stop')).stopping, true);
+  await wrapper;
+  app = undefined;
+  for (let i = 0; i < 100; i++) {
+    try {
+      await cli('station', 'status');
+    } catch {
+      opened = false;
+      break;
+    }
+    await delay(50);
+  }
+  assert.equal(opened, false, 'the station must release the fixture profile');
+  console.log('packaged desktop, bundled cli, native bindings and station lifecycle passed');
+} finally {
+  if (opened) {
+    try {
+      await cli('station', 'stop');
+    } catch (error) {
+      console.error('fixture stop failed', error.code);
+    }
+  }
+  if (app) await app.close();
+  assert.ok(basename(home).startsWith('meshcord-package-'), 'unexpected fixture directory');
+  await rm(home, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 });
+}
