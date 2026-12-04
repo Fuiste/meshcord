@@ -6,12 +6,15 @@ import { Context, Effect, Layer, PubSub } from 'effect';
 import { STATION_API_VERSION, type StationCommand } from '../../shared/stationContract';
 import { makeBoards } from './boardService';
 import { asFailure, StationFailure, stationIO } from './failure';
+import { makeHostCredentials } from './hostCredentials';
 import { makeMediaCommands } from './mediaService';
 import { pairBluetooth, scanBluetooth } from './meshcoreBluetooth';
 import { validateMeshcoreTcpTarget } from './meshcoreLink';
 import { listMeshcoreSerialPorts } from './meshcoreSerial';
 import { makeOutbox } from './outbox';
 import { makeRadioRegistry } from './radios';
+import { makeRooms } from './roomService';
+import type { StationConversation } from './storeTypes';
 import { startStationStoreWorker, type StationStoreClient } from './storeWorker';
 
 export const makeStation = Effect.fn('Station.initialize')(function* (store: StationStoreClient) {
@@ -25,20 +28,39 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
   const submit = makeOutbox(store, radios, changed);
   const media = makeMediaCommands(store, radios, submit, changed);
   const board = yield* makeBoards(store, radios, changed);
+  const rooms = yield* makeRooms(store, radios, changed, yield* makeHostCredentials());
   const inventory = Effect.fn('Station.inventory')(function* () {
     const devices = yield* stationIO(() => store.devices());
     return { devices, radios: radios.list() };
   });
-  const snapshot = Effect.fn('Station.snapshot')(function* (
+  const membership = (thread: StationConversation) =>
+    thread.kind === 'direct' && thread.peer_type === 3
+      ? { ...thread, room_role: radios.roomRole(thread.radio_id, thread.peer_key) }
+      : thread;
+  const conversation = (id: string) =>
+    stationIO(() => store.getConversation(id)).pipe(Effect.map(membership));
+  const conversations = Effect.fn('Station.conversations')(function* (
     options: { radio_id?: string; limit?: number; after?: string } = {},
   ) {
     const state = yield* stationIO(() => store.snapshot(options));
-    return { ...state, ...(yield* inventory()), api_version: STATION_API_VERSION };
+    return { ...state, conversations: state.conversations.map(membership) };
+  });
+  const snapshot = Effect.fn('Station.snapshot')(function* (
+    options: { radio_id?: string; limit?: number; after?: string } = {},
+  ) {
+    return {
+      ...(yield* conversations(options)),
+      ...(yield* inventory()),
+      api_version: STATION_API_VERSION,
+    };
   });
   const command = Effect.fn('Station.command')(function* (
     request: StationCommand,
   ): Effect.fn.Return<unknown, StationFailure> {
     switch (request.kind) {
+      case 'room.login':
+      case 'room.leave':
+        return yield* rooms.submit(request);
       case 'board.enroll':
       case 'board.fetch':
       case 'board.create':
@@ -129,7 +151,19 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
   const bluetooth = Effect.fn('Station.bluetooth')(function* () {
     return yield* stationIO((signal) => scanBluetooth(signal));
   });
-  return { store, wake, inventory, snapshot, command, serialPorts, mediaRoute, bluetooth };
+  return {
+    store,
+    wake,
+    inventory,
+    snapshot,
+    conversations,
+    conversation,
+    command,
+    serialPorts,
+    mediaRoute,
+    bluetooth,
+    rooms,
+  };
 });
 
 export class Station extends Context.Service<

@@ -13,6 +13,7 @@ export async function startMeshcoreRadio(selfId = 171) {
   let failChannelRead = false;
   let stallContacts = false;
   const roomKeys = new Map<string, number>();
+  const roomGrants = true;
   const roomPositions = new Map<string, Buffer>();
   let failChannelSave = false;
   let holdChannelSaves = false;
@@ -205,16 +206,35 @@ export async function startMeshcoreRadio(selfId = 171) {
         case 23:
           send(Buffer.from([15])); // Test radio does not export identity secrets.
           break;
-        case 26:
-          send(
-            Buffer.concat([
-              Buffer.from([0x85, 0]),
-              command.subarray(1, 7),
-              u32(Math.floor(Date.now() / 1000)),
-              Buffer.from([1, 7]),
-            ]),
-          );
+        case 29:
+          send(Buffer.from([0]));
           break;
+        case 26: {
+          const key = command.subarray(1, 33);
+          send(Buffer.concat([Buffer.from([6, 0]), key.subarray(0, 4), u32(2000)]));
+          if (roomGrants) {
+            const password = command.toString('utf8', 33);
+            const role =
+              password === ''
+                ? 1
+                : password === 'fixture-writer'
+                  ? 2
+                  : password === 'fixture-admin'
+                    ? 3
+                    : 0;
+            send(
+              role
+                ? Buffer.concat([
+                    Buffer.from([0x85, 0]),
+                    key.subarray(0, 6),
+                    u32(0),
+                    Buffer.from([role, 14]),
+                  ])
+                : Buffer.concat([Buffer.from([0x86, 0]), key.subarray(0, 6)]),
+            );
+          }
+          break;
+        }
         case 10:
           send(Buffer.from([10]));
           break;

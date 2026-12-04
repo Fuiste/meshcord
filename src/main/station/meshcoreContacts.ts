@@ -85,6 +85,7 @@ export async function sendDirectTextOnLane(
   publicKey: string,
   text: string,
   timestampSeconds: number,
+  mayPostToRoom: (key: string) => boolean = () => false,
 ): Promise<MeshcoreSendReceipt> {
   if (
     !/^[a-f0-9]{64}$/.test(publicKey) ||
@@ -109,6 +110,11 @@ export async function sendDirectTextOnLane(
       code: 'rejected',
       message: 'MeshCore contact is missing or its address prefix is ambiguous',
     });
+  if (candidates[0].type === 3 && !mayPostToRoom(publicKey))
+    throw new MeshcoreCompanionError({
+      code: 'rejected',
+      message: 'join this room with write access before posting',
+    });
   const command = Buffer.alloc(13 + Buffer.byteLength(text));
   command[0] = 2;
   command.writeUInt32LE(timestampSeconds, 3);
@@ -128,8 +134,11 @@ export function sendMeshcoreDirect(
   publicKey: string,
   text: string,
   timestampSeconds: number,
+  mayPostToRoom?: (key: string) => boolean,
 ) {
-  return link.serialize(() => sendDirectTextOnLane(link, publicKey, text, timestampSeconds));
+  return link.serialize(() =>
+    sendDirectTextOnLane(link, publicKey, text, timestampSeconds, mayPostToRoom),
+  );
 }
 
 export function decodeMeshcoreAck(frame: Buffer, radioId: string, observedAt: number): MeshcoreAck {

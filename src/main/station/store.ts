@@ -848,6 +848,42 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       return peer ? boards.boardFragment(radio, peer.public_key, text) : false;
     },
     search: (page: SearchPage) => searchMessages(sql, generation, page),
+    roomHosts: (radio: string, after = '') => {
+      const rows = sql(`SELECT c.public_key,c.name,c.active,d.conversation_id FROM contact c
+        LEFT JOIN conversation d ON d.radio_id=c.radio_id AND d.peer_key=c.public_key
+        WHERE c.radio_id=? AND c.type=3 AND c.public_key>? ORDER BY c.public_key LIMIT 101`).all(
+        radio,
+        after,
+      );
+      return {
+        hosts: rows.slice(0, 100).map((row) => ({
+          peer_key: String(row.public_key),
+          name: String(row.name),
+          active: row.active === 1,
+          conversation_id: typeof row.conversation_id === 'string' ? row.conversation_id : null,
+        })),
+        next: rows.length > 100 ? String(rows[99].public_key) : null,
+      };
+    },
+    roomOperation: (id: string) => {
+      const row = sql(
+        'SELECT state,result,code,message,payload FROM control WHERE command_id=?',
+      ).get(id);
+      const payload: unknown = row ? JSON.parse(String(row.payload)) : null;
+      if (
+        !row ||
+        !Array.isArray(payload) ||
+        !['room.login', 'room.leave'].includes(String(payload[0]))
+      )
+        throw new StationStoreError('not_found', 'unknown room operation');
+      return {
+        operation_id: id,
+        state: row.state,
+        result: row.result ? (JSON.parse(String(row.result)) as unknown) : null,
+        code: row.code,
+        message: row.message,
+      };
+    },
     getConversation: channel,
     contact: directory.contact,
     contacts: directory.contacts,

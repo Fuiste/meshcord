@@ -1,9 +1,10 @@
 import { once } from 'node:events';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 
-import { Effect, ManagedRuntime, Option, PubSub } from 'effect';
+import { Effect, ManagedRuntime, Option, PubSub, Schema } from 'effect';
 
 import { decodeStationCommand, type StationFailureCode } from '../../shared/stationContract';
+import { RoomCredential } from '../../shared/stationRooms';
 import { boardQuery } from './boardApi';
 import { contactQuery } from './contactHttp';
 import { StationFailure, stationIO } from './failure';
@@ -149,6 +150,14 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
   });
   const station = yield* Station;
   const path = url.pathname;
+  if (req.method === 'POST' && path === '/v1/rooms/credentials' && !url.searchParams.size) {
+    const { input } = yield* stationIO(() => jsonBody(req, 2048));
+    const secret = Schema.decodeUnknownOption(RoomCredential)(input, { onExcessProperty: 'error' });
+    if (Option.isNone(secret)) return yield* bad('invalid room credential input');
+    yield* station.rooms.credential(secret.value);
+    json(res, 200, { ready: true });
+    return;
+  }
   if (req.method === 'POST' && path === '/v1/commands') {
     yield* Effect.try({ try: () => query(url, []), catch: () => bad('invalid command path') });
     const command = yield* stationIO(() => body(req));
@@ -197,7 +206,7 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
   const summary = /^\/v1\/conversations\/([\w.:-]{1,128})$/.exec(path);
   if (summary) {
     if (url.searchParams.size) return yield* bad('conversation lookup takes no query parameters');
-    json(res, 200, yield* stationIO(() => station.store.getConversation(summary[1])));
+    json(res, 200, yield* station.conversation(summary[1]));
     return;
   }
   if (path === '/v1/search') {
@@ -230,6 +239,20 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     json(res, 200, yield* monitorQuery(url));
     return;
   }
+  if (path === '/v1/rooms') {
+    const p = yield* Effect.try({
+      try: () => query(url, ['radio', 'after']),
+      catch: () => bad('invalid room parameters'),
+    });
+    if (!p.radio_id) return yield* bad('select a room radio');
+    json(res, 200, yield* station.rooms.list(p.radio_id, p.after));
+    return;
+  }
+  const roomOp = /^\/v1\/rooms\/operations\/([\w.:-]{1,128})$/.exec(path);
+  if (roomOp && !url.searchParams.size) {
+    json(res, 200, yield* stationIO(() => station.store.roomOperation(roomOp[1])));
+    return;
+  }
   const allowed =
     path === '/v1/conversations' || path === '/v1/snapshot'
       ? ['radio', 'after', 'limit']
@@ -253,7 +276,7 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     return;
   }
   if (path === '/v1/conversations') {
-    json(res, 200, yield* stationIO(() => station.store.snapshot(params)));
+    json(res, 200, yield* station.conversations(params));
     return;
   }
   const operation = /^\/v1\/operations\/([\w.:-]{1,128})$/.exec(path);

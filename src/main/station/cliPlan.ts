@@ -6,6 +6,7 @@ import { type MediaFilePlan, mediaUsage, planMedia } from './mediaCli';
 import { validProfileName } from './profile';
 
 const options = {
+  'password-stdin': { type: 'boolean' },
   profile: { type: 'string', default: 'default' },
   digest: { type: 'string' },
   window: { type: 'string' },
@@ -50,7 +51,12 @@ type CommandPlan =
       params: URLSearchParams;
     }
   | { action: 'watch'; after?: string; radio?: string }
-  | { action: 'mutate'; command: (radio: string) => StationCommand; needsRadio: boolean };
+  | {
+      action: 'mutate';
+      command: (radio: string) => StationCommand;
+      passwordStdin?: boolean;
+      needsRadio: boolean;
+    };
 
 export const cliHelp = `meshcord — local meshcore station
 
@@ -70,6 +76,10 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord radio list                         list configured devices and active radios
   meshcord radio connect <device-id>           connect a registered device
   meshcord radio disconnect --radio <key>      release a connected companion
+  meshcord room list                          show cached room servers and current roles
+  meshcord room login <public-key>             join as a guest or pipe a password with --password-stdin
+  meshcord room leave <public-key>             disconnect the room session
+  meshcord room operation <id>                 inspect the room server's login or logout outcome
   meshcord chat list                          list conversations and unread counts
   meshcord chat history <conversation>         read a page without marking it read
   meshcord chat search <phrase>                search message text and senders
@@ -169,6 +179,10 @@ export function planCli(args: string[], newId: () => string) {
       'chat search': 3,
       'chat mute': 3,
       'chat unmute': 3,
+      'room list': 2,
+      'room login': 3,
+      'room leave': 3,
+      'room operation': 3,
       'chat list': 2,
       'contacts list': 2,
       'contacts get': 3,
@@ -203,6 +217,9 @@ export function planCli(args: string[], newId: () => string) {
       'monitor packets': ['radio', 'limit', 'before', 'kind'],
       'monitor packet': ['radio'],
       'monitor paths': ['radio'],
+      'room list': ['radio', 'after'],
+      'room login': ['radio', 'password-stdin', 'command-id'],
+      'room leave': ['radio', 'command-id'],
       'chat history': ['limit', 'before'],
       'chat send': ['radio', 'text', 'command-id'],
       'chat retry': ['radio', 'attempt', 'command-id'],
@@ -339,6 +356,29 @@ export function planCli(args: string[], newId: () => string) {
       }
       case 'station stop':
         return { action: 'stop' };
+      case 'room list':
+        return {
+          action: 'scoped-query',
+          path: (receiver) => {
+            const filter = new URLSearchParams(params);
+            filter.set('radio', receiver);
+            return pathWithQuery('/v1/rooms', filter);
+          },
+        };
+      case 'room operation':
+        return { action: 'query', path: '/v1/rooms/operations/' + encodeURIComponent(argument) };
+      case 'room login':
+      case 'room leave': {
+        if (!/^[a-f0-9]{64}$/.test(argument))
+          throw new CliUsageError('expected the full room public key');
+        const kind = verb === 'login' ? 'room.login' : 'room.leave';
+        return {
+          action: 'mutate',
+          needsRadio: true,
+          passwordStdin: values['password-stdin'],
+          command: (radio_id) => ({ kind, command_id: commandId, radio_id, peer_key: argument }),
+        };
+      }
       case 'chat list':
         return { action: 'query', path: pathWithQuery('/v1/conversations', params) };
       case 'chat search': {

@@ -20,7 +20,9 @@ import {
   response,
 } from './meshcoreFrames';
 import { decodeRadioMedia, meshcoreMediaTransport, type RadioMediaFrame } from './meshcoreMedia';
+import { remoteLease } from './meshcoreRemoteLease';
 import { meshcoreRxGroupDigest, meshcoreSentGroupDigest } from './meshcoreRepeat';
+import { roomLink } from './meshcoreRooms';
 import { type MeshcoreRadioStats, pollMeshcoreStats } from './meshcoreStats';
 import type { MeshcoreByteTransport } from './meshcoreTransport';
 
@@ -42,6 +44,7 @@ export interface MeshcoreHandlers {
 }
 
 export interface MeshcoreSession extends ReturnType<typeof meshcoreMediaTransport> {
+  readonly rooms: ReturnType<typeof roomLink>;
   contacts(): Promise<readonly MeshcoreStationContact[]>;
   sendDirect(
     publicKey: string,
@@ -131,6 +134,7 @@ export async function connectMeshcoreTransport(
 
   function receive(frame: Buffer, observedAt: number): void {
     if (terminal) return;
+    if (rooms.accept(frame)) return;
     if (frame[0] === response.waiting) {
       requestInbox();
     } else if (
@@ -177,11 +181,13 @@ export async function connectMeshcoreTransport(
 
   const link = new MeshcoreLink(transport, receive, (error) => {
     terminal = error;
+    rooms.close();
     if (session && !closing)
       void delivered.then(() => {
         if (!closing) handlers.onDisconnect(error);
       });
   });
+  const rooms = roomLink(link, remoteLease());
   const cancel = () => {
     link.close(
       new MeshcoreCompanionError({
@@ -239,12 +245,16 @@ export async function connectMeshcoreTransport(
       }
     }
     session = {
+      rooms,
       ...self,
       ...meshcoreMediaTransport(link, firmwareVersion, radioId),
       pollRadioStats: () => pollMeshcoreStats(link, firmwareVersion),
       contacts: () => link.serialize(() => readMeshcoreContacts(link)),
       sendDirect: (publicKey, text, timestampSeconds) =>
-        sendMeshcoreDirect(link, publicKey, text, timestampSeconds),
+        sendMeshcoreDirect(link, publicKey, text, timestampSeconds, (key) => {
+          const role = rooms.role(key);
+          return role === 'readwrite' || role === 'admin';
+        }),
       channels: Array.from(channels.values()),
       startReceiving() {
         if (started || terminal) return;
