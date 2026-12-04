@@ -7,6 +7,8 @@ on:
       - '.github/workflows/station-windows.yaml'
       - '.github/actions/setup-node-pnpm/**'
       - 'src/**'
+      - 'e2e/station-*.spec.ts'
+      - 'e2e/fixtures/**'
       - 'native/station-ble/**'
       - 'resources/station/**'
       - 'scripts/*station*.mjs'
@@ -19,6 +21,8 @@ on:
       - '.github/workflows/station-windows.yaml'
       - '.github/actions/setup-node-pnpm/**'
       - 'src/**'
+      - 'e2e/station-*.spec.ts'
+      - 'e2e/fixtures/**'
       - 'native/station-ble/**'
       - 'resources/station/**'
       - 'scripts/*station*.mjs'
@@ -53,6 +57,8 @@ jobs:
           src/main/station/mapPack.test.ts
       - name: Build the standalone desktop and station
         run: node scripts/build-station-desktop.mjs --dir
+      - name: Verify desktop workflows with a simulated companion
+        run: pnpm exec playwright test e2e/station-workspace.spec.ts e2e/station-message-actions.spec.ts --workers=1
       - name: Exercise the unpacked app and cli
         run: node scripts/check-station-package.mjs
       - name: Verify the portable cli
@@ -75,6 +81,16 @@ jobs:
             $digest = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             "$digest  $($_.Name)"
           } | Set-Content -LiteralPath SHA256SUMS -Encoding ascii
+      - name: Verify the default per-user install directory
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem release/station-preview/*.exe
+          $result = Start-Process -FilePath $setup.FullName -ArgumentList '/S','/currentuser' -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw 'station installation failed' }
+          $programs = Join-Path $env:LOCALAPPDATA Programs
+          if (!(Test-Path (Join-Path $programs 'meshcord-station-preview/meshcord.exe'))) {
+            throw 'preview installed outside its own directory'
+          }
       - name: Attach verified preview packages to this run
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
