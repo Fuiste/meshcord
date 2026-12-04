@@ -1,5 +1,7 @@
 import { Option, Schema } from 'effect';
 
+import { BoardCommand } from './stationBoards';
+
 /** Executable wire contract shared by the headless station, desktop and terminal. */
 export const STATION_API_VERSION = 1;
 const identifier = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/));
@@ -25,6 +27,7 @@ export const StationRetry = Schema.Struct({
 export type StationRetryCommand = typeof StationRetry.Type;
 
 export const StationCommand = Schema.Union([
+  BoardCommand,
   StationSend,
   StationRetry,
   Schema.Struct({ ...target, kind: Schema.Literal('chat.open_direct'), peer_key: radioKey }),

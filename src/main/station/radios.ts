@@ -40,6 +40,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     live.delete(entry.session.radioId);
     yield* Scope.close(entry.scope, Exit.void);
     yield* stationIO(() => store.interruptRadio(entry.session.radioId));
+    yield* stationIO(() => store.boardInterrupt(entry.session.radioId));
     yield* stationIO(() =>
       store.recordStationChange(entry.session.radioId, entry.device.device_id),
     );
@@ -63,6 +64,14 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
       )
       .digest('hex');
     if (frame.kind === 'direct') {
+      if (
+        frame.textType === 0 &&
+        frame.text.startsWith('cc1 ') &&
+        (await store.boardFromCompanion(frame.radioId, frame.peerPrefix, frame.text))
+      ) {
+        changed();
+        return;
+      }
       return store
         .receiveDirect({
           radio_id: frame.radioId,

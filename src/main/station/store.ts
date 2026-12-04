@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 
 import { MS_PER_MINUTE } from '../../shared/timeConstants';
+import { makeBoardStore } from './boardStore';
 import { makeContactStore } from './contactStore';
 import { makeDirectReceipts } from './directReceipts';
 import { makeInstrumentStore } from './instrumentStore';
@@ -736,7 +737,21 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     append,
     change,
   });
+  const boards = makeBoardStore({
+    sql,
+    transaction,
+    now,
+    change: (radio, host) => {
+      change('board.updated', radio, null, host);
+    },
+  });
+  boards.boardInterrupt();
   return {
+    ...boards,
+    boardFromCompanion: (radio: string, prefix: string, text: string) => {
+      const peer = directory.uniquePeer(radio, prefix);
+      return peer ? boards.boardFragment(radio, peer.public_key, text) : false;
+    },
     getConversation: channel,
     contact: directory.contact,
     contacts: directory.contacts,

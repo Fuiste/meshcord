@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Context, Effect, Layer, PubSub } from 'effect';
 
 import { STATION_API_VERSION, type StationCommand } from '../../shared/stationContract';
+import { makeBoards } from './boardService';
 import { asFailure, StationFailure, stationIO } from './failure';
 import { validateMeshcoreTcpTarget } from './meshcoreLink';
 import { listMeshcoreSerialPorts } from './meshcoreSerial';
@@ -20,6 +21,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
   };
   const radios = yield* makeRadioRegistry(store, changed);
   const submit = makeOutbox(store, radios, changed);
+  const board = yield* makeBoards(store, radios, changed);
   const inventory = Effect.fn('Station.inventory')(function* () {
     const devices = yield* stationIO(() => store.devices());
     return { devices, radios: radios.list() };
@@ -34,6 +36,12 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
     request: StationCommand,
   ): Effect.fn.Return<unknown, StationFailure> {
     switch (request.kind) {
+      case 'board.enroll':
+      case 'board.fetch':
+      case 'board.create':
+      case 'board.reply':
+      case 'board.retry':
+        return yield* board(request);
       case 'chat.send':
       case 'chat.retry':
         return yield* submit(request);

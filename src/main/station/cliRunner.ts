@@ -109,6 +109,16 @@ export async function runStationCli(
       return 0;
     }
     let result: unknown;
+    if (plan.action === 'scoped-query') {
+      let radio = plan.radio;
+      if (!radio) {
+        const state = await snap();
+        if (state.radios.length !== 1)
+          throw new CliUsageError('select a radio with --radio <public key>');
+        radio = state.radios[0].radio_id;
+      }
+      result = await stationQuery(dir, plan.path(radio), { signal: io.signal });
+    }
     if (plan.action === 'query') result = await stationQuery(dir, plan.path, { signal: io.signal });
     if (plan.action === 'mutate') {
       await line(io.err, 'command id ' + JSON.stringify(plan.commandId));

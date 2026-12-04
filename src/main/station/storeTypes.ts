@@ -128,6 +128,7 @@ export interface StationEvent {
     | 'message.created'
     | 'operation.updated'
     | 'station.updated'
+    | 'board.updated'
     | 'contacts.updated'
     | 'direct.unresolved';
   radio_id: string | null;
