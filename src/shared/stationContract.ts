@@ -6,6 +6,7 @@ import { BoardCommand } from './stationBoards';
 import { DirectoryCommand } from './stationDirectory';
 import { IncidentCommand } from './stationIncidents';
 import { ProfileApply } from './stationMigration';
+import { RepeaterCommand } from './stationRepeater';
 import { RoomCommand } from './stationRooms';
 import { ScheduleCommand } from './stationSchedules';
 import { SettingsCommand } from './stationSettings';
@@ -41,6 +42,7 @@ export const StationCommand = Schema.Union([
   Schema.Struct({ ...common, kind: Schema.Literal('radio.pair_ble'), address: BluetoothAddress }),
   RoomCommand,
   SettingsCommand,
+  RepeaterCommand,
   ScheduleCommand,
   DirectoryCommand,
   IncidentCommand,

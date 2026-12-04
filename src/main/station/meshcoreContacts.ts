@@ -1,4 +1,18 @@
+import { parseDirectRequest } from '../../shared/meshcordMedia/direct';
+import { parseEnvelope } from '../../shared/meshcordMedia/wire';
 import { MeshcoreCompanionError, type MeshcoreLink } from './meshcoreByteLink';
+
+/** Companion contact types are checked again on its command lane before every transmission. */
+export function assertMediaContact(type: number, writableRoom: boolean) {
+  if (type === 1 || (type === 3 && writableRoom)) return;
+  throw new MeshcoreCompanionError({
+    code: 'rejected',
+    message:
+      type === 3
+        ? 'join this room with write access before sharing media'
+        : 'select a chat contact or a writable room for media',
+  });
+}
 
 export interface MeshcoreStationContact {
   readonly publicKey: string;
@@ -110,6 +124,8 @@ export async function sendDirectTextOnLane(
       code: 'rejected',
       message: 'MeshCore contact is missing or its address prefix is ambiguous',
     });
+  if (parseEnvelope(text) || parseDirectRequest(text))
+    assertMediaContact(candidates[0].type, mayPostToRoom(publicKey));
   if (candidates[0].type === 3 && !mayPostToRoom(publicKey))
     throw new MeshcoreCompanionError({
       code: 'rejected',
