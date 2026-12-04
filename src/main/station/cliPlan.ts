@@ -1,0 +1,211 @@
+import { parseArgs } from 'node:util';
+
+import type { StationCommand } from '../../shared/stationContract';
+import { validProfileName } from './profile';
+
+const options = {
+  profile: { type: 'string', default: 'default' },
+  radio: { type: 'string' },
+  text: { type: 'string' },
+  attempt: { type: 'string' },
+  through: { type: 'string' },
+  before: { type: 'string' },
+  after: { type: 'string' },
+  limit: { type: 'string' },
+  'command-id': { type: 'string' },
+  json: { type: 'boolean' },
+  ndjson: { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' },
+} as const;
+
+export class CliUsageError extends Error {}
+
+type CommandPlan =
+  | { action: 'serve' | 'help' }
+  | { action: 'query'; path: string }
+  | { action: 'watch'; after?: string; radio?: string }
+  | { action: 'mutate'; command: (radio: string) => StationCommand; needsRadio: boolean };
+
+export const cliHelp = `meshcord — local meshcore station
+
+  meshcord serve                              start the station in this terminal
+  meshcord station status                     inspect the current station
+  meshcord radio add-tcp <host> <port>         register a tcp companion
+  meshcord radio list                         list configured devices and active radios
+  meshcord radio connect <device-id>           connect a registered device
+  meshcord radio disconnect --radio <key>      release a connected companion
+  meshcord chat list                          list conversations and unread counts
+  meshcord chat history <conversation>         read a page without marking it read
+  meshcord chat send <conversation> --text <message>
+  meshcord chat retry <message> --attempt <n>
+  meshcord chat read <conversation> --through <message>
+  meshcord chat watch --ndjson                 follow station changes
+  meshcord operation get <id>                  inspect send evidence
+
+  --profile <name>   select a local profile (default: default)
+  --radio <key>      target the verified public key of the companion
+  --command-id <id>  reuse this id to recover the same mutation after a lost reply
+  --json             machine-readable result
+  --limit <count>    page size (1–200); --before <cursor> for older messages
+  --after <cursor>   resume a watch after this committed change
+`;
+
+function required(value: string | undefined, name: string): string {
+  if (!value) throw new CliUsageError(`missing ${name}`);
+  return value;
+}
+
+function natural(value: string | undefined, name: string, max: number): number {
+  const raw = required(value, name);
+  const n = Number(raw);
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(n) || n < 1 || n > max)
+    throw new CliUsageError(`${name} must be an integer from 1 to ${max}`);
+  return n;
+}
+
+function pathWithQuery(path: string, params: URLSearchParams) {
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
+}
+
+export function planCli(args: string[], newId: () => string) {
+  const { values, positionals } = parseArgs({ args, options, allowPositionals: true });
+  const [area, verb, argument, last] = positionals;
+  const profile = values.profile;
+  if (!validProfileName(profile)) throw new CliUsageError('invalid profile name');
+  const radio = values.radio;
+  if (radio && !/^[a-f0-9]{64}$/.test(radio)) throw new CliUsageError('invalid radio public key');
+  const format = values.ndjson ? 'ndjson' : values.json ? 'json' : 'human';
+  if (values.json && values.ndjson) throw new CliUsageError('choose one output format');
+  const params = new URLSearchParams();
+  if (radio) params.set('radio', radio);
+  if (values.limit) params.set('limit', String(natural(values.limit, '--limit', 200)));
+  const commandId = values['command-id'] ?? newId();
+  const action = (): CommandPlan => {
+    if (!area || values.help || area === 'help') return { action: 'help' };
+    const command = verb ? area + ' ' + verb : area;
+    const arities: Record<string, number> = {
+      serve: 1,
+      'station status': 2,
+      'radio list': 2,
+      'radio add-tcp': 4,
+      'radio connect': 3,
+      'radio disconnect': 2,
+      'chat list': 2,
+      'chat history': 3,
+      'chat send': 3,
+      'chat retry': 3,
+      'chat read': 3,
+      'chat watch': 2,
+      'operation get': 3,
+    };
+    if (!Object.hasOwn(arities, command) || positionals.length !== arities[command])
+      throw new CliUsageError('unknown command or wrong number of arguments; see meshcord --help');
+    const switches: Record<string, readonly string[]> = {
+      'chat watch': ['radio', 'after', 'ndjson'],
+      'chat list': ['radio', 'limit', 'after'],
+      'chat history': ['limit', 'before'],
+      'chat send': ['radio', 'text', 'command-id'],
+      'chat retry': ['radio', 'attempt', 'command-id'],
+      'chat read': ['radio', 'through', 'command-id'],
+      'radio connect': ['command-id'],
+      'radio disconnect': ['radio', 'command-id'],
+      'radio add-tcp': ['command-id'],
+    };
+    const allowed = new Set([
+      'profile',
+      'help',
+      ...(command !== 'serve' && command !== 'chat watch' ? ['json'] : []),
+      ...(switches[command] ?? []),
+    ]);
+    for (const key of Object.keys(values))
+      if (!allowed.has(key)) throw new CliUsageError('--' + key + ' is unsupported for ' + command);
+    if (values.after) params.set('after', values.after);
+    switch (command) {
+      case 'serve':
+        return { action: 'serve' };
+      case 'station status':
+        return { action: 'query', path: '/v1/snapshot' };
+      case 'radio list':
+        return { action: 'query', path: '/v1/radios' };
+      case 'chat list':
+        return { action: 'query', path: pathWithQuery('/v1/conversations', params) };
+      case 'chat history':
+        if (values.before) params.set('before', values.before);
+        return {
+          action: 'query',
+          path: pathWithQuery(
+            '/v1/conversations/' + encodeURIComponent(argument) + '/messages',
+            params,
+          ),
+        };
+      case 'operation get':
+        return { action: 'query', path: '/v1/operations/' + encodeURIComponent(argument) };
+      case 'chat watch':
+        return { action: 'watch', after: values.after, radio };
+      case 'radio add-tcp': {
+        const port = natural(last, 'port', 65535);
+        return {
+          action: 'mutate',
+          needsRadio: false,
+          command: () => ({ kind: 'radio.add_tcp', command_id: commandId, host: argument, port }),
+        };
+      }
+      case 'radio connect':
+        return {
+          action: 'mutate',
+          needsRadio: false,
+          command: () => ({ kind: 'radio.connect', command_id: commandId, device_id: argument }),
+        };
+      case 'radio disconnect':
+        return {
+          action: 'mutate',
+          needsRadio: true,
+          command: (radio_id) => ({ kind: 'radio.disconnect', command_id: commandId, radio_id }),
+        };
+      case 'chat send': {
+        const text = required(values.text, '--text');
+        return {
+          action: 'mutate',
+          needsRadio: true,
+          command: (radio_id) => ({
+            kind: 'chat.send',
+            command_id: commandId,
+            radio_id,
+            conversation_id: argument,
+            text,
+          }),
+        };
+      }
+      case 'chat retry': {
+        const expected_attempt = natural(values.attempt, '--attempt', Number.MAX_SAFE_INTEGER);
+        return {
+          action: 'mutate',
+          needsRadio: true,
+          command: (radio_id) => ({
+            kind: 'chat.retry',
+            command_id: commandId,
+            radio_id,
+            message_id: argument,
+            expected_attempt,
+          }),
+        };
+      }
+      default: {
+        const message_id = required(values.through, '--through');
+        return {
+          action: 'mutate',
+          needsRadio: true,
+          command: (radio_id) => ({
+            kind: 'chat.read',
+            command_id: commandId,
+            radio_id,
+            conversation_id: argument,
+            message_id,
+          }),
+        };
+      }
+    }
+  };
+  return { ...action(), profile, radio, format, commandId };
+}

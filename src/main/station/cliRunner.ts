@@ -1,0 +1,160 @@
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import type { Writable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
+
+import { decodeStationCommand, STATION_API_VERSION } from '../../shared/stationContract';
+import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
+import { cliHelp, CliUsageError, planCli } from './cliPlan';
+import { openStationApplication } from './http';
+import { acquireLocalStation, StationAlreadyRunningError } from './localServer';
+import { stationDirectory } from './profile';
+
+interface Snapshot {
+  api_version: number;
+  cursor: string;
+  radios: { radio_id: string }[];
+}
+
+async function line(stream: Writable, text: string) {
+  if (!stream.write(text + '\n')) await once(stream, 'drain');
+}
+
+function printable(value: unknown): string {
+  // JSON escapes terminal controls carried by radio names or message bodies.
+  return JSON.stringify(value, null, 2);
+}
+
+export async function runStationCli(
+  args: string[],
+  io: { out: Writable; err: Writable; signal: AbortSignal; workerPath: string },
+): Promise<number> {
+  let plan: ReturnType<typeof planCli>;
+  try {
+    plan = planCli(args, randomUUID);
+  } catch (error) {
+    // catch-no-log-ok the cli writes its usage error to the caller's stderr.
+    await line(io.err, error instanceof Error ? error.message : 'invalid arguments');
+    return 2;
+  }
+  const dir = stationDirectory(plan.profile);
+  if (plan.action === 'help') {
+    await line(io.out, cliHelp);
+    return 0;
+  }
+  const snap = async () => {
+    const value = await stationQuery<Snapshot>(dir, '/v1/snapshot?limit=1', { signal: io.signal });
+    if (
+      value.api_version !== STATION_API_VERSION ||
+      typeof value.cursor !== 'string' ||
+      !Array.isArray(value.radios)
+    )
+      throw new Error('incompatible station api version');
+    return value;
+  };
+  try {
+    if (plan.action === 'serve') {
+      const station = await acquireLocalStation(dir, () =>
+        openStationApplication(dir, io.workerPath),
+      );
+      try {
+        await line(io.err, 'station ready · profile ' + plan.profile);
+        if (!io.signal.aborted)
+          await new Promise<void>((done) => {
+            io.signal.addEventListener(
+              'abort',
+              () => {
+                done();
+              },
+              { once: true },
+            );
+          });
+      } finally {
+        await station.close();
+      }
+      return 0;
+    }
+    if (plan.action === 'watch') {
+      const snapshot = await snap();
+      let cursor = plan.after ?? snapshot.cursor;
+      if (!plan.after) await line(io.out, JSON.stringify({ kind: 'checkpoint', cursor }));
+      let retries = 0;
+      while (!io.signal.aborted) {
+        try {
+          for await (const item of stationWatch(dir, cursor, io.signal, plan.radio)) {
+            await line(io.out, JSON.stringify(item));
+            cursor = item.cursor;
+            retries = 0;
+          }
+        } catch (error) {
+          if (io.signal.aborted) break;
+          if (error instanceof StationRemoteError || retries >= 5) throw error;
+          retries++;
+          await line(io.err, 'station stream interrupted · resuming from last cursor');
+          await delay(Math.min(5000, 250 * 2 ** retries), undefined, { signal: io.signal });
+        }
+      }
+      return 0;
+    }
+    let result: unknown;
+    if (plan.action === 'query') result = await stationQuery(dir, plan.path, { signal: io.signal });
+    if (plan.action === 'mutate') {
+      await line(io.err, 'command id ' + JSON.stringify(plan.commandId));
+      let radio = plan.radio;
+      if (plan.needsRadio && !radio) {
+        const state = await snap();
+        if (state.radios.length !== 1)
+          throw new CliUsageError('select a radio with --radio <public key> (see radio list)');
+        radio = state.radios[0].radio_id;
+      }
+      const command = decodeStationCommand(plan.command(radio ?? ''));
+      if (!command) throw new CliUsageError('invalid command arguments');
+      result = await stationQuery(dir, '/v1/commands', {
+        method: 'POST',
+        body: JSON.stringify(command),
+        signal: io.signal,
+      });
+    }
+    await line(io.out, plan.format === 'json' ? JSON.stringify(result) : printable(result));
+    return 0;
+  } catch (error) {
+    // catch-no-log-ok each failure is reported on stderr with a scriptable exit status.
+    if (io.signal.aborted) return 0;
+    if (error instanceof StationAlreadyRunningError) {
+      const existing = await snap();
+      await line(
+        io.err,
+        'station already running · profile ' +
+          plan.profile +
+          ' · api v' +
+          String(existing.api_version),
+      );
+      return 0;
+    }
+    if (error instanceof StationRemoteError) {
+      await line(io.err, JSON.stringify({ error: { code: error.code, message: error.message } }));
+      return error.code === 'invalid_input'
+        ? 2
+        : error.code === 'conflict' || error.code === 'outcome_unknown'
+          ? 4
+          : 1;
+    }
+    if (error instanceof CliUsageError) {
+      await line(io.err, error.message);
+      return 2;
+    }
+    const missing =
+      error instanceof Error &&
+      'code' in error &&
+      ['ENOENT', 'ECONNREFUSED', 'EPIPE'].includes(String(error.code));
+    await line(
+      io.err,
+      missing
+        ? 'station unavailable · start meshcord serve --profile ' + plan.profile
+        : error instanceof Error
+          ? JSON.stringify(error.message)
+          : 'station unavailable',
+    );
+    return 1;
+  }
+}
