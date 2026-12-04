@@ -27,6 +27,8 @@ export type StationRetryCommand = typeof StationRetry.Type;
 export const StationCommand = Schema.Union([
   StationSend,
   StationRetry,
+  Schema.Struct({ ...target, kind: Schema.Literal('chat.open_direct'), peer_key: radioKey }),
+  Schema.Struct({ ...target, kind: Schema.Literal('contacts.refresh') }),
   Schema.Struct({
     ...target,
     kind: Schema.Literal('chat.read'),

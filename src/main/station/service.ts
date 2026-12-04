@@ -39,6 +39,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
         return yield* submit(request);
       case 'radio.add_serial':
       case 'radio.add_tcp':
+      case 'chat.open_direct':
       case 'chat.read': {
         if (request.kind === 'radio.add_tcp')
           yield* Effect.try({
@@ -57,6 +58,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
         return entry.result;
       }
       case 'radio.connect':
+      case 'contacts.refresh':
       case 'radio.disconnect': {
         const reserved = yield* stationIO(() => store.beginControl(request));
         if (!reserved.created) {
@@ -67,6 +69,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
           });
         }
         const execute = Effect.gen(function* () {
+          if (request.kind === 'contacts.refresh') return yield* radios.refresh(request.radio_id);
           if (request.kind === 'radio.disconnect') {
             yield* radios.disconnect(request.radio_id);
             return { radio_id: request.radio_id, connected: false };

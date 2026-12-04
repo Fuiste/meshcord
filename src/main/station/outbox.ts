@@ -45,6 +45,41 @@ export function makeOutbox(store: StationStoreClient, radios: RadioRegistry, cha
     if (!radios.current(entry)) return yield* settle(operation.operation_id, 'failed', 'accepted');
     const tx = yield* stationIO(() => store.claimHandoff(operation.operation_id));
     const seconds = Math.floor((yield* Clock.currentTimeMillis) / 1000);
+    if (tx.kind === 'direct') {
+      const result = yield* entry.directLane.withPermit(
+        Effect.gen(function* () {
+          if (!radios.current(entry))
+            return yield* new StationFailure({
+              code: 'conflict',
+              message: 'direct contact session has ended',
+            });
+          yield* stationIO(() => store.reserveDirectReceipt(tx.operation_id, entry.epoch));
+          const receipt = yield* stationIO(() =>
+            entry.session.sendDirect(tx.peer_key, tx.text, seconds),
+          );
+          const op = yield* stationIO(() =>
+            store.bindDirectReceipt(
+              tx.operation_id,
+              entry.epoch,
+              receipt.ackCode,
+              receipt.timeoutMs,
+            ),
+          );
+          changed();
+          return { op, timeout: receipt.timeoutMs };
+        }),
+      );
+      if (result.op.state === 'awaiting_ack') {
+        if (result.timeout <= 0 || result.timeout > 86_400_000)
+          return yield* settle(tx.operation_id, 'incomplete', 'awaiting_ack');
+        yield* Effect.sleep(result.timeout).pipe(
+          Effect.andThen(settle(tx.operation_id, 'ack_timeout', 'awaiting_ack')),
+          Effect.catch((error) => Effect.logWarning('direct receipt timer failed', error.code)),
+          Effect.forkIn(entry.scope),
+        );
+      }
+      return;
+    }
     const args = [tx.channel_index, tx.fingerprint, tx.text, seconds] as const;
     const digest = yield* Effect.try({
       try: () => entry.session.channelDigest(...args),

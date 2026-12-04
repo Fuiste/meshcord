@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { Effect, Exit, Scope, Semaphore } from 'effect';
 
@@ -18,6 +18,8 @@ export interface ConnectedRadio {
   readonly session: MeshcoreTcpSession;
   readonly device: StationDevice;
   readonly scope: Scope.Closeable;
+  readonly epoch: string;
+  readonly directLane: Semaphore.Semaphore;
   readonly instrument: {
     packet: (event: { observedAt: number; rssi: number; snr: number }) => void;
   };
@@ -44,7 +46,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     changed();
   });
 
-  function receive(entry: ConnectedRadio, frame: MeshcoreStationMessage) {
+  async function receive(entry: ConnectedRadio, frame: MeshcoreStationMessage) {
     if (live.get(frame.radioId) !== entry) return Promise.resolve();
     const source = frame.kind === 'channel' ? frame.fingerprint : frame.peerPrefix;
     const frameId = createHash('sha256')
@@ -62,7 +64,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
       .digest('hex');
     if (frame.kind === 'direct') {
       return store
-        .saveUnresolvedDirect({
+        .receiveDirect({
           radio_id: frame.radioId,
           peer_prefix: frame.peerPrefix,
           sender_prefix: frame.senderPrefix,
@@ -101,6 +103,19 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     const open = Effect.gen(function* () {
       const handlers: MeshcoreHandlers = {
         onMessage: (frame) => entry && receive(entry, frame),
+        onAck: async (event) => {
+          if (!entry || live.get(event.radioId) !== entry) return;
+          if (
+            await store.hearDirectAck(
+              event.radioId,
+              entry.epoch,
+              event.ackCode,
+              event.roundTripMs,
+              event.observedAt,
+            )
+          )
+            changed();
+        },
         onRxLog: async (event) => {
           if (!entry || live.get(event.radioId) !== entry) return;
           entry.observing = true;
@@ -154,11 +169,25 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
         session,
         device,
         scope: connection,
+        epoch: randomUUID(),
+        directLane: yield* Semaphore.make(1),
         instrument: yield* startInstrument(store, session, changed),
         observing: false,
         channels: new Map(saved.map((channel) => [channel.channel_index, channel])),
       };
       live.set(session.radioId, entry);
+      yield* refresh(entry).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning('station contact inventory unavailable', error.code),
+        ),
+      );
+      if (lost) {
+        live.delete(session.radioId);
+        return yield* new StationFailure({
+          code: 'unavailable',
+          message: 'companion disconnected during contact inventory',
+        });
+      }
       session.startReceiving();
       changed();
       return session.radioId;
@@ -169,6 +198,36 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     );
   });
 
+  const refresh = Effect.fn('Radio.refreshContacts')(function* (entry: ConnectedRadio) {
+    const rows = yield* stationIO(() => entry.session.contacts());
+    if (live.get(entry.session.radioId) !== entry)
+      return yield* new StationFailure({
+        code: 'unavailable',
+        message: 'radio disconnected during contact inventory',
+      });
+    const result = yield* stationIO(() =>
+      store.reconcileContacts(
+        entry.session.radioId,
+        rows.map((row) => ({
+          public_key: row.publicKey,
+          name: row.name,
+          type: row.type,
+          flags: row.flags,
+          last_advert_seconds: row.lastAdvertSeconds,
+          latitude: row.latitude,
+          longitude: row.longitude,
+          modified_seconds: row.lastModifiedSeconds,
+        })),
+      ),
+    );
+    while (
+      live.get(entry.session.radioId) === entry &&
+      (yield* stationIO(() => store.drainDirect(entry.session.radioId))) === 128
+    )
+      yield* Effect.yieldNow;
+    changed();
+    return result;
+  });
   const describe = () =>
     Array.from(live.values(), ({ session, device, observing }) => ({
       radio_id: session.radioId,
@@ -199,6 +258,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     ),
   );
   return {
+    refresh: (key: string) => Effect.flatMap(selected(key), refresh),
     list: describe,
     selected,
     current: (entry: ConnectedRadio) => live.get(entry.session.radioId) === entry,

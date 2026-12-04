@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 
 import { MS_PER_MINUTE } from '../../shared/timeConstants';
+import { makeContactStore } from './contactStore';
+import { makeDirectReceipts } from './directReceipts';
 import { makeInstrumentStore } from './instrumentStore';
 import { makeControlJournal } from './storeControl';
 import { initializeStore } from './storeSchema';
@@ -10,6 +12,7 @@ import {
   type DispatchEnvelope,
   type InboundMessage,
   type OperationState,
+  type StationChannel,
   type StationConversation,
   type StationDevice,
   type StationEvent,
@@ -23,9 +26,9 @@ import {
   type UnresolvedDirectMessage,
 } from './storeTypes';
 
-const conversationColumns = `SELECT c.conversation_id,c.radio_id,c.channel_index,c.fingerprint,c.name,
+const conversationColumns = `SELECT c.conversation_id,c.radio_id,c.kind,c.peer_key,c.channel_index,c.fingerprint,c.name,
   c.active,c.inbound_total-c.read_total AS unread_count,m.message_id AS last_message_id,m.text AS preview
-  FROM channel c LEFT JOIN message m ON c.last_seq=m.seq`;
+  FROM conversation c LEFT JOIN message m ON c.last_seq=m.seq`;
 const messageColumns =
   'SELECT message_id,conversation_id,sender,text,timestamp,direction FROM message';
 const operationColumns =
@@ -33,11 +36,22 @@ const operationColumns =
 const observationWindow = 2 * MS_PER_MINUTE;
 const transitions: Readonly<Record<OperationState, readonly OperationState[]>> = {
   accepted: ['failed'],
-  dispatching: ['listening', 'incomplete', 'outcome_unknown', 'failed', 'heard'],
+  dispatching: [
+    'listening',
+    'incomplete',
+    'outcome_unknown',
+    'failed',
+    'heard',
+    'awaiting_ack',
+    'acknowledged',
+  ],
   listening: ['quiet', 'heard', 'incomplete'],
   quiet: ['heard'],
-  incomplete: ['heard'],
-  outcome_unknown: ['heard'],
+  incomplete: ['heard', 'acknowledged'],
+  awaiting_ack: ['acknowledged', 'ack_timeout', 'incomplete'],
+  ack_timeout: ['acknowledged'],
+  acknowledged: [],
+  outcome_unknown: ['heard', 'acknowledged'],
   heard: [],
   failed: [],
 };
@@ -95,6 +109,8 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     instruments = makeInstrumentStore({ sql, transaction, now, generation });
     transaction(() => {
       instruments.recover();
+      sql('UPDATE contact_inventory SET verified=0').run();
+      sql('DELETE FROM early_receipt').run();
       interrupt();
       sql(
         "UPDATE control SET state='failed',code='outcome_unknown',message='Station restarted before command completion' WHERE state='pending'",
@@ -205,12 +221,12 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
   function upsertChannel(input: ChannelInput) {
     const { radio_id, channel_index, fingerprint, name } = input;
     const old = sql(
-      'SELECT conversation_id,fingerprint,name FROM channel WHERE radio_id=? AND channel_index=? AND active=1',
+      'SELECT conversation_id,fingerprint,name FROM conversation WHERE radio_id=? AND channel_index=? AND active=1',
     ).get(radio_id, channel_index);
     if (old?.fingerprint === fingerprint && old.name === name)
-      return channel(String(old.conversation_id));
+      return channel(String(old.conversation_id)) as StationChannel;
     if (old && old.fingerprint !== fingerprint) {
-      sql('UPDATE channel SET active=0 WHERE conversation_id=?').run(old.conversation_id);
+      sql('UPDATE conversation SET active=0 WHERE conversation_id=?').run(old.conversation_id);
       change(
         'conversation.updated',
         radio_id,
@@ -219,7 +235,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       );
     }
     const row =
-      sql(`INSERT INTO channel(conversation_id,radio_id,channel_index,fingerprint,name) VALUES(?,?,?,?,?)
+      sql(`INSERT INTO conversation(conversation_id,radio_id,kind,channel_index,fingerprint,name) VALUES(?,?,'channel',?,?,?)
         ON CONFLICT(radio_id,channel_index,fingerprint) DO UPDATE SET name=excluded.name,active=1 RETURNING conversation_id`).get(
         randomUUID(),
         radio_id,
@@ -229,7 +245,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       );
     const id = String(row?.conversation_id);
     change('conversation.updated', radio_id, id, id);
-    return channel(id);
+    return channel(id) as StationChannel;
   }
 
   function saveChannel(input: ChannelInput) {
@@ -248,12 +264,12 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         slots.add(input.channel_index);
       }
       const existing = sql(
-        'SELECT channel_index,conversation_id FROM channel WHERE radio_id=? AND active=1',
+        "SELECT channel_index,conversation_id FROM conversation WHERE radio_id=? AND kind='channel' AND active=1",
       ).all(radioId);
       for (const row of existing) {
         if (slots.has(Number(row.channel_index))) continue;
         const id = String(row.conversation_id);
-        sql('UPDATE channel SET active=0 WHERE conversation_id=?').run(id);
+        sql('UPDATE conversation SET active=0 WHERE conversation_id=?').run(id);
         change('conversation.updated', radioId, id, id);
       }
       return inputs.map(upsertChannel);
@@ -266,11 +282,11 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     text: string,
     timestamp: number,
     frame: string | null,
+    id: string = randomUUID(),
   ) {
-    const id = randomUUID();
     const direction = frame === null ? 'outbound' : 'inbound';
     const totals = sql(
-      'UPDATE channel SET inbound_total=inbound_total+? WHERE conversation_id=? RETURNING inbound_total',
+      'UPDATE conversation SET inbound_total=inbound_total+? WHERE conversation_id=? RETURNING inbound_total',
     ).get(frame === null ? 0 : 1, conversation.conversation_id);
     const result =
       sql(`INSERT INTO message(message_id,conversation_id,frame_id,sender,text,timestamp,direction,inbound_count)
@@ -284,7 +300,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         direction,
         Number(totals?.inbound_total),
       );
-    sql('UPDATE channel SET last_seq=? WHERE conversation_id=?').run(
+    sql('UPDATE conversation SET last_seq=? WHERE conversation_id=?').run(
       result.lastInsertRowid,
       conversation.conversation_id,
     );
@@ -385,7 +401,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     if (!message)
       throw new StationStoreError('not_found', 'Read position does not belong to conversation');
     const result = sql(
-      'UPDATE channel SET read_total=? WHERE conversation_id=? AND read_total<?',
+      'UPDATE conversation SET read_total=? WHERE conversation_id=? AND read_total<?',
     ).run(message.inbound_count, conversationId, message.inbound_count);
     if (result.changes)
       change('conversation.updated', target.radio_id, conversationId, conversationId);
@@ -429,14 +445,20 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     let next: string | null = null;
     if (rows.length > limit) {
       const last = conversations[limit - 1];
-      const seq = sql('SELECT last_seq FROM channel WHERE conversation_id=?').get(
+      const seq = sql('SELECT last_seq FROM conversation WHERE conversation_id=?').get(
         last.conversation_id,
       )?.last_seq;
       next = Buffer.from(
         [generation, options.radio_id ?? '', String(seq), last.conversation_id].join('|'),
       ).toString('base64url');
     }
-    return { cursor: cursor(highWater()), conversations, next };
+    const revision = sql("SELECT value FROM metadata WHERE key='directory-revision'").get()?.value;
+    return {
+      cursor: cursor(highWater()),
+      conversations,
+      next,
+      directory_revision: revision === undefined ? null : String(revision),
+    };
   }
 
   function history(conversationId: string, options: { before?: string; limit?: number } = {}) {
@@ -452,16 +474,30 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       before = Number(row.seq);
     }
     const rows = sql(`SELECT m.message_id,m.conversation_id,m.sender,m.text,m.timestamp,m.direction,
-      o.operation_id,o.command_id,o.radio_id,o.attempt,o.state,o.updated_at FROM message m
+      o.operation_id,o.command_id,o.radio_id,o.attempt,o.state,o.updated_at,
+      d.code,d.timeout_ms,d.round_trip_ms,d.observed_at FROM message m
       LEFT JOIN operation o ON o.rowid=(SELECT rowid FROM operation WHERE message_id=m.message_id
         ORDER BY attempt DESC LIMIT 1)
+      LEFT JOIN dm_receipt d ON d.operation_id=o.operation_id
       WHERE m.conversation_id=? AND m.seq<? ORDER BY m.seq DESC LIMIT ?`).all(
       conversationId,
       before,
       limit + 1,
     );
     const messages = rows.slice(0, limit).map((row) => {
-      const { operation_id, command_id, radio_id, attempt, state, updated_at, ...message } = row;
+      const {
+        operation_id,
+        command_id,
+        radio_id,
+        attempt,
+        state,
+        updated_at,
+        code,
+        timeout_ms,
+        round_trip_ms,
+        observed_at,
+        ...message
+      } = row;
       const latest_attempt =
         operation_id === null
           ? null
@@ -474,6 +510,9 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
               updated_at,
               conversation_id: message.conversation_id,
               message_id: message.message_id,
+              ...(code === null
+                ? {}
+                : { direct_receipt: { code, timeout_ms, round_trip_ms, observed_at } }),
             } as unknown as StationOperation);
       return { ...(message as unknown as StationMessage), latest_attempt };
     });
@@ -483,7 +522,10 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
   function operation(id: string) {
     const result = sql(operationColumns + ' WHERE operation_id=?').get(id);
     if (!result) throw new StationStoreError('not_found', 'Unknown operation');
-    return result as unknown as StationOperation;
+    const direct_receipt = sql(
+      'SELECT code,timeout_ms,round_trip_ms,observed_at FROM dm_receipt WHERE operation_id=? AND code IS NOT NULL',
+    ).get(id);
+    return (direct_receipt ? { ...result, direct_receipt } : result) as unknown as StationOperation;
   }
 
   function findAccepted(command: StoreCommand) {
@@ -512,10 +554,10 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         if (
           prior?.radio_id !== command.radio_id ||
           prior.attempt !== command.expected_attempt ||
-          prior.state !== 'quiet' ||
-          sql("SELECT 1 FROM operation WHERE message_id=? AND state='heard' LIMIT 1").get(
-            command.message_id,
-          )
+          (prior.state !== 'quiet' && prior.state !== 'ack_timeout') ||
+          sql(
+            "SELECT 1 FROM operation WHERE message_id=? AND state IN ('heard','acknowledged') LIMIT 1",
+          ).get(command.message_id)
         )
           throw new StationStoreError('conflict', 'Original attempt is unavailable for retry');
         conversation = channel(prior.conversation_id);
@@ -530,6 +572,16 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       }
       if (!conversation.active)
         throw new StationStoreError('conflict', 'Original channel configuration has changed');
+      if (
+        conversation.kind === 'direct' &&
+        directory.uniquePeer(conversation.radio_id, conversation.peer_key.slice(0, 12))
+          ?.public_key !== conversation.peer_key
+      ) {
+        throw new StationStoreError(
+          'conflict',
+          'Direct contact is missing or has an ambiguous address',
+        );
+      }
       const id = randomUUID();
       sql(`INSERT INTO operation(operation_id,command_id,payload,radio_id,conversation_id,message_id,attempt,state,updated_at)
         VALUES(?,?,?,?,?,?,?,'accepted',?)`).run(
@@ -563,9 +615,9 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       const target = channel(op.conversation_id);
       const alreadyHeard =
         op.attempt > 1 &&
-        sql("SELECT 1 FROM operation WHERE message_id=? AND state='heard' LIMIT 1").get(
-          op.message_id,
-        );
+        sql(
+          "SELECT 1 FROM operation WHERE message_id=? AND state IN ('heard','acknowledged') LIMIT 1",
+        ).get(op.message_id);
       if (op.state !== 'accepted' || !target.active || alreadyHeard)
         throw new StationStoreError('conflict', 'Operation is no longer dispatchable');
       const row = sql('SELECT text FROM message WHERE message_id=?').get(op.message_id);
@@ -576,8 +628,13 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         attempt: op.attempt,
         radio_id: op.radio_id,
         conversation_id: op.conversation_id,
-        channel_index: target.channel_index,
-        fingerprint: target.fingerprint,
+        ...(target.kind === 'direct'
+          ? { kind: 'direct' as const, peer_key: target.peer_key }
+          : {
+              kind: 'channel' as const,
+              channel_index: target.channel_index,
+              fingerprint: target.fingerprint,
+            }),
         text: String(row?.text),
       } satisfies DispatchEnvelope;
     });
@@ -638,7 +695,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
   function interrupt(radioId?: string) {
     const pending = sql(
       operationColumns +
-        " WHERE state IN ('accepted','dispatching','listening')" +
+        " WHERE state IN ('accepted','dispatching','listening','awaiting_ack')" +
         (radioId ? ' AND radio_id=?' : ''),
     ).all(...(radioId ? [radioId] : [])) as unknown as StationOperation[];
     for (const op of pending)
@@ -646,7 +703,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         op,
         op.state === 'dispatching'
           ? 'outcome_unknown'
-          : op.state === 'listening'
+          : op.state === 'listening' || op.state === 'awaiting_ack'
             ? 'incomplete'
             : 'failed',
       );
@@ -670,7 +727,24 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     return { events: result, cursor: result.at(-1)?.cursor ?? after };
   }
 
+  const directory = makeContactStore({
+    sql,
+    transaction,
+    now,
+    generation,
+    channel,
+    append,
+    change,
+  });
   return {
+    getConversation: channel,
+    contact: directory.contact,
+    contacts: directory.contacts,
+    reconcileContacts: directory.reconcileContacts,
+    drainDirect: directory.drainDirect,
+    openDirect: directory.openDirect,
+    receiveDirect: directory.receiveDirect,
+    ...makeDirectReceipts({ sql, transaction, operation, setState }),
     instrumentStart: instruments.instrumentStart,
     instrumentObserve: instruments.instrumentObserve,
     instrumentObserveBatch: instruments.instrumentObserveBatch,
@@ -678,7 +752,13 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     instrumentHistory: instruments.instrumentHistory,
     instrumentHistogram: instruments.instrumentHistogram,
     instrumentWatch: instruments.instrumentWatch,
-    ...makeControlJournal({ sql, transaction, register: registerDevice, markRead }),
+    ...makeControlJournal({
+      sql,
+      transaction,
+      register: registerDevice,
+      markRead,
+      openThread: directory.openThread,
+    }),
     saveChannel,
     reconcileChannels,
     saveDevice,
@@ -703,7 +783,11 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         change('station.updated', radioId, null, deviceId);
       });
     },
-    interruptRadio: (radioId: string) => transaction(() => interrupt(radioId)),
+    interruptRadio: (radioId: string) =>
+      transaction(() => {
+        directory.invalidateContacts(radioId);
+        return interrupt(radioId);
+      }),
     events,
     close: () => {
       db.close();

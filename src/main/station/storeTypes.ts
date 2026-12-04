@@ -2,7 +2,7 @@ import type { StationRetryCommand, StationSendCommand } from '../../shared/stati
 
 export type StoreCommand = StationSendCommand | StationRetryCommand;
 export type StoreErrorCode =
-  'not_found' | 'conflict' | 'resync_required' | 'invalid_input' | 'busy';
+  'not_found' | 'conflict' | 'resync_required' | 'invalid_input' | 'busy' | 'denied';
 
 export class StationStoreError extends Error {
   readonly code: StoreErrorCode;
@@ -25,13 +25,25 @@ export type StationDevice =
 
 export type StoredDevice = StationDevice & { radio_id: string | null };
 
-export interface StationConversation extends ChannelInput {
+interface ConversationSummary {
+  radio_id: string;
+  name: string;
   conversation_id: string;
   unread_count: number;
   last_message_id: string | null;
   preview: string | null;
   active: boolean;
 }
+
+export type StationChannel = ConversationSummary &
+  ChannelInput & { kind: 'channel'; peer_key: null };
+export type StationDirect = ConversationSummary & {
+  kind: 'direct';
+  channel_index: null;
+  fingerprint: null;
+  peer_key: string;
+};
+export type StationConversation = StationChannel | StationDirect;
 
 export interface InboundMessage {
   conversation_id: string;
@@ -73,6 +85,9 @@ export type OperationState =
   | 'heard'
   | 'incomplete'
   | 'outcome_unknown'
+  | 'awaiting_ack'
+  | 'acknowledged'
+  | 'ack_timeout'
   | 'failed';
 
 export interface StationOperation {
@@ -84,18 +99,27 @@ export interface StationOperation {
   attempt: number;
   state: OperationState;
   updated_at: number;
+  direct_receipt?: {
+    code: number;
+    timeout_ms: number;
+    round_trip_ms: number | null;
+    observed_at: number | null;
+  };
 }
 
-export interface DispatchEnvelope {
+interface DispatchBase {
   operation_id: string;
   message_id: string;
   attempt: number;
   radio_id: string;
   conversation_id: string;
-  channel_index: number;
-  fingerprint: string;
   text: string;
 }
+export type DispatchEnvelope = DispatchBase &
+  (
+    | { kind: 'channel'; channel_index: number; fingerprint: string }
+    | { kind: 'direct'; peer_key: string }
+  );
 
 export interface StationEvent {
   cursor: string;
@@ -104,6 +128,7 @@ export interface StationEvent {
     | 'message.created'
     | 'operation.updated'
     | 'station.updated'
+    | 'contacts.updated'
     | 'direct.unresolved';
   radio_id: string | null;
   conversation_id: string | null;
