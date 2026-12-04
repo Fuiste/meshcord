@@ -1,0 +1,7 @@
+!macro customInstall
+  CreateShortCut "$SMPROGRAMS\meshcord station terminal.lnk" "$SYSDIR\cmd.exe" '/D /S /K ""$INSTDIR\resources\station\terminal.cmd""' "$INSTDIR\meshcord.exe"
+!macroend
+
+!macro customUnInstall
+  Delete "$SMPROGRAMS\meshcord station terminal.lnk"
+!macroend
