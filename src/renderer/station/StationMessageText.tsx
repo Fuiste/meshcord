@@ -8,17 +8,18 @@ export function StationMessageText({
   api,
   parts,
 }: {
-  api: StationDesktopApi;
+  api: Pick<StationDesktopApi, 'linkPreview' | 'openWebLink'>;
   parts: readonly ChatPart[];
 }) {
   const first = parts.find((part) => part.preview);
+  const previewUrl = first?.preview;
   const marker = useRef<HTMLSpanElement>(null);
   const [loaded, setLoaded] = useState<{ url: string; value: StationLinkPreview | null }>();
-  const preview = loaded?.url === first?.preview ? loaded?.value : undefined;
+  const preview = loaded?.url === previewUrl ? loaded?.value : undefined;
   const [error, setError] = useState(false);
   useEffect(() => {
-    if (!first?.preview || !marker.current) return;
-    const url = first.preview;
+    if (!previewUrl || !marker.current) return;
+    const url = previewUrl;
     let live = true;
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting)) return;
@@ -37,7 +38,7 @@ export function StationMessageText({
       live = false;
       observer.disconnect();
     };
-  }, [api, first]);
+  }, [api, previewUrl]);
   const open = (href: string) => {
     setError(false);
     void api.openWebLink(href).catch(() => {
