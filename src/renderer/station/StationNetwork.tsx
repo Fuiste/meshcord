@@ -7,6 +7,7 @@ import type { StationDesktopApi, StationDesktopSnapshot } from '../../shared/sta
 import { ExportSelectionButton } from './ExportSelectionButton';
 import { StationMapDetail } from './StationMapDetail';
 import { StationPeople } from './StationPeople';
+import { StationRepeater } from './StationRepeater';
 
 const peerTypes: Record<number, string> = {
   0: 'unknown',
@@ -420,6 +421,16 @@ function Directory({
             <dt>last advert</dt>
             <dd>{when(selected.last_advert_seconds)}</dd>
           </dl>
+          {selected.type === 2 && (
+            <StationRepeater
+              key={radio + selected.public_key}
+              api={api}
+              profile={profile}
+              radio={radio}
+              peer={selected.public_key}
+              connected={connected}
+            />
+          )}
           {selected.latitude !== null && selected.longitude !== null && (
             <ExportSelectionButton
               key={selected.public_key}

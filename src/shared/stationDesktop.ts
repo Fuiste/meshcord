@@ -11,6 +11,7 @@ import type { InterchangeApi } from './stationInterchange';
 import type { MapPackApi } from './stationMapPack';
 import type { MonitorDesktopApi } from './stationPackets';
 import type { DesktopProfileApi } from './stationProfileDesktop';
+import type { RepeaterDesktopApi } from './stationRepeater';
 import type { RadioSettings } from './stationSettings';
 
 const nullable = Schema.NullOr(Schema.String);
@@ -120,6 +121,7 @@ export interface StationDesktopApi
   extends
     MonitorDesktopApi,
     DirectoryDesktop,
+    RepeaterDesktopApi,
     InterchangeApi,
     MapPackApi,
     ScheduleDesktopApi,

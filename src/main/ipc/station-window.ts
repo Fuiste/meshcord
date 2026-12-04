@@ -6,6 +6,7 @@ import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'el
 import type { BoardSection } from '../../shared/stationBoardDesktop';
 import type { WindowSpan } from '../../shared/stationInstruments';
 import { ExportSelection } from '../../shared/stationInterchange';
+import type { RepeaterCommand } from '../../shared/stationRepeater';
 import { createDesktopClient, stationLauncher } from '../station/desktopClient';
 import { selectionFile, writeSelection } from '../station/interchange';
 import { stationDirectory } from '../station/profile';
@@ -121,6 +122,22 @@ export function registerStationWindow() {
   );
   registerStationTransfers(guard);
   registerMapPack(guard);
+  ipcMain.handle('station:repeater-role', (event, profile: string, radio: string, peer: string) => {
+    guard(event);
+    return client.repeaterRole(profile, radio, peer);
+  });
+  ipcMain.handle(
+    'station:repeater-action',
+    (event, profile: string, command: RepeaterCommand, password?: string) => {
+      guard(event);
+      return client.repeaterAction(profile, command, password);
+    },
+  );
+  ipcMain.handle('station:repeater-operation', (event, profile: string, id: string) => {
+    guard(event);
+    return client.repeaterOperation(profile, id);
+  });
+
   ipcMain.handle('station:bluetooth', (event, profile: string) => {
     guard(event);
     return client.bluetooth(profile);
