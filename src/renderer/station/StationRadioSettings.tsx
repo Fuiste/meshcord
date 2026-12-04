@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { isPreference } from '../../shared/stationPreferences';
 import type { ChannelChange, RadioChange, RadioSettings } from '../../shared/stationSettings';
+import { ChannelChangeFields, readChannelChange } from './ChannelChangeFields';
 import { StationFirmwareImage } from './StationFirmwareImage';
 import { type ReadDeviceSetting, StationFirmwareSettings } from './StationFirmwareSettings';
 import { PreferenceFields, preferenceInput, PreferenceOptions } from './StationPreferences';
@@ -196,16 +197,7 @@ function ChannelForm({ settings, disabled, run, refresh }: Context) {
   async function submit(form: HTMLFormElement) {
     if (slot <= 0) return;
     setStatus('');
-    const data = new FormData(form),
-      name = textField(data, 'name');
-    const change: ChannelChange =
-      action === 'remove'
-        ? { type: action }
-        : action === 'private'
-          ? { type: action, name, secret: textField(data, 'key') }
-          : { type: action, name };
-    const key = form.elements.namedItem('key');
-    if (key instanceof HTMLInputElement) key.value = '';
+    const change = readChannelChange(action, form);
     if (
       await run({
         kind: 'channel.configure',
@@ -280,31 +272,7 @@ function ChannelForm({ settings, disabled, run, refresh }: Context) {
               </select>
             </label>
             <div key={String(slot) + action + (selected?.revision ?? 'empty')}>
-              {action !== 'remove' && (
-                <label>
-                  {action === 'hashtag' ? 'hashtag name' : 'channel name'}
-                  <input
-                    name="name"
-                    required
-                    maxLength={31}
-                    defaultValue={action === 'rename' ? selected?.name : ''}
-                    placeholder={action === 'hashtag' ? '#trail' : ''}
-                  />
-                </label>
-              )}
-              {action === 'private' && (
-                <label>
-                  128-bit channel key
-                  <input
-                    name="key"
-                    required
-                    pattern="[a-fA-F0-9]{32}"
-                    type="password"
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                </label>
-              )}
+              <ChannelChangeFields action={action} name={selected?.name} />
             </div>
             <button type="submit">
               {action === 'remove'
