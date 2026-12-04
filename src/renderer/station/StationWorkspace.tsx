@@ -1,0 +1,383 @@
+import { useEffect, useRef, useState } from 'react';
+
+import type { StationCommand } from '../../shared/stationContract';
+import type { StationDesktopApi, StationDesktopSnapshot } from '../../shared/stationDesktop';
+import { StationChat } from './StationChat';
+import { StationDevices } from './StationDevices';
+
+type WithoutId<T> = T extends StationCommand ? Omit<T, 'command_id'> : never;
+export type RunCommand = (input: WithoutId<StationCommand>) => Promise<boolean>;
+type Theme = 'system' | 'day' | 'night';
+const themeKey = 'meshcord.station.theme';
+const profileKey = 'meshcord.station.profile';
+
+export function describeFailure(error: unknown): string {
+  return error instanceof Error
+    ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+    : 'Station request failed';
+}
+
+export function StationWorkspace({ api }: { api: StationDesktopApi }) {
+  const [profile, setProfile] = useState(() => localStorage.getItem(profileKey) ?? 'default');
+  const [session, setSession] = useState<{
+    profile: string;
+    snapshot: StationDesktopSnapshot;
+  } | null>(null);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState('');
+  const [theme, setTheme] = useState<Theme>(() => {
+    const saved = localStorage.getItem(themeKey);
+    return saved === 'day' || saved === 'night' ? saved : 'system';
+  });
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem(themeKey, theme);
+  }, [theme]);
+
+  return (
+    <div className="station-shell">
+      <header className="station-header">
+        <div className="station-brand">
+          <span className="station-symbol" aria-hidden>
+            ⌁
+          </span>{' '}
+          meshcord <span className="station-qualifier">station</span>
+        </div>
+        <div className="station-header-actions">
+          {session && (
+            <button
+              type="button"
+              onClick={() => {
+                setSession(null);
+                setError('');
+              }}
+            >
+              switch profile
+            </button>
+          )}
+          <label>
+            theme{' '}
+            <select
+              value={theme}
+              onChange={(e) => {
+                setTheme(e.target.value as Theme);
+              }}
+            >
+              <option value="system">system</option>
+              <option value="day">day</option>
+              <option value="night">night</option>
+            </select>
+          </label>
+        </div>
+      </header>
+      {session ? (
+        <StationSession
+          key={session.profile}
+          api={api}
+          profile={session.profile}
+          initial={session.snapshot}
+        />
+      ) : (
+        <main className="station-welcome">
+          <div className="station-glyph" aria-hidden>
+            ⌁
+          </div>
+          <h1>open your station</h1>
+          <p>
+            use the same profile as your cli to share conversations, radios and delivery evidence.
+          </p>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (working) return;
+              setWorking(true);
+              setError('');
+              try {
+                const snapshot = await api.open(profile);
+                localStorage.setItem(profileKey, profile);
+                setSession({ profile, snapshot });
+              } catch (cause) {
+                // catch-no-log-ok shown in the profile form
+                setError(describeFailure(cause));
+              } finally {
+                setWorking(false);
+              }
+            }}
+          >
+            <label htmlFor="station-profile">local profile</label>
+            <input
+              id="station-profile"
+              value={profile}
+              onChange={(e) => {
+                setProfile(e.target.value);
+              }}
+              disabled={working}
+              pattern={'[a-z0-9][a-z0-9_\\-]{0,63}'}
+              maxLength={64}
+              required
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+            <button className="station-primary" disabled={working}>
+              {working ? 'opening station…' : 'open station'}
+            </button>
+          </form>
+          <p className="station-caption">
+            opens the running station or starts it locally. the station stays available when this
+            window closes.
+          </p>
+          {error && (
+            <p role="alert" className="station-error">
+              {error}
+            </p>
+          )}
+        </main>
+      )}
+    </div>
+  );
+}
+
+function StationSession({
+  api,
+  profile,
+  initial,
+}: {
+  api: StationDesktopApi;
+  profile: string;
+  initial: StationDesktopSnapshot;
+}) {
+  const [snapshot, setSnapshot] = useState(initial);
+  const [selected, setSelected] = useState<string | null>(
+    initial.conversations[0]?.conversation_id ?? null,
+  );
+  const [page, setPage] = useState<'chat' | 'radios'>(
+    initial.conversations.length ? 'chat' : 'radios',
+  );
+  const [filter, setFilter] = useState('');
+  const [connection, setConnection] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const intents = useRef(new Map<string, string>());
+  const [extra, setExtra] = useState<StationDesktopSnapshot['conversations']>([]);
+  const [more, setMore] = useState(initial.next);
+  const [detail, setDetail] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    let cursor = initial.cursor;
+    let reconnect = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function observe() {
+      while (mounted) {
+        try {
+          if (!reconnect) await api.changed(profile, cursor);
+          if (!mounted) return;
+          const fresh = await api.snapshot(profile);
+          if (!mounted) return;
+          cursor = fresh.cursor;
+          reconnect = false;
+          setSnapshot(fresh);
+          setExtra([]);
+          setMore(fresh.next);
+          setConnection('');
+        } catch (cause) {
+          // catch-no-log-ok stale status explains reconnects to the operator
+          if (!mounted) return;
+          setConnection(describeFailure(cause));
+          reconnect = true;
+          await new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, 2000);
+          });
+        }
+      }
+    }
+    void observe();
+    return () => {
+      mounted = false;
+      clearTimeout(timer);
+      void api.cancelWatch().catch(() => undefined);
+    };
+  }, [api, profile, initial]);
+
+  const all = [...snapshot.conversations, ...extra];
+  const chosen = selected ? all.find((row) => row.conversation_id === selected) : all[0];
+  const run: RunCommand = async (input) => {
+    if (pending.current || connection) return false;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    const key = JSON.stringify(input);
+    const id = intents.current.get(key) ?? crypto.randomUUID();
+    intents.current.set(key, id);
+    try {
+      await api.command(profile, { ...input, command_id: id });
+      intents.current.delete(key);
+      return true;
+    } catch (cause) {
+      // catch-no-log-ok the command alert displays the station error
+      setError(describeFailure(cause));
+      return false;
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <div className="station-toolbar">
+        <nav aria-label="station views">
+          <button
+            aria-current={page === 'chat' ? 'page' : undefined}
+            onClick={() => {
+              setPage('chat');
+            }}
+          >
+            chat
+          </button>
+          <button
+            aria-current={page === 'radios' ? 'page' : undefined}
+            onClick={() => {
+              setPage('radios');
+            }}
+          >
+            radios
+          </button>
+        </nav>
+        <div className="station-status">
+          <span data-connected={!connection} />
+          {profile} · {connection ? 'reconnecting' : 'station online'}
+        </div>
+      </div>
+      {connection && (
+        <p role="status" className="station-banner">
+          connection lost · showing the last snapshot. {connection}
+        </p>
+      )}
+      {error && (
+        <div role="alert" className="station-error">
+          {error}{' '}
+          <button
+            onClick={() => {
+              setError('');
+            }}
+          >
+            dismiss
+          </button>
+        </div>
+      )}
+      {page === 'radios' ? (
+        <StationDevices
+          snapshot={snapshot}
+          disabled={busy || !!connection}
+          run={run}
+          listPorts={() => api.ports(profile)}
+        />
+      ) : (
+        <main className="station-workspace" data-detail={detail}>
+          <aside aria-label="conversations" className="station-directory">
+            <h2>conversations</h2>
+            <input
+              aria-label="find a conversation"
+              placeholder="find a conversation…"
+              value={filter}
+              onChange={(e) => {
+                setFilter(e.target.value);
+              }}
+            />
+            <div className="station-rows">
+              {all
+                .filter((c) => c.name.toLowerCase().includes(filter.toLowerCase()))
+                .map((c) => (
+                  <button
+                    key={c.conversation_id}
+                    className="station-row"
+                    aria-current={
+                      chosen?.conversation_id === c.conversation_id ? 'true' : undefined
+                    }
+                    aria-label={
+                      c.name + (c.unread_count ? ', ' + String(c.unread_count) + ' unread' : '')
+                    }
+                    onClick={() => {
+                      setSelected(c.conversation_id);
+                      setDetail(true);
+                    }}
+                  >
+                    <span className="station-hash" aria-hidden>
+                      {c.kind === 'direct' ? '@' : '#'}
+                    </span>
+                    <span>
+                      <strong>{c.name || 'unnamed channel'}</strong>
+                      <small>
+                        {c.preview ||
+                          snapshot.radios.find((r) => r.radio_id === c.radio_id)?.name ||
+                          c.radio_id.slice(0, 12)}
+                      </small>
+                    </span>
+                    {c.unread_count > 0 && <b className="station-count">{c.unread_count}</b>}
+                  </button>
+                ))}
+            </div>
+            {all.length === 0 && (
+              <p className="station-caption">connect a companion to load its channels.</p>
+            )}
+            {more && (
+              <button
+                disabled={busy}
+                onClick={async () => {
+                  try {
+                    const next = await api.snapshot(profile, more);
+                    setExtra((rows) => [
+                      ...new Map(
+                        [...rows, ...next.conversations]
+                          .filter(
+                            (c) =>
+                              !snapshot.conversations.some(
+                                (row) => row.conversation_id === c.conversation_id,
+                              ),
+                          )
+                          .map((c) => [c.conversation_id, c]),
+                      ).values(),
+                    ]);
+                    setMore(next.next);
+                  } catch (cause) {
+                    // catch-no-log-ok the pagination error is displayed
+                    setError(describeFailure(cause));
+                  }
+                }}
+              >
+                more conversations
+              </button>
+            )}
+          </aside>
+          {chosen ? (
+            <StationChat
+              key={chosen.conversation_id}
+              api={api}
+              profile={profile}
+              conversation={chosen}
+              radio={snapshot.radios.find((r) => r.radio_id === chosen.radio_id)?.name}
+              cursor={snapshot.cursor}
+              disabled={busy || !!connection}
+              run={run}
+              back={() => {
+                setDetail(false);
+              }}
+            />
+          ) : (
+            <div className="station-empty">
+              <h2>no channels yet</h2>
+              <button
+                onClick={() => {
+                  setPage('radios');
+                }}
+              >
+                set up a radio
+              </button>
+            </div>
+          )}
+        </main>
+      )}
+    </>
+  );
+}

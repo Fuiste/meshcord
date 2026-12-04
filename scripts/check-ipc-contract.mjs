@@ -22,7 +22,9 @@ import { joinUnderRoot } from './lib/path-under-root.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
-const PRELOAD_FILE = joinUnderRoot(ROOT, 'src', 'preload', 'index.ts');
+const PRELOAD_FILES = ['index.ts', 'station.ts'].map((name) =>
+  joinUnderRoot(ROOT, 'src', 'preload', name),
+);
 const MAIN_FILES = [
   joinUnderRoot(ROOT, 'src', 'main', 'index.ts'),
   joinUnderRoot(ROOT, 'src', 'main', 'updater.ts'),
@@ -88,7 +90,7 @@ function readSource(filePath) {
 // ─── Main ──────────────────────────────────────────────────────────────────────
 
 function main() {
-  const preloadSrc = readSource(PRELOAD_FILE);
+  const preloadSrc = PRELOAD_FILES.map(readSource).join('\n');
   const mainSrc = MAIN_FILES.map(readSource).join('\n');
 
   // Renderer → Main (renderer invokes, main must handle)

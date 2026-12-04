@@ -194,6 +194,7 @@ import { registerOfflineMapsIpcHandlers } from './ipc/offline-maps-handlers';
 import type { wireReticulumSidecarBridge as WireLegacySidecar } from './ipc/reticulum-handlers';
 import { registerScheduledBroadcastIpcHandlers } from './ipc/scheduled-broadcast-handlers';
 import { registerServiceAnnouncementIpcHandlers } from './ipc/service-announcement-handlers';
+import { registerStationWindow } from './ipc/station-window';
 import { registerTakIpcHandlers } from './ipc/tak-handlers';
 import { destroyRegisteredTcpBridgeSockets, registerTcpBridgeIpcHandlers } from './ipc/tcp-bridge';
 import { registerTranslationHandlers } from './ipc/translation-handlers';
@@ -7078,6 +7079,7 @@ void app
       registerIncidentIpcHandlers();
       registerMeshcordFloodHandlers();
       registerMeshcordProfileHandler();
+      const openStationWindow = registerStationWindow(() => mainWindow);
       registerScheduledBroadcastIpcHandlers();
       // Production ships `team-roster-handlers.js` beside index.js (out of measured budget).
       try {
@@ -7213,7 +7215,8 @@ void app
         app.dock?.setIcon(iconPath);
       }
       // Window first — TAK restore is not required for first paint.
-      createWindow();
+      if (process.argv.includes('--station-window')) await openStationWindow();
+      else createWindow();
 
       // Auto-restore TAK after window so sync FS/JSON does not delay createWindow.
       setImmediate(() => {

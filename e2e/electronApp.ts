@@ -159,6 +159,7 @@ export async function launchApp(options: LaunchAppOptions = {}): Promise<Launche
 
   const env: Record<string, string | undefined> = { ...process.env };
   env.MESH_E2E_USER_DATA = userDataDir;
+  env.MESHCORD_STATION_HOME = path.join(userDataDir, 'stations');
   env.MESH_E2E_PROFILE_TOKEN = profileToken;
   env.MESH_E2E_PACKAGED = '0';
   delete env.MESH_E2E_SEED_LEGACY;

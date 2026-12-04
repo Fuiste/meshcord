@@ -100,6 +100,7 @@ export default defineConfig({
         index: path.resolve(import.meta.dirname, 'src/renderer/index.html'),
         migration: path.resolve(import.meta.dirname, 'src/renderer/migration.html'),
         liveMap: path.resolve(import.meta.dirname, 'src/renderer/live-map.html'),
+        station: path.resolve(import.meta.dirname, 'src/renderer/station.html'),
       },
       output: {
         codeSplitting: {

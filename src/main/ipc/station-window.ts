@@ -1,0 +1,115 @@
+import { join } from 'node:path';
+
+import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
+
+import { createDesktopClient, stationLauncher } from '../station/desktopClient';
+import { assertIpcSender } from '../validate-ipc-sender';
+
+/** Only the isolated station window can operate this bridge. No HTTP paths or credentials cross it. */
+export function registerStationWindow(mainWindow: () => BrowserWindow | null) {
+  const client = createDesktopClient(stationLauncher(app.isPackaged));
+  let station: BrowserWindow | undefined;
+  let loading: Promise<void> | undefined;
+  const openWindow = () => {
+    if (station && !station.isDestroyed()) {
+      station.show();
+      station.focus();
+      return loading ?? Promise.resolve();
+    }
+    const window = new BrowserWindow({
+      width: 1150,
+      height: 780,
+      minWidth: 390,
+      minHeight: 460,
+      title: 'meshcord station',
+      show: false,
+      autoHideMenuBar: true,
+      webPreferences: {
+        preload: join(__dirname, '../preload/station.js'),
+        partition: 'persist:meshcord-station',
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        webviewTag: false,
+      },
+    });
+    station = window;
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    window.webContents.on('will-navigate', (event) => {
+      event.preventDefault();
+    });
+    window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => {
+      callback(false);
+    });
+    window.on('closed', () => {
+      client.cancelWatch();
+      station = undefined;
+      loading = undefined;
+    });
+    window.webContents.on('render-process-gone', () => {
+      client.cancelWatch();
+    });
+    const dev = !app.isPackaged && process.env.VITE_DEV_SERVER_URL;
+    const origin = dev ? new URL(dev) : undefined;
+    const localServer =
+      origin &&
+      ['http:', 'https:'].includes(origin.protocol) &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
+    const load = localServer
+      ? window.loadURL(new URL('/station.html', origin).href)
+      : window.loadFile(join(__dirname, '../../dist/renderer/station.html'));
+    loading = load
+      .then(() => {
+        if (!window.isDestroyed()) window.show();
+      })
+      .catch((cause: unknown) => {
+        if (!window.isDestroyed()) window.destroy();
+        throw cause;
+      });
+    return loading;
+  };
+  ipcMain.handle('meshcord:open-station', (event) => {
+    assertIpcSender(event, 'meshcord:open-station');
+    if (event.sender !== mainWindow()?.webContents)
+      throw new Error('Only the main workspace can open station chat');
+    return openWindow();
+  });
+
+  const guard = (event: IpcMainInvokeEvent) => {
+    assertIpcSender(event, 'station');
+    if (event.sender !== station?.webContents || event.senderFrame !== event.sender.mainFrame)
+      throw new Error('Station window required');
+  };
+  ipcMain.handle('station:open', (event, profile: string) => {
+    guard(event);
+    return client.open(profile);
+  });
+  ipcMain.handle('station:snapshot', (event, profile: string, after?: string) => {
+    guard(event);
+    return client.snapshot(profile, after);
+  });
+  ipcMain.handle('station:ports', (event, profile: string) => {
+    guard(event);
+    return client.ports(profile);
+  });
+  ipcMain.handle(
+    'station:history',
+    (event, profile: string, conversation: string, before?: string) => {
+      guard(event);
+      return client.history(profile, conversation, before);
+    },
+  );
+  ipcMain.handle('station:command', (event, profile: string, command: unknown) => {
+    guard(event);
+    return client.command(profile, command);
+  });
+  ipcMain.handle('station:changed', (event, profile: string, cursor: string) => {
+    guard(event);
+    return client.changed(profile, cursor);
+  });
+  ipcMain.handle('station:cancel-watch', (event) => {
+    guard(event);
+    client.cancelWatch();
+  });
+  return openWindow;
+}

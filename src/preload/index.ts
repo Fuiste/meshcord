@@ -140,6 +140,7 @@ async function unwrapReticulumProxy<T = unknown>(result: Promise<unknown>): Prom
 }
 
 contextBridge.exposeInMainWorld('meshcord', {
+  openStation: () => ipcRenderer.invoke('meshcord:open-station'),
   profile: { importCascadia: () => ipcRenderer.invoke('meshcord:importProfile') },
   flood: {
     read: (key) => ipcRenderer.invoke('meshcord:flood-read', key),

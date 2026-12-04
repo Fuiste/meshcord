@@ -24,7 +24,7 @@ export function resolveDevExitCode(code, signal) {
 export function buildDevConcurrentlyArgs() {
   const mainBuild = `esbuild src/main/index.ts --bundle --platform=node --outfile=dist-electron/main/index.js ${mainEsbuildExternalArgs().join(' ')} --format=cjs --define:process.env.VITEST=undefined --watch`;
   const preloadBuild =
-    'esbuild src/preload/index.ts --bundle --platform=node --outfile=dist-electron/preload/index.js --external:electron --format=cjs --watch';
+    'esbuild src/preload/index.ts src/preload/station.ts --bundle --platform=node --outdir=dist-electron/preload --external:electron --format=cjs --watch';
   const translationBuild =
     'esbuild src/main/translation/bergamotWorkerEntry.ts --bundle --platform=node --outfile=dist-electron/main/translation-worker.js --format=cjs --watch';
   const summaryPromptBuild =

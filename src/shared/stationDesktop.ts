@@ -1,0 +1,85 @@
+import { Schema } from 'effect';
+
+import type { StationCommand } from './stationContract';
+
+const nullable = Schema.NullOr(Schema.String);
+const conversation = Schema.Struct({
+  conversation_id: Schema.String,
+  radio_id: Schema.String,
+  name: Schema.String,
+  kind: Schema.optional(Schema.Literals(['channel', 'direct'])),
+  channel_index: Schema.NullOr(Schema.Int),
+  active: Schema.Boolean,
+  preview: nullable,
+  last_message_id: nullable,
+  unread_count: Schema.Int,
+});
+const radio = Schema.Struct({
+  radio_id: Schema.String,
+  device_id: Schema.String,
+  name: Schema.String,
+});
+const device = Schema.Union([
+  Schema.Struct({
+    device_id: Schema.String,
+    transport: Schema.optional(Schema.Literal('tcp')),
+    host: Schema.String,
+    port: Schema.Int,
+  }),
+  Schema.Struct({
+    device_id: Schema.String,
+    transport: Schema.Literal('serial'),
+    path: Schema.String,
+  }),
+]);
+export const StationSerialPorts = Schema.Struct({
+  ports: Schema.Array(
+    Schema.Struct({
+      path: Schema.String,
+      manufacturer: Schema.optional(Schema.String),
+      serialNumber: Schema.optional(Schema.String),
+      vendorId: Schema.optional(Schema.String),
+      productId: Schema.optional(Schema.String),
+    }),
+  ),
+});
+export type StationSerialPorts = typeof StationSerialPorts.Type;
+export const StationDesktopSnapshot = Schema.Struct({
+  api_version: Schema.Literal(1),
+  cursor: Schema.String,
+  conversations: Schema.Array(conversation),
+  radios: Schema.Array(radio),
+  devices: Schema.Array(device),
+  next: nullable,
+});
+export type StationDesktopSnapshot = typeof StationDesktopSnapshot.Type;
+export const StationDesktopHistory = Schema.Struct({
+  messages: Schema.Array(
+    Schema.Struct({
+      message_id: Schema.String,
+      conversation_id: Schema.String,
+      sender: Schema.String,
+      text: Schema.String,
+      timestamp: Schema.Number,
+      direction: Schema.Literals(['inbound', 'outbound']),
+      latest_attempt: Schema.NullOr(
+        Schema.Struct({
+          state: Schema.String,
+          attempt: Schema.Int,
+          operation_id: Schema.String,
+        }),
+      ),
+    }),
+  ),
+  next: nullable,
+});
+export type StationDesktopHistory = typeof StationDesktopHistory.Type;
+export interface StationDesktopApi {
+  open(profile: string): Promise<StationDesktopSnapshot>;
+  snapshot(profile: string, after?: string): Promise<StationDesktopSnapshot>;
+  ports(profile: string): Promise<StationSerialPorts>;
+  history(profile: string, conversation: string, before?: string): Promise<StationDesktopHistory>;
+  command(profile: string, command: StationCommand): Promise<void>;
+  changed(profile: string, cursor: string): Promise<void>;
+  cancelWatch(): Promise<void>;
+}

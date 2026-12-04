@@ -1,0 +1,324 @@
+import { useEffect, useRef, useState } from 'react';
+
+import type {
+  StationDesktopApi,
+  StationDesktopHistory,
+  StationDesktopSnapshot,
+} from '../../shared/stationDesktop';
+import { describeFailure, type RunCommand } from './StationWorkspace';
+
+const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+const day = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+});
+const states: Record<string, string> = {
+  accepted: 'queued',
+  dispatching: 'sending',
+  listening: 'listening for repeats',
+  quiet: 'no repeats heard',
+  heard: 'repeat heard',
+  incomplete: 'observation interrupted',
+  outcome_unknown: 'outcome unknown',
+  failed: 'send failed',
+  awaiting_ack: 'awaiting direct acknowledgement',
+  acknowledged: 'acknowledged',
+  ack_timeout: 'acknowledgement timed out',
+};
+
+export function StationChat({
+  api,
+  profile,
+  conversation,
+  radio,
+  cursor,
+  disabled,
+  run,
+  back,
+}: {
+  api: StationDesktopApi;
+  profile: string;
+  conversation: StationDesktopSnapshot['conversations'][number];
+  radio: string | undefined;
+  cursor: string;
+  disabled: boolean;
+  run: RunCommand;
+  back: () => void;
+}) {
+  const draftKey = 'meshcord.station.draft.' + profile + '.' + conversation.conversation_id;
+  const direct = conversation.kind === 'direct';
+  const marker = direct ? '@' : '#';
+  const [draft, setDraft] = useState(() => localStorage.getItem(draftKey) ?? '');
+  const [before, setBefore] = useState<string | undefined>();
+  const [history, setHistory] = useState<StationDesktopHistory | null>(null);
+  const [failure, setFailure] = useState('');
+  const list = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  const readAttempt = useRef<string | undefined>(undefined);
+  const latest = before ? '' : cursor;
+  const id = conversation.conversation_id;
+  useEffect(() => {
+    let current = true;
+    void api
+      .history(profile, id, before)
+      .then((result) => {
+        if (current) {
+          setHistory(result);
+          setFailure('');
+        }
+      })
+      .catch((error: unknown) => {
+        if (current) setFailure(describeFailure(error));
+      });
+    return () => {
+      current = false;
+    };
+  }, [api, profile, id, before, latest]);
+  useEffect(() => {
+    const transcript = list.current;
+    if (transcript && !before && follow.current) transcript.scrollTop = transcript.scrollHeight;
+  }, [history, before]);
+  const newest = history?.messages[0]?.message_id;
+  useEffect(() => {
+    const transcript = list.current;
+    if (
+      !transcript ||
+      !newest ||
+      before ||
+      disabled ||
+      !conversation.unread_count ||
+      newest !== conversation.last_message_id
+    )
+      return;
+    const markVisible = () => {
+      if (
+        readAttempt.current === newest ||
+        !document.hasFocus() ||
+        document.visibilityState !== 'visible' ||
+        !transcript.getClientRects().length ||
+        transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight > 3
+      )
+        return;
+      readAttempt.current = newest;
+      void run({
+        kind: 'chat.read',
+        radio_id: conversation.radio_id,
+        conversation_id: id,
+        message_id: newest,
+      }).then((ok) => {
+        if (!ok && readAttempt.current === newest) readAttempt.current = undefined;
+      });
+    };
+    const timer = setTimeout(markVisible, 250);
+    transcript.addEventListener('scroll', markVisible);
+    window.addEventListener('focus', markVisible);
+    document.addEventListener('visibilitychange', markVisible);
+    return () => {
+      clearTimeout(timer);
+      transcript.removeEventListener('scroll', markVisible);
+      window.removeEventListener('focus', markVisible);
+      document.removeEventListener('visibilitychange', markVisible);
+    };
+  }, [
+    before,
+    conversation.last_message_id,
+    conversation.radio_id,
+    conversation.unread_count,
+    disabled,
+    id,
+    newest,
+    run,
+  ]);
+  const messages = history ? [...history.messages].reverse() : [];
+  const canSend = !!radio && conversation.active && !disabled;
+  const save = (text: string) => {
+    setDraft(text);
+    if (text) localStorage.setItem(draftKey, text);
+    else localStorage.removeItem(draftKey);
+  };
+  async function submit() {
+    if (!draft.trim() || !canSend) return;
+    if (
+      await run({
+        kind: 'chat.send',
+        radio_id: conversation.radio_id,
+        conversation_id: id,
+        text: draft.trim(),
+      })
+    ) {
+      if (localStorage.getItem(draftKey) === draft) save('');
+      setBefore(undefined);
+      follow.current = true;
+    }
+  }
+  return (
+    <section className="station-chat">
+      <header className="station-chat-head">
+        <button className="station-back" onClick={back}>
+          ‹ conversations
+        </button>
+        <div>
+          <h1>
+            <span aria-hidden>{marker}</span> {conversation.name || 'unnamed conversation'}
+          </h1>
+          <p>
+            {radio || conversation.radio_id.slice(0, 12)} ·{' '}
+            {conversation.active
+              ? direct
+                ? 'direct message'
+                : 'channel ' + String(conversation.channel_index)
+              : 'archived conversation'}
+          </p>
+        </div>
+        {conversation.unread_count > 0 && conversation.last_message_id && (
+          <button
+            disabled={disabled}
+            onClick={async () => {
+              if (conversation.last_message_id)
+                await run({
+                  kind: 'chat.read',
+                  radio_id: conversation.radio_id,
+                  conversation_id: id,
+                  message_id: conversation.last_message_id,
+                });
+            }}
+          >
+            mark read
+          </button>
+        )}
+      </header>
+      <div
+        className="station-transcript"
+        ref={list}
+        onScroll={() => {
+          const el = list.current;
+          if (el) follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 64;
+        }}
+        role="region"
+        aria-label="message history"
+        /* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users scroll this transcript independently of the composer. */
+        tabIndex={0}
+      >
+        {history?.next && (
+          <button
+            className="station-page"
+            onClick={() => {
+              setBefore(history.next ?? undefined);
+              if (list.current) list.current.scrollTop = 0;
+            }}
+          >
+            older messages
+          </button>
+        )}
+        {before && (
+          <button
+            className="station-page"
+            onClick={() => {
+              follow.current = true;
+              setBefore(undefined);
+            }}
+          >
+            newest messages
+          </button>
+        )}
+        {failure && (
+          <p role="alert" className="station-error">
+            {failure}
+          </p>
+        )}
+        {messages.length === 0 && (
+          <p className="station-caption">
+            {history ? 'no messages in this channel yet' : 'loading messages…'}
+          </p>
+        )}
+        {messages.map((m, index) => {
+          const prior = messages[index - 1];
+          const date = day.format(m.timestamp);
+          const newDay = !prior || day.format(prior.timestamp) !== date;
+          const grouped =
+            !!prior &&
+            !newDay &&
+            prior.sender === m.sender &&
+            prior.direction === m.direction &&
+            m.timestamp >= prior.timestamp &&
+            m.timestamp - prior.timestamp < 300000;
+          const author = m.direction === 'outbound' ? 'you' : m.sender || 'unknown sender';
+          const evidence = m.latest_attempt;
+          return (
+            <article key={m.message_id} className="station-message" data-grouped={grouped}>
+              {newDay && <div className="station-date">{date}</div>}
+              {!grouped && (
+                <header>
+                  <strong>{author}</strong>{' '}
+                  <time dateTime={new Date(m.timestamp).toISOString()}>
+                    {time.format(m.timestamp)}
+                  </time>
+                </header>
+              )}
+              <p aria-label={grouped ? author + ' at ' + time.format(m.timestamp) : undefined}>
+                {m.text}
+              </p>
+              {evidence && (
+                <div className="station-evidence" data-state={evidence.state}>
+                  {states[evidence.state] ?? evidence.state} · attempt {evidence.attempt}
+                  {evidence.state === 'quiet' && (
+                    <button
+                      disabled={!canSend}
+                      onClick={async () => {
+                        await run({
+                          kind: 'chat.retry',
+                          radio_id: conversation.radio_id,
+                          message_id: m.message_id,
+                          expected_attempt: evidence.attempt,
+                        });
+                      }}
+                    >
+                      re-send message
+                    </button>
+                  )}
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div>
+      <form
+        className="station-compose"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          await submit();
+        }}
+      >
+        <label className="station-visually-hidden" htmlFor="station-compose">
+          message {conversation.name}
+        </label>
+        <textarea
+          id="station-compose"
+          rows={2}
+          maxLength={255}
+          value={draft}
+          placeholder={'message ' + marker + conversation.name + '…'}
+          onChange={(e) => {
+            save(e.target.value);
+          }}
+          onKeyDown={async (e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              await submit();
+            }
+          }}
+        />
+        <button className="station-primary" disabled={!canSend || !draft.trim()}>
+          send
+        </button>
+      </form>
+      {(!radio || !conversation.active) && (
+        <p className="station-compose-note">
+          {!conversation.active ? 'archived channel · read only' : 'connect this radio to send'}
+        </p>
+      )}
+    </section>
+  );
+}
