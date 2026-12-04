@@ -8,6 +8,7 @@ import { identityUsage, planIdentity } from './identityCli';
 import { incidentUsage, planIncident } from './incidentCli';
 import { type MediaFilePlan, mediaUsage, planMedia } from './mediaCli';
 import { validProfileName } from './profile';
+import { planRadioAccess, radioAccessUsage } from './radioAccessCli';
 import { planRepeater, repeaterUsage } from './repeaterCli';
 import { planSchedule, type ScheduleFilePlan, scheduleUsage } from './scheduleCli';
 import { type KeyFilePlan, planSettings, settingsUsage } from './settingsCli';
@@ -105,6 +106,7 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord room operation <id>                 inspect the room server's login or logout outcome
 ${repeaterUsage}
 ${firmwareUsage}
+${radioAccessUsage}
 ${identityUsage}
 ${settingsUsage}
 ${scheduleUsage}
@@ -177,6 +179,11 @@ export function planCli(args: string[], newId: () => string) {
   const commandId = values['command-id'] ?? newId();
   const action = (): CommandPlan => {
     if (!area || values.help || area === 'help') return { action: 'help' };
+    if (
+      (area === 'contacts' && verb === 'permission') ||
+      (area === 'settings' && verb === 'clear-wifi')
+    )
+      return planRadioAccess(positionals, values, commandId);
     if (area === 'settings' || area === 'channel')
       return planSettings(area, verb, positionals.slice(2), values, commandId);
     if (area === 'repeater') return planRepeater(verb, positionals.slice(2), values, commandId);

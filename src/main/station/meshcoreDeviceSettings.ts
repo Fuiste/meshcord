@@ -14,6 +14,7 @@ function reject(message: string, code: 'rejected' | 'unknown' | 'invalid' = 'rej
 export function firmwareSettings(link: MeshcoreLink, radioId: string) {
   const epoch = randomBytes(24).toString('hex');
   const revisions = new Map<string, number>();
+  const bump = (key: string) => revisions.set(key, (revisions.get(key) ?? 0) + 1);
   async function read(key: string, protocol: number): Promise<DeviceValue> {
     const spec = getMeshcoreCompanionSetting(key);
     if (!spec) throw reject('Unknown firmware setting', 'invalid');
@@ -64,7 +65,8 @@ export function firmwareSettings(link: MeshcoreLink, radioId: string) {
     if (!reply || /^(?:unknown command|error\b|invalid\b|unsupported\b)/i.test(reply))
       throw reject('Firmware rejected the selected setting');
     const reboot_required = spec.rebootRequired || /reboot to apply|then reboot/i.test(reply);
-    revisions.set(key, (revisions.get(key) ?? 0) + 1);
+    bump(key);
+    if (key === 'wifi.pwd') bump('wifi.ssid');
     try {
       const verified = await read(key, protocol);
       if (!current.secret) {
@@ -92,5 +94,20 @@ export function firmwareSettings(link: MeshcoreLink, radioId: string) {
       );
     }
   }
-  return { read, write };
+  async function clearWifi(expected: string, protocol: number) {
+    const before = await read('wifi.ssid', protocol);
+    if (!before.supported) throw reject('This companion does not expose wi-fi configuration');
+    if (before.revision !== expected) throw reject('Wi-fi configuration changed; inspect it again');
+    const reply = stripCliValueMarker(await firmwareText(link, 'set wifi.clear', true));
+    if (/^(?:unknown command|error\b|invalid\b|unsupported\b)/i.test(reply))
+      throw reject('Firmware rejected clearing the stored wi-fi configuration');
+    if (reply !== 'wifi config cleared (reboot to apply)') {
+      link.close();
+      throw reject('Firmware did not confirm clearing wi-fi configuration', 'unknown');
+    }
+    bump('wifi.ssid');
+    bump('wifi.pwd');
+    return { radio_id: radioId, state: 'accepted' as const, reboot_required: true as const };
+  }
+  return { read, write, clearWifi };
 }

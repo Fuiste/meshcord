@@ -14,6 +14,7 @@ import { makeInstrumentStore } from './instrumentStore';
 import { makeMediaStore } from './mediaStore';
 import { packetQueries } from './packetStore';
 import { makeProfileImportStore } from './profileImportStore';
+import { radioAccessStore } from './radioAccessStore';
 import { makeScheduleStore } from './scheduleStore';
 import { searchMessages, type SearchPage } from './search';
 import { makeControlJournal, reserveCommand } from './storeControl';
@@ -1022,6 +1023,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     reconcileChannels,
     saveDevice,
     devices,
+    ...radioAccessStore(sql, transaction, change),
     ...identity,
     verifyDeviceRadio,
     receive,

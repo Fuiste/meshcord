@@ -13,6 +13,7 @@ import { pairBluetooth, scanBluetooth } from './meshcoreBluetooth';
 import { validateMeshcoreTcpTarget } from './meshcoreLink';
 import { listMeshcoreSerialPorts } from './meshcoreSerial';
 import { makeOutbox } from './outbox';
+import { makeRadioAccess } from './radioAccessService';
 import { makeRadioRegistry } from './radios';
 import { makeRepeaters } from './repeaterService';
 import { makeRooms } from './roomService';
@@ -37,6 +38,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
   const media = makeMediaCommands(store, radios, submit, changed);
   const board = yield* makeBoards(store, radios, changed);
   const credentials = yield* makeHostCredentials();
+  const radioAccess = makeRadioAccess(store, radios, changed);
   const identities = makeIdentities(store, radios, profileDirectory);
   const rooms = yield* makeRooms(store, radios, changed, credentials, roomVault(profileDirectory));
   const repeaters = yield* makeRepeaters(store, radios, changed, credentials);
@@ -106,6 +108,9 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
       case 'repeater.trace':
       case 'repeater.telemetry':
         return yield* repeaters.submit(request);
+      case 'contact.permission':
+      case 'device.wifi_clear':
+        return yield* radioAccess(request);
       case 'identity.backup':
       case 'identity.restore':
         return yield* identities.command(request);

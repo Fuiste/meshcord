@@ -8,6 +8,9 @@ export async function startMeshcoreRadio(selfId = 171) {
   const channelSends: { channel: number; timestamp: number; text: string }[] = [];
   const directSends: { prefix: string; text: string }[] = [];
   const chatContacts = new Map<string, string>();
+  const peerFlags = new Map<string, number>();
+  const permissionWrites: Buffer[] = [];
+  let wifiClears = 0;
   const repeaterKeys = new Set<string>();
   let becomeRepeaterAfterLookup: string | null = null;
   const remoteSettings = new Map<string, string>([
@@ -115,6 +118,17 @@ export async function startMeshcoreRadio(selfId = 171) {
             setting = command.toString('utf8', 4);
           const requested = setting.split(' ')[1];
           const key = requested === 'notify' ? 'notify.enabled' : requested;
+          if (setting === 'set wifi.clear') {
+            firmwareValues.set('wifi.ssid', '(not set)');
+            wifiClears++;
+            send(
+              Buffer.concat([
+                Buffer.from([29]),
+                Buffer.from(tag + '|> wifi config cleared (reboot to apply)'),
+              ]),
+            );
+            break;
+          }
           if (setting.startsWith('get ') && firmwareValues.has(key)) {
             send(
               Buffer.concat([
@@ -161,6 +175,7 @@ export async function startMeshcoreRadio(selfId = 171) {
           break;
         case 30: {
           const key = command.subarray(1, 33);
+          const id = key.toString('hex');
           const room = Array.from(roomKeys).find(([, id]) => publicKey(id).equals(key))?.[0];
           const name = room ?? chatContacts.get(key.toString('hex'));
           if (!name) send(Buffer.from([1, 2]));
@@ -169,15 +184,30 @@ export async function startMeshcoreRadio(selfId = 171) {
               Buffer.concat([
                 Buffer.from([3]),
                 key,
-                Buffer.from([room ? 3 : repeaterKeys.has(key.toString('hex')) ? 2 : 1, 0, 0]),
+                Buffer.from([room ? 3 : repeaterKeys.has(id) ? 2 : 1, peerFlags.get(id) ?? 0, 0]),
                 Buffer.alloc(64),
                 text(name, 32),
-                Buffer.alloc(16),
+                u32(123456),
+                (room ? roomPositions.get(room) : contactPositions.get(id)) ?? Buffer.alloc(8),
+                u32(654321),
               ]),
             );
           if (becomeRepeaterAfterLookup === key.toString('hex')) {
             repeaterKeys.add(becomeRepeaterAfterLookup);
             becomeRepeaterAfterLookup = null;
+          }
+          break;
+        }
+        case 9: {
+          const key = command.subarray(1, 33);
+          const id = key.toString('hex');
+          const known =
+            chatContacts.has(id) || [...roomKeys.values()].some((n) => publicKey(n).equals(key));
+          if (!known || command.length !== 144) send(Buffer.from([1, 2]));
+          else {
+            permissionWrites.push(Buffer.from(command));
+            peerFlags.set(id, command[34]);
+            send(Buffer.from([0]));
           }
           break;
         }
@@ -253,7 +283,7 @@ export async function startMeshcoreRadio(selfId = 171) {
               Buffer.concat([
                 Buffer.from([3]),
                 Buffer.from(id, 'hex'),
-                Buffer.from([repeaterKeys.has(id) ? 2 : 1, 0, 0]),
+                Buffer.from([repeaterKeys.has(id) ? 2 : 1, peerFlags.get(id) ?? 0, 0]),
                 Buffer.alloc(64),
                 text(name, 32),
                 u32(Math.floor(Date.now() / 1000)),
@@ -268,7 +298,11 @@ export async function startMeshcoreRadio(selfId = 171) {
               Buffer.concat([
                 Buffer.from([3]),
                 publicKey(roomKeys.get(name)!),
-                Buffer.from([3, 0, 0]),
+                Buffer.from([
+                  3,
+                  peerFlags.get(publicKey(roomKeys.get(name)!).toString('hex')) ?? 0,
+                  0,
+                ]),
                 Buffer.alloc(64),
                 text(name, 32),
                 u32(Math.floor(Date.now() / 1000)),
@@ -527,6 +561,13 @@ export async function startMeshcoreRadio(selfId = 171) {
       repeaterKeys.add(key);
       chatContacts.set(key, name);
       return key;
+    },
+    setPeerFlags(key: string, flags: number) {
+      peerFlags.set(key, flags);
+    },
+    permissionWrites,
+    get wifiClears() {
+      return wifiClears;
     },
     becomeRepeaterAfterNextLookup(key: string) {
       becomeRepeaterAfterLookup = key;
