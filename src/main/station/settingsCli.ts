@@ -6,7 +6,7 @@ import {
 } from '../../shared/meshcoreDeviceDescriptors';
 import { accessModes, filterNames, privacyKinds } from '../../shared/stationPreferences';
 import type { ChannelChange, RadioChange, SettingsCommand } from '../../shared/stationSettings';
-import { CliUsageError } from './cliPlan';
+import { CliUsageError } from './cliExit';
 
 export const settingsUsage = `  meshcord settings show --radio <key>           live identity, tuning and channel slots
   meshcord settings name <name>                 change advertised radio name

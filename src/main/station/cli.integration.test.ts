@@ -54,6 +54,17 @@ it('shares one radio across independent cli runs, replays offline receives, and 
       bundle: true,
       external: ['serialport'],
     });
+    const help = await run(process.execPath, [join(folder, 'meshcord.cjs'), '--help'], {
+      env,
+      windowsHide: true,
+    });
+    for (const example of [
+      'meshcord settings show',
+      'meshcord repeater list',
+      'meshcord map install-pack',
+    ])
+      expect(help.stdout).toContain(example);
+    expect(help.stdout).not.toMatch(/\bundefined\b/);
     owner = await open();
     const device = await cli<StationDevice>('radio', 'add-tcp', '127.0.0.1', String(fixture.port));
     const { radio_id } = await cli<{ radio_id: string }>('radio', 'connect', device.device_id);

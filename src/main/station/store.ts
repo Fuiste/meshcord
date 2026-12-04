@@ -8,6 +8,7 @@ import { makeChannelEvidence } from './channelEvidence';
 import { makeContactStore } from './contactStore';
 import { directoryBook } from './directoryBook';
 import { makeDirectReceipts } from './directReceipts';
+import { identityStore } from './identityStore';
 import { incidentBook } from './incidentBook';
 import { makeInstrumentStore } from './instrumentStore';
 import { makeMediaStore } from './mediaStore';
@@ -162,7 +163,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       sql('DELETE FROM early_receipt').run();
       interrupt();
       sql(
-        "UPDATE control SET state='failed',code='outcome_unknown',message='Station restarted before command completion' WHERE state='pending'",
+        "UPDATE control SET state='failed',code='outcome_unknown',message='Station restarted before command completion' WHERE state='pending' AND command_id NOT IN (SELECT command_id FROM identity_restore)",
       ).run();
     });
   } catch (error) {
@@ -255,10 +256,14 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       }));
   }
 
+  const { reconcile: reconcileIdentity, ...identity } = identityStore(sql, transaction);
   function verifyDeviceRadio(deviceId: string, radioId: string) {
+    if (!/^[a-f0-9]{64}$/.test(radioId))
+      throw new StationStoreError('invalid_input', 'Expected a full MeshCore public key');
+    transaction(() => {
+      reconcileIdentity(deviceId, radioId);
+    });
     return transaction(() => {
-      if (!/^[a-f0-9]{64}$/.test(radioId))
-        throw new StationStoreError('invalid_input', 'Expected a full MeshCore public key');
       const row = sql(deviceColumns + ' WHERE device_id=?').get(deviceId);
       if (!row) throw new StationStoreError('not_found', 'Unknown device');
       if (row.radio_id !== null && row.radio_id !== radioId)
@@ -1023,6 +1028,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     reconcileChannels,
     saveDevice,
     devices,
+    ...identity,
     verifyDeviceRadio,
     receive,
     saveUnresolvedDirect,

@@ -348,6 +348,15 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     json(res, 200, yield* station.settings.device(setting[1], setting[2]));
     return;
   }
+  if (path === '/v1/identity-backups') {
+    json(res, 200, yield* station.identities.list());
+    return;
+  }
+  const identityDevice = /^\/v1\/devices\/([a-zA-Z0-9_.:-]{1,128})\/identity$/.exec(path);
+  if (identityDevice) {
+    json(res, 200, yield* station.inspectIdentity(identityDevice[1]));
+    return;
+  }
   const settings = /^\/v1\/radios\/([0-9a-f]{64})\/settings$/.exec(path);
   const unassigned = /^\/v1\/radios\/([0-9a-f]{64})\/unassigned-channels$/.exec(path);
   if (unassigned) {

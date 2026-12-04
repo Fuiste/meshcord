@@ -1,6 +1,6 @@
 import { reportDraft } from '../../shared/mecp/reportDraft';
 import type { IncidentCommand } from '../../shared/stationIncidents';
-import { CliUsageError } from './cliPlan';
+import { CliUsageError } from './cliExit';
 
 export const incidentUsage = `  meshcord incident compose <severity 0-3> <codes joined by commas> [--text <details>]
   meshcord incident list|closed [--before <sequence>]

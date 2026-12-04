@@ -1,3 +1,4 @@
+import { createHash, createPrivateKey, createPublicKey } from 'node:crypto';
 import { createServer, type Socket } from 'node:net';
 
 /** Local companion protocol fixture: real Electron TCP/SDK/DB path, no radio or RF. */
@@ -76,6 +77,23 @@ export async function startMeshcoreRadio(selfId = 171) {
     Buffer.from([10, 5]),
     Buffer.from('Test Radio'),
   ]);
+  const fixtureIdentities = new Map<string, Buffer>();
+  let dropIdentityReceipt = false;
+  function useFixtureIdentity(seedByte: number) {
+    const seed = Buffer.alloc(32, seedByte);
+    const privateKey = createPrivateKey({
+      format: 'der',
+      type: 'pkcs8',
+      key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), seed]),
+    });
+    const key = createPublicKey(privateKey).export({ format: 'der', type: 'spki' }).subarray(-32);
+    const scalar = createHash('sha512').update(seed).digest();
+    scalar[0] &= 248;
+    scalar[31] = (scalar[31] & 63) | 64;
+    fixtureIdentities.set(key.toString('hex'), scalar);
+    key.copy(self, 4);
+    return key.toString('hex');
+  }
   const server = createServer((socket) => {
     sockets.add(socket);
     socket.on('error', (err: NodeJS.ErrnoException) => {
@@ -371,8 +389,26 @@ export async function startMeshcoreRadio(selfId = 171) {
           break;
         }
         case 23:
-          send(Buffer.from([15])); // Test radio does not export identity secrets.
+          {
+            const identity = fixtureIdentities.get(self.subarray(4, 36).toString('hex'));
+            send(identity ? Buffer.concat([Buffer.from([14]), identity]) : Buffer.from([15]));
+          }
           break;
+        case 24: {
+          const owner = Array.from(fixtureIdentities).find(([, bytes]) =>
+            command.subarray(1).equals(bytes),
+          )?.[0];
+          if (!owner) {
+            send(Buffer.from([1, 6]));
+            break;
+          }
+          Buffer.from(owner, 'hex').copy(self, 4);
+          if (dropIdentityReceipt) {
+            dropIdentityReceipt = false;
+            socket.destroy();
+          } else send(Buffer.from([0]));
+          break;
+        }
         case 10:
           send(inbox.shift() ?? Buffer.from([10]));
           break;
@@ -488,6 +524,10 @@ export async function startMeshcoreRadio(selfId = 171) {
     },
     queueChannel(slot: number, body: string, timestamp = Math.floor(Date.now() / 1000)) {
       inbox.push(channelMessage(slot, body, timestamp));
+    },
+    useFixtureIdentity,
+    loseNextIdentityReceipt() {
+      dropIdentityReceipt = true;
     },
     mediaSends,
     setMediaRoute(value: boolean) {
