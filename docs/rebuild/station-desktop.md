@@ -6,6 +6,8 @@ choose a local profile name at first launch. **open station** attaches to the ru
 
 the same profile name selects the same history in the desktop and cli. closing the desktop leaves the station available for the cli.
 
+if the desktop says **station did not start**, open **meshcord station terminal** from start. run `meshcord serve --profile field`, using the profile name you entered in the window. a successful first start prints `station ready · profile field`. leave that terminal open and select **open station** in the desktop. if startup fails, the terminal shows the error from the station itself. [terminal walkthrough](station-preview.md)
+
 ## find a tool
 
 chat, network and map are always available from the toolbar. open **all tools** with `ctrl+shift+k` (`cmd+shift+k` on macos). type a destination and press enter. search for **friends**, **contact cards**, **team roster**, **packet inspector**, **observed paths**, **station diagnostics** or **activity log** to open that view directly. escape dismisses the picker and returns focus to its button.
