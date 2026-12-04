@@ -7,17 +7,19 @@ export async function startMeshcoreRadio(selfId = 171) {
   const channelSends: { channel: number; timestamp: number; text: string }[] = [];
   const directSends: { prefix: string; text: string }[] = [];
   const chatContacts = new Map<string, string>();
+  const contactPositions = new Map<string, Buffer>();
   const channelCapacity = 40;
   let channels = ['Zulu', 'Alpha', 'Beta'];
   let rooms = ['Zulu Room', 'Alpha Room'];
   let failChannelRead = false;
   let stallContacts = false;
   const roomKeys = new Map<string, number>();
-  const roomGrants = true;
+  let roomGrants = true;
   const roomPositions = new Map<string, Buffer>();
   let failChannelSave = false;
   let holdChannelSaves = false;
   const pendingSaves: (() => void)[] = [];
+  const inbox: Buffer[] = [];
   const secrets = new Map<number, Buffer>();
   const statsReplies = new Map<number, Buffer>();
   let routeReady = false;
@@ -37,7 +39,12 @@ export async function startMeshcoreRadio(selfId = 171) {
     key.writeUInt32LE(id);
     return key;
   };
-  const self = Buffer.concat([
+  const channelMessage = (channel: number, body: string, timestamp: number) =>
+    Buffer.concat([Buffer.from([8, channel, 0xff, 0]), u32(timestamp), Buffer.from(body)]);
+  let repeat = true,
+    pathWidth = 0,
+    clock = 0;
+  let self = Buffer.concat([
     Buffer.from([5, 1, 22, 22]),
     publicKey(selfId),
     Buffer.alloc(12),
@@ -106,6 +113,34 @@ export async function startMeshcoreRadio(selfId = 171) {
         case 1:
           send(self);
           break;
+        case 8:
+          self = Buffer.concat([self.subarray(0, 58), command.subarray(1)]);
+          send(Buffer.from([0]));
+          break;
+        case 11:
+          command.copy(self, 48, 1, 11);
+          repeat = Boolean(command[11]);
+          send(Buffer.from([0]));
+          break;
+        case 12:
+          self[2] = command[1];
+          send(Buffer.from([0]));
+          break;
+        case 14:
+          command.copy(self, 36, 1, 9);
+          send(Buffer.from([0]));
+          break;
+        case 61:
+          pathWidth = command[2];
+          send(Buffer.from([0]));
+          break;
+        case 6:
+          clock = command.readUInt32LE(1);
+          send(Buffer.from([0]));
+          break;
+        case 7:
+          send(Buffer.from([0]));
+          break;
         case 22:
           send(
             Buffer.concat([
@@ -113,7 +148,7 @@ export async function startMeshcoreRadio(selfId = 171) {
               text('2026-10-27', 12),
               text('E2E Radio', 40),
               text('1.18.0', 20),
-              Buffer.from([0, 0]),
+              Buffer.from([Number(repeat), pathWidth]),
             ]),
           );
           break;
@@ -129,7 +164,7 @@ export async function startMeshcoreRadio(selfId = 171) {
                 Buffer.alloc(64),
                 text(name, 32),
                 u32(Math.floor(Date.now() / 1000)),
-                Buffer.alloc(8),
+                contactPositions.get(id) ?? Buffer.alloc(8),
                 u32(0),
               ]),
             );
@@ -150,6 +185,35 @@ export async function startMeshcoreRadio(selfId = 171) {
             );
           }
           send(Buffer.concat([Buffer.from([4]), u32(0)]));
+          break;
+        case 26: {
+          const key = command.subarray(1, 33);
+          send(Buffer.concat([Buffer.from([6, 0]), key.subarray(0, 4), u32(2000)]));
+          if (roomGrants) {
+            const password = command.toString('utf8', 33);
+            const role =
+              password === ''
+                ? 1
+                : password === 'fixture-writer'
+                  ? 2
+                  : password === 'fixture-admin'
+                    ? 3
+                    : 0;
+            send(
+              role
+                ? Buffer.concat([
+                    Buffer.from([0x85, 0]),
+                    key.subarray(0, 6),
+                    u32(0),
+                    Buffer.from([role, 14]),
+                  ])
+                : Buffer.concat([Buffer.from([0x86, 0]), key.subarray(0, 6)]),
+            );
+          }
+          break;
+        }
+        case 29:
+          send(Buffer.from([0]));
           break;
         case 2:
           directSends.push({
@@ -206,40 +270,11 @@ export async function startMeshcoreRadio(selfId = 171) {
         case 23:
           send(Buffer.from([15])); // Test radio does not export identity secrets.
           break;
-        case 29:
-          send(Buffer.from([0]));
-          break;
-        case 26: {
-          const key = command.subarray(1, 33);
-          send(Buffer.concat([Buffer.from([6, 0]), key.subarray(0, 4), u32(2000)]));
-          if (roomGrants) {
-            const password = command.toString('utf8', 33);
-            const role =
-              password === ''
-                ? 1
-                : password === 'fixture-writer'
-                  ? 2
-                  : password === 'fixture-admin'
-                    ? 3
-                    : 0;
-            send(
-              role
-                ? Buffer.concat([
-                    Buffer.from([0x85, 0]),
-                    key.subarray(0, 6),
-                    u32(0),
-                    Buffer.from([role, 14]),
-                  ])
-                : Buffer.concat([Buffer.from([0x86, 0]), key.subarray(0, 6)]),
-            );
-          }
-          break;
-        }
         case 10:
-          send(Buffer.from([10]));
+          send(inbox.shift() ?? Buffer.from([10]));
           break;
         case 5:
-          send(Buffer.concat([Buffer.from([9]), u32(Math.floor(Date.now() / 1000))]));
+          send(Buffer.concat([Buffer.from([9]), u32(clock || Math.floor(Date.now() / 1000))]));
           break;
         case 20:
           send(Buffer.from([12, 0x68, 0x10]));
@@ -284,6 +319,12 @@ export async function startMeshcoreRadio(selfId = 171) {
   return {
     port: address.port,
     commands,
+    unplug() {
+      for (const socket of sockets) socket.destroy();
+    },
+    queueChannel(slot: number, body: string, timestamp = Math.floor(Date.now() / 1000)) {
+      inbox.push(channelMessage(slot, body, timestamp));
+    },
     mediaSends,
     setMediaRoute(value: boolean) {
       routeReady = value;
@@ -308,6 +349,12 @@ export async function startMeshcoreRadio(selfId = 171) {
       const key = publicKey(id).toString('hex');
       chatContacts.set(key, name);
       return key;
+    },
+    setContactPosition(key: string, lat: number, lon: number) {
+      const coords = Buffer.alloc(8);
+      coords.writeInt32LE(Math.round(lat * 1e6), 0);
+      coords.writeInt32LE(Math.round(lon * 1e6), 4);
+      contactPositions.set(key, coords);
     },
     addChatContactKey(key: string, name: string) {
       chatContacts.set(key, name);
@@ -341,12 +388,11 @@ export async function startMeshcoreRadio(selfId = 171) {
       coords.writeInt32LE(Math.round(lon * 1_000_000), 4);
       roomPositions.set(name, coords);
     },
+    deferRoomLogins(value: boolean) {
+      roomGrants = !value;
+    },
     receiveChannel: (channel: number, body: string, timestamp = Math.floor(Date.now() / 1000)) => {
-      const payload = Buffer.concat([
-        Buffer.from([8, channel, 0xff, 0]),
-        u32(timestamp),
-        Buffer.from(body),
-      ]);
+      const payload = channelMessage(channel, body, timestamp);
       const header = Buffer.from([0x3e, payload.length & 255, payload.length >> 8]);
       const frame = Buffer.concat([header, payload]);
       for (const socket of sockets) {

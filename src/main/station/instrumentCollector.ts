@@ -43,6 +43,7 @@ export const startInstrument = Effect.fn('Instrument.start')(function* (
   let writing: Promise<void> | undefined;
   let gap = false;
   let closed = false;
+  let paused = false;
 
   function flush() {
     if (writing || pending.length === 0) return;
@@ -60,7 +61,7 @@ export const startInstrument = Effect.fn('Instrument.start')(function* (
   }
 
   function put(sample: InstrumentInput) {
-    if (closed) return;
+    if (closed || paused) return;
     if (pending.length >= 126) {
       gap = true;
       return;
@@ -120,14 +121,33 @@ export const startInstrument = Effect.fn('Instrument.start')(function* (
   } else put({ ...stamp(), kind: 'gap', reason: 'unsupported' });
 
   return {
+    pause() {
+      paused = true;
+    },
+    async retune() {
+      while (writing) await writing;
+      if (closed) return;
+      origin.session_id = randomUUID();
+      await store.instrumentStart(
+        {
+          ...origin,
+          frequency_hz: radio.frequencyHz ?? null,
+          bandwidth_hz: radio.bandwidthHz ?? null,
+        },
+        'retune',
+      );
+      paused = false;
+      gap = false;
+      changed();
+    },
     packet: (event: { observedAt: number; rssi: number; snr: number; raw?: Uint8Array }) => {
       put({
         ...stamp(),
         observed_at: event.observedAt,
         kind: 'packet',
         rssi_dbm: event.rssi,
-        raw: event.raw,
         snr_db: event.snr,
+        raw: event.raw,
       });
     },
   };

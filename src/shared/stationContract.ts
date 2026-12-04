@@ -5,6 +5,8 @@ import { BluetoothAddress } from './stationBluetooth';
 import { BoardCommand } from './stationBoards';
 import { ProfileApply } from './stationMigration';
 import { RoomCommand } from './stationRooms';
+import { ScheduleCommand } from './stationSchedules';
+import { SettingsCommand } from './stationSettings';
 
 /** Executable wire contract shared by the headless station, desktop and terminal. */
 export const STATION_API_VERSION = 1;
@@ -36,6 +38,8 @@ export const StationCommand = Schema.Union([
   Schema.Struct({ ...common, kind: Schema.Literal('radio.add_ble'), address: BluetoothAddress }),
   Schema.Struct({ ...common, kind: Schema.Literal('radio.pair_ble'), address: BluetoothAddress }),
   RoomCommand,
+  SettingsCommand,
+  ScheduleCommand,
   BoardCommand,
   ProfileApply,
   StationSend,

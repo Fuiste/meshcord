@@ -23,9 +23,9 @@ export interface ConnectedRadio {
   readonly scope: Scope.Closeable;
   readonly epoch: string;
   readonly directLane: Semaphore.Semaphore;
-  readonly instrument: {
-    packet: (event: { observedAt: number; rssi: number; snr: number }) => void;
-  };
+  readonly settingsLane: Semaphore.Semaphore;
+  coverageEpoch: number;
+  readonly instrument: Effect.Success<ReturnType<typeof startInstrument>>;
   readonly channels: Map<number, StationConversation>;
   observing: boolean;
 }
@@ -52,7 +52,12 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
 
   async function receive(entry: ConnectedRadio, frame: MeshcoreStationMessage) {
     if (live.get(frame.radioId) !== entry) return Promise.resolve();
-    const source = frame.kind === 'channel' ? frame.fingerprint : frame.peerPrefix;
+    const source =
+      frame.kind === 'direct'
+        ? frame.peerPrefix
+        : frame.kind === 'channel'
+          ? frame.fingerprint
+          : frame.reason;
     const frameId = createHash('sha256')
       .update(
         JSON.stringify([
@@ -66,6 +71,19 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
         ]),
       )
       .digest('hex');
+    if (frame.kind === 'unassigned')
+      return store
+        .saveUnassignedChannel({
+          radio_id: frame.radioId,
+          slot: frame.slot,
+          kind: 'text',
+          reason: frame.reason,
+          observed_at: frame.observedAt,
+          timestamp: frame.timestampSeconds * 1000,
+          body: frame.text,
+          frame_id: frameId,
+        })
+        .then(changed);
     if (frame.kind === 'direct') {
       const request =
         frame.textType === 0
@@ -119,6 +137,20 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     let lost = false;
     const open = Effect.gen(function* () {
       const handlers: MeshcoreHandlers = {
+        onRotationGuard: (radio, slot, guarded) => store.rotationGuard(radio, slot, guarded),
+        onUnassignedData: async (event) => {
+          await store.saveUnassignedChannel({
+            radio_id: event.radioId,
+            slot: event.slot,
+            kind: 'data',
+            reason: 'key_transition',
+            observed_at: event.observedAt,
+            timestamp: null,
+            body: null,
+            frame_id: event.digest,
+          });
+          changed();
+        },
         onMedia: async (frame) => {
           if (entry && live.get(frame.radioId) === entry) await entry.media(entry, frame);
         },
@@ -170,6 +202,9 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
           message: 'another connection owns this radio',
         });
       yield* stationIO(() => store.verifyDeviceRadio(device.device_id, session.radioId));
+      const guardedSlots = yield* stationIO(() =>
+        store.recoverRotations(session.radioId, session.channels),
+      );
       const saved = yield* stationIO(() =>
         store.reconcileChannels(
           session.radioId,
@@ -188,12 +223,14 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
           message: 'companion disconnected during discovery',
         });
       entry = {
-        media: makeMediaReceiver(store, changed),
         session,
+        media: makeMediaReceiver(store, changed),
         device,
         scope: connection,
         epoch: randomUUID(),
         directLane: yield* Semaphore.make(1),
+        settingsLane: yield* Semaphore.make(1),
+        coverageEpoch: 0,
         instrument: yield* startInstrument(store, session, changed),
         observing: false,
         channels: new Map(saved.map((channel) => [channel.channel_index, channel])),
@@ -211,7 +248,13 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
           message: 'companion disconnected during contact inventory',
         });
       }
-      session.startReceiving();
+      yield* stationIO(() => session.startReceiving(guardedSlots)).pipe(
+        Effect.onError(() =>
+          Effect.sync(() => {
+            if (live.get(session.radioId) === entry) live.delete(session.radioId);
+          }),
+        ),
+      );
       changed();
       return session.radioId;
     });
@@ -281,9 +324,9 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     ),
   );
   return {
-    roomRole: (radio: string, key: string) => live.get(radio)?.session.rooms.role(key) ?? null,
     refresh: (key: string) => Effect.flatMap(selected(key), refresh),
     list: describe,
+    roomRole: (radio: string, key: string) => live.get(radio)?.session.rooms.role(key) ?? null,
     selected,
     current: (entry: ConnectedRadio) => live.get(entry.session.radioId) === entry,
     connect: (device: StationDevice) => admission.withPermit(connect(device)),

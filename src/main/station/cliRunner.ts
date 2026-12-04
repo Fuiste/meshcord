@@ -13,6 +13,8 @@ import { stationDirectory } from './profile';
 import { stageLegacyProfile } from './profileCapture';
 import { exportStationProfile } from './profileExport';
 import { readRoomPassword } from './roomCli';
+import { readScheduleDefinition } from './scheduleCli';
+import { readChannelKey } from './settingsCli';
 import { runSpectrum } from './spectrumCli';
 
 interface Snapshot {
@@ -123,6 +125,40 @@ export async function runStationCli(
       return 0;
     }
     let result: unknown;
+    if (plan.action === 'schedule-file') {
+      const definition = await readScheduleDefinition(plan.path);
+      const cmd = {
+        kind: 'schedule.save',
+        command_id: plan.commandId,
+        slot: plan.slot,
+        expect: plan.expect,
+        definition,
+      };
+      await line(io.err, 'command id ' + JSON.stringify(plan.commandId));
+      result = await stationQuery(dir, '/v1/commands', {
+        method: 'POST',
+        body: JSON.stringify(cmd),
+        signal: io.signal,
+      });
+    }
+    if (plan.action === 'channel-key-file') {
+      const selected = plan.radio ?? (await snap()).radios;
+      const radio =
+        typeof selected === 'string'
+          ? selected
+          : selected.length === 1
+            ? selected[0].radio_id
+            : null;
+      if (!radio) throw new CliUsageError('select a radio with --radio <public key>');
+      const command = decodeStationCommand(plan.command(radio, await readChannelKey(plan.file)));
+      if (!command) throw new CliUsageError('invalid channel configuration');
+      await line(io.err, 'command id ' + JSON.stringify(plan.commandId));
+      result = await stationQuery(dir, '/v1/commands', {
+        method: 'POST',
+        body: JSON.stringify(command),
+        signal: io.signal,
+      });
+    }
     if (plan.action === 'stop')
       result = await stationQuery(dir, '/v1/stop', {
         method: 'POST',

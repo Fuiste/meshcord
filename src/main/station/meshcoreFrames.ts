@@ -115,6 +115,11 @@ interface ReceivedText {
 export type MeshcoreStationMessage = ReceivedText &
   (
     | { readonly kind: 'channel'; readonly slot: number; readonly fingerprint: string }
+    | {
+        readonly kind: 'unassigned';
+        readonly slot: number;
+        readonly reason: 'key_transition' | 'unknown_slot';
+      }
     | { readonly kind: 'direct'; readonly peerPrefix: string; readonly senderPrefix?: string }
   );
 
@@ -132,6 +137,7 @@ export function decodeMessage(
   radioId: string,
   channels: ReadonlyMap<number, MeshcoreStationChannel>,
   observedAt: number,
+  transition = false,
 ): MeshcoreStationMessage {
   if (!isCompanionMessage(frame[0])) throw new Error('Invalid MeshCore message response');
   const v3 = frame[0] === response.channelMessageV3 || frame[0] === response.contactMessageV3;
@@ -160,7 +166,13 @@ export function decodeMessage(
       ...(signed ? { senderPrefix: frame.subarray(body, body + 4).toString('hex') } : {}),
     };
   const channel = channels.get(frame[address]);
-  if (!channel) throw new Error('Received a message for an unidentified MeshCore channel');
+  if (transition || !channel)
+    return {
+      ...fields,
+      kind: 'unassigned',
+      slot: frame[address],
+      reason: transition ? 'key_transition' : 'unknown_slot',
+    };
   return { ...fields, kind: 'channel', slot: channel.slot, fingerprint: channel.fingerprint };
 }
 

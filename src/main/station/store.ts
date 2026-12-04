@@ -3,12 +3,14 @@ import { DatabaseSync, type StatementSync } from 'node:sqlite';
 
 import { MS_PER_MINUTE } from '../../shared/timeConstants';
 import { makeBoardStore } from './boardStore';
+import { makeChannelEvidence } from './channelEvidence';
 import { makeContactStore } from './contactStore';
 import { makeDirectReceipts } from './directReceipts';
 import { makeInstrumentStore } from './instrumentStore';
 import { makeMediaStore } from './mediaStore';
 import { packetQueries } from './packetStore';
 import { makeProfileImportStore } from './profileImportStore';
+import { makeScheduleStore } from './scheduleStore';
 import { searchMessages, type SearchPage } from './search';
 import { makeControlJournal } from './storeControl';
 import { initializeStore } from './storeSchema';
@@ -832,8 +834,18 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       UNION ALL SELECT 'board',operation_id,state FROM board_request WHERE state IN ('accepted','awaiting_receipt')
       UNION ALL SELECT 'media',artifact_id,'fetching' FROM media_artifact WHERE requested=1 AND ambiguous=0 AND progress<json_extract(envelope,'$.packets')
       UNION ALL SELECT 'control',command_id,state FROM control WHERE state='pending'
-      ORDER BY kind,id LIMIT 201`).all(),
+      UNION ALL SELECT 'broadcast',id,state FROM broadcast_run WHERE state='running' ORDER BY kind,id LIMIT 201`).all(),
     ...packetQueries(sql, now),
+    ...makeChannelEvidence(sql, transaction, (radio, id) => {
+      change('station.updated', radio, null, id);
+    }),
+    ...makeScheduleStore({
+      sql,
+      transaction,
+      notify: (id) => {
+        change('station.updated', null, null, id);
+      },
+    }),
     ...boards,
     ...makeProfileImportStore({
       sql,

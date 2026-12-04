@@ -14,6 +14,8 @@ import { listMeshcoreSerialPorts } from './meshcoreSerial';
 import { makeOutbox } from './outbox';
 import { makeRadioRegistry } from './radios';
 import { makeRooms } from './roomService';
+import { makeScheduledBroadcasts } from './scheduleService';
+import { makeSettings } from './settingsService';
 import type { StationConversation } from './storeTypes';
 import { startStationStoreWorker, type StationStoreClient } from './storeWorker';
 
@@ -29,6 +31,8 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
   const media = makeMediaCommands(store, radios, submit, changed);
   const board = yield* makeBoards(store, radios, changed);
   const rooms = yield* makeRooms(store, radios, changed, yield* makeHostCredentials());
+  const settings = makeSettings(store, radios, changed);
+  const schedules = yield* makeScheduledBroadcasts(store, radios, submit, changed);
   const inventory = Effect.fn('Station.inventory')(function* () {
     const devices = yield* stationIO(() => store.devices());
     return { devices, radios: radios.list() };
@@ -58,6 +62,14 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
     request: StationCommand,
   ): Effect.fn.Return<unknown, StationFailure> {
     switch (request.kind) {
+      case 'schedule.master':
+      case 'schedule.save':
+      case 'schedule.clear':
+      case 'schedule.run_now':
+        return yield* schedules.command(request);
+      case 'radio.configure':
+      case 'channel.configure':
+        return yield* settings.apply(request);
       case 'room.login':
       case 'room.leave':
         return yield* rooms.submit(request);
@@ -163,6 +175,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
     mediaRoute,
     bluetooth,
     rooms,
+    settings,
   };
 });
 

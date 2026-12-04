@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { Effect, type Scope } from 'effect';
 
 import { asMeshcoreError, MeshcoreCompanionError, MeshcoreLink } from './meshcoreByteLink';
@@ -23,6 +25,8 @@ import { decodeRadioMedia, meshcoreMediaTransport, type RadioMediaFrame } from '
 import { remoteLease } from './meshcoreRemoteLease';
 import { meshcoreRxGroupDigest, meshcoreSentGroupDigest } from './meshcoreRepeat';
 import { roomLink } from './meshcoreRooms';
+import { channelRotation, nextInboxFrame, queuedSlot } from './meshcoreRotation';
+import { radioAdmin, selfQuery } from './meshcoreSettings';
 import { type MeshcoreRadioStats, pollMeshcoreStats } from './meshcoreStats';
 import type { MeshcoreByteTransport } from './meshcoreTransport';
 
@@ -36,6 +40,13 @@ export interface MeshcoreStationRxLog {
 }
 
 export interface MeshcoreHandlers {
+  readonly onRotationGuard?: (radio: string, slot: number, guarded: boolean) => Promise<void>;
+  readonly onUnassignedData?: (event: {
+    radioId: string;
+    slot: number;
+    observedAt: number;
+    digest: string;
+  }) => Promise<void>;
   readonly onMedia?: (frame: RadioMediaFrame) => void | Promise<void>;
   readonly onAck?: (event: MeshcoreAck) => void | Promise<void>;
   readonly onMessage: (message: MeshcoreStationMessage) => void | Promise<void>;
@@ -44,6 +55,7 @@ export interface MeshcoreHandlers {
 }
 
 export interface MeshcoreSession extends ReturnType<typeof meshcoreMediaTransport> {
+  readonly settings: ReturnType<typeof radioAdmin>;
   readonly rooms: ReturnType<typeof roomLink>;
   contacts(): Promise<readonly MeshcoreStationContact[]>;
   sendDirect(
@@ -57,7 +69,7 @@ export interface MeshcoreSession extends ReturnType<typeof meshcoreMediaTranspor
   readonly radioId: string;
   readonly name: string;
   readonly channels: readonly MeshcoreStationChannel[];
-  startReceiving(): void;
+  startReceiving(recover?: readonly number[]): Promise<void>;
   channelDigest(slot: number, fingerprint: string, text: string, timestampSeconds: number): string;
   sendChannel(
     slot: number,
@@ -80,9 +92,11 @@ async function discoverChannels(link: MeshcoreLink) {
   const info = await link.request(Buffer.from([22, 3]), (code) => code === response.device);
   if (info.length < 2) throw new Error('Truncated MeshCore device information');
   const capacity = info[1] >= 3 && info[3] > 0 ? info[3] : undefined;
+  let verifiedCapacity = 0;
   for (let slot = 0; slot < (capacity ?? 256); slot++) {
     try {
       const entry = await readChannel(link, slot);
+      verifiedCapacity = slot + 1;
       if (entry) {
         channels.set(slot, entry.channel);
         secrets.set(slot, entry.secret);
@@ -97,7 +111,7 @@ async function discoverChannels(link: MeshcoreLink) {
       throw cause;
     }
   }
-  return { channels, secrets, firmwareVersion: info[1] };
+  return { channels, secrets, firmwareVersion: info[1], capacity: verifiedCapacity };
 }
 
 export async function connectMeshcoreTransport(
@@ -108,6 +122,7 @@ export async function connectMeshcoreTransport(
   interface InboxFrame {
     frame: Buffer;
     observedAt: number;
+    transition?: boolean;
   }
   let session: MeshcoreSession | undefined;
   let terminal: MeshcoreCompanionError | undefined;
@@ -121,6 +136,8 @@ export async function connectMeshcoreTransport(
   let decode: (event: InboxFrame) => void | Promise<void>;
 
   function deliver(event: InboxFrame): void {
+    const slot = queuedSlot(event.frame);
+    event.transition = slot !== undefined && rotation.guarded.has(slot);
     pendingDeliveries++;
     delivered = delivered
       .then(() => (closing ? undefined : decode(event)))
@@ -160,12 +177,7 @@ export async function connectMeshcoreTransport(
       // A waiting push received while requesting the final slot must trigger another pull.
       while (dirty && !terminal) {
         dirty = false;
-        const result = await link.serialize(() =>
-          link.request(
-            Buffer.from([10]),
-            (code) => code === response.empty || isCompanionMessage(code) || code === 27,
-          ),
-        );
+        const result = await link.serialize(() => nextInboxFrame(link));
         if (result[0] !== response.empty) dirty = true;
         await delivered;
       }
@@ -188,6 +200,17 @@ export async function connectMeshcoreTransport(
       });
   });
   const rooms = roomLink(link, remoteLease());
+  let ownerId = '';
+  const rotation = channelRotation(
+    link,
+    async () => {
+      await delivered;
+      if (terminal) throw terminal;
+    },
+    async (slot, guarded) => {
+      await handlers.onRotationGuard?.(ownerId, slot, guarded);
+    },
+  );
   const cancel = () => {
     link.close(
       new MeshcoreCompanionError({
@@ -200,19 +223,37 @@ export async function connectMeshcoreTransport(
     await link.connect(signal);
     signal?.addEventListener('abort', cancel, { once: true });
     if (signal?.aborted) cancel();
-    const request = Buffer.concat([Buffer.from([1, 1, 0, 0, 0, 0, 0, 0]), Buffer.from('Meshcord')]);
-    const self = decodeSelf(await link.request(request, (code) => code === response.self));
-    const { radioId, name } = self;
-    const { channels, secrets, firmwareVersion } = await discoverChannels(link);
+    let self = decodeSelf(await link.request(selfQuery, (code) => code === response.self));
+    const { radioId } = self;
+    ownerId = radioId;
+    const { channels, secrets, firmwareVersion, capacity } = await discoverChannels(link);
+    const settings = radioAdmin(
+      link,
+      radioId,
+      capacity,
+      channels,
+      secrets,
+      (value) => {
+        self = value;
+      },
+      rotation.change,
+    );
     if (terminal) throw terminal;
-    decode = ({ frame, observedAt }) => {
+    decode = ({ frame, observedAt, transition }) => {
       if (frame[0] === 27 || frame[0] === 0x84) {
         const media = decodeRadioMedia(frame, radioId, observedAt);
+        if (media?.slot !== undefined && transition)
+          return handlers.onUnassignedData?.({
+            radioId,
+            slot: media.slot,
+            observedAt,
+            digest: createHash('sha256').update(frame).digest('hex'),
+          });
         return media ? handlers.onMedia?.(media) : undefined;
       }
       if (frame[0] === 0x82) return handlers.onAck?.(decodeMeshcoreAck(frame, radioId, observedAt));
       if (frame[0] !== response.rxLog)
-        return handlers.onMessage(decodeMessage(frame, radioId, channels, observedAt));
+        return handlers.onMessage(decodeMessage(frame, radioId, channels, observedAt, transition));
       if (frame.length < 4) throw new Error('Truncated MeshCore RX log');
       if (handlers.onRxLog) {
         const raw = frame.subarray(3);
@@ -236,7 +277,7 @@ export async function connectMeshcoreTransport(
     }
     function prepare(slot: number, text: string, timestampSeconds: number) {
       try {
-        return makeChannelSend(slot, timestampSeconds, text, name);
+        return makeChannelSend(slot, timestampSeconds, text, self.name);
       } catch (cause) {
         throw new MeshcoreCompanionError({
           code: 'invalid',
@@ -246,7 +287,17 @@ export async function connectMeshcoreTransport(
     }
     session = {
       rooms,
-      ...self,
+      settings,
+      radioId,
+      get name() {
+        return self.name;
+      },
+      get frequencyHz() {
+        return self.frequencyHz;
+      },
+      get bandwidthHz() {
+        return self.bandwidthHz;
+      },
       ...meshcoreMediaTransport(link, firmwareVersion, radioId),
       pollRadioStats: () => pollMeshcoreStats(link, firmwareVersion),
       contacts: () => link.serialize(() => readMeshcoreContacts(link)),
@@ -255,11 +306,15 @@ export async function connectMeshcoreTransport(
           const role = rooms.role(key);
           return role === 'readwrite' || role === 'admin';
         }),
-      channels: Array.from(channels.values()),
-      startReceiving() {
+      get channels() {
+        return Array.from(channels.values());
+      },
+      async startReceiving(recover = []) {
         if (started || terminal) return;
+        for (const slot of recover) rotation.guarded.add(slot);
         started = true;
         for (const event of early.splice(0)) deliver(event);
+        if (recover.length) await link.serialize(() => rotation.finish(recover));
         requestInbox();
       },
       channelDigest(slot, fingerprint, text, timestampSeconds) {
@@ -272,7 +327,7 @@ export async function connectMeshcoreTransport(
             code: 'rejected',
             message: 'Missing MeshCore channel key',
           });
-        return meshcoreSentGroupDigest(secret, name, text, timestampSeconds);
+        return meshcoreSentGroupDigest(secret, self.name, text, timestampSeconds);
       },
       async sendChannel(slot, fingerprint, text, timestampSeconds) {
         verify(slot, fingerprint);
