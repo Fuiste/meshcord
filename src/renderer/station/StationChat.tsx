@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getByteLength } from '../../shared/mecp/engine';
 import { chatPacketBudget } from '../../shared/mecp/reportDraft';
 import { parseEnvelope } from '../../shared/meshcordMedia/wire';
+import { isChannelScope } from '../../shared/stationChannelScope';
 import type {
   StationDesktopApi,
   StationDesktopHistory,
@@ -69,6 +70,9 @@ export function StationChat({
   const time = useClockFormat();
   const marker = direct ? '@' : '#';
   const [draft, setDraft] = useState(() => localStorage.getItem(draftKey) ?? '');
+  const scopeKey = draftKey + '.scope';
+  const [channelScope, setChannelScope] = useState(() => localStorage.getItem(scopeKey) ?? '');
+  const [scopeEditor, setScopeEditor] = useState(false);
   const [before, setBefore] = useState<string | undefined>(searchHit?.message_id);
   const [history, setHistory] = useState<StationDesktopHistory | null>(null);
   const [failure, setFailure] = useState('');
@@ -171,7 +175,8 @@ export function StationChat({
   const canTransmit = !!radio && conversation.active && writable && !stationOffline;
   const budget = chatPacketBudget(direct, radio);
   const bytes = getByteLength(draft.trim());
-  const canSend = canTransmit && !disabled && bytes <= budget;
+  const scopeValid = direct || channelScope === '' || isChannelScope(channelScope);
+  const canSend = canTransmit && !disabled && bytes <= budget && scopeValid;
   const save = (text: string) => {
     setDraft(text);
     // An explicitly cleared draft must stay empty when imported history is loaded again.
@@ -185,6 +190,7 @@ export function StationChat({
         radio_id: conversation.radio_id,
         conversation_id: id,
         text: draft.trim(),
+        ...(!direct && channelScope ? { channel_scope: channelScope } : {}),
       })
     ) {
       if (localStorage.getItem(draftKey) === draft) save('');
@@ -350,6 +356,7 @@ export function StationChat({
               {evidence && (
                 <div className="station-evidence" data-state={evidence.state}>
                   {states[evidence.state] ?? evidence.state} · attempt {evidence.attempt}
+                  {m.channel_scope && <> · {m.channel_scope}</>}
                   {evidence.state === 'quiet' && (
                     <button
                       disabled={!canTransmit || disabled}
@@ -396,6 +403,31 @@ export function StationChat({
           }}
         />
       )}
+      {!direct && conversation.active && scopeEditor && (
+        <label className="station-compose-note">
+          channel send scope
+          <input
+            aria-label="channel send scope"
+            value={channelScope}
+            placeholder="radio default"
+            list="channel-scope-choices"
+            maxLength={31}
+            onChange={(e) => {
+              const value = e.target.value;
+              setChannelScope(value);
+              localStorage.setItem(scopeKey, value);
+            }}
+          />
+          <datalist id="channel-scope-choices">
+            <option value="unscoped" />
+          </datalist>
+          <small>
+            {scopeValid
+              ? 'leave blank for the radio default, enter #region or select unscoped'
+              : 'use #region up to 31 utf-8 bytes, or unscoped'}
+          </small>
+        </label>
+      )}
       <form
         className="station-compose"
         onSubmit={async (e) => {
@@ -422,6 +454,18 @@ export function StationChat({
             }
           }}
         />
+        {!direct && conversation.active && (
+          <button
+            type="button"
+            aria-label="change channel send scope"
+            aria-expanded={scopeEditor}
+            onClick={() => {
+              setScopeEditor(!scopeEditor);
+            }}
+          >
+            {channelScope || 'scope'}
+          </button>
+        )}
         <button className="station-primary" disabled={!canSend || !draft.trim()}>
           send
         </button>
