@@ -5,7 +5,7 @@ import type { StationCommand } from './stationContract';
 import type { ReceiverStudy, WindowSpan } from './stationInstruments';
 
 const nullable = Schema.NullOr(Schema.String);
-const conversation = Schema.Struct({
+export const StationConversationRow = Schema.Struct({
   conversation_id: Schema.String,
   radio_id: Schema.String,
   name: Schema.String,
@@ -52,7 +52,7 @@ export const StationDesktopSnapshot = Schema.Struct({
   directory_revision: Schema.optional(nullable),
   api_version: Schema.Literal(1),
   cursor: Schema.String,
-  conversations: Schema.Array(conversation),
+  conversations: Schema.Array(StationConversationRow),
   radios: Schema.Array(radio),
   devices: Schema.Array(device),
   next: nullable,
@@ -80,6 +80,7 @@ export const StationDesktopHistory = Schema.Struct({
 });
 export type StationDesktopHistory = typeof StationDesktopHistory.Type;
 export interface StationDesktopApi {
+  conversation(profile: string, id: string): Promise<typeof StationConversationRow.Type>;
   contacts(profile: string, radio: string, query: StationContactQuery): Promise<StationContactPage>;
   open(profile: string): Promise<StationDesktopSnapshot>;
   snapshot(profile: string, after?: string): Promise<StationDesktopSnapshot>;

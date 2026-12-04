@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { StationDesktopApi } from '../shared/stationDesktop';
 
 contextBridge.exposeInMainWorld('station', {
+  conversation: (profile, id) => ipcRenderer.invoke('station:conversation', profile, id),
   contacts: (profile, radio, query) =>
     ipcRenderer.invoke('station:contacts', profile, radio, query),
   open: (profile) => ipcRenderer.invoke('station:open', profile),

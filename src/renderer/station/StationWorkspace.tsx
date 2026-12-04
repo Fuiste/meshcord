@@ -6,6 +6,7 @@ import { AppearanceControl } from './AppearanceControl';
 import { ReceiverStudy } from './ReceiverStudy';
 import { StationChat } from './StationChat';
 import { StationDevices } from './StationDevices';
+import { StationNetwork } from './StationNetwork';
 
 type WithoutId<T> = T extends StationCommand ? Omit<T, 'command_id'> : never;
 export type RunCommand = (input: WithoutId<StationCommand>) => Promise<boolean>;
@@ -131,7 +132,7 @@ function StationSession({
   const [selected, setSelected] = useState<string | null>(
     initial.conversations[0]?.conversation_id ?? null,
   );
-  const [page, setPage] = useState<'chat' | 'radios' | 'spectrum'>(
+  const [page, setPage] = useState<'chat' | 'radios' | 'spectrum' | 'network' | 'map'>(
     initial.conversations.length ? 'chat' : 'radios',
   );
   const [filter, setFilter] = useState('');
@@ -181,8 +182,28 @@ function StationSession({
     };
   }, [api, profile, initial]);
 
+  const [contextRow, setContextRow] = useState<
+    StationDesktopSnapshot['conversations'][number] | null
+  >(null);
   const all = [...snapshot.conversations, ...extra];
-  const chosen = selected ? all.find((row) => row.conversation_id === selected) : all[0];
+  const visibleRow = selected ? all.find((row) => row.conversation_id === selected) : all[0];
+  const chosen = visibleRow ?? (contextRow?.conversation_id === selected ? contextRow : undefined);
+  useEffect(() => {
+    if (!selected || visibleRow) return;
+    let current = true;
+    void api
+      .conversation(profile, selected)
+      .then((row) => {
+        if (current) setContextRow(row);
+      })
+      .catch((cause: unknown) => {
+        if (current) setError(describeFailure(cause));
+      });
+    return () => {
+      current = false;
+    };
+  }, [api, profile, selected, visibleRow, snapshot.cursor]);
+
   const run: RunCommand = async (input) => {
     if (pending.current || connection) return false;
     pending.current = true;
@@ -216,6 +237,17 @@ function StationSession({
           >
             chat
           </button>
+          {(['network', 'map'] as const).map((item) => (
+            <button
+              key={item}
+              aria-current={page === item ? 'page' : undefined}
+              onClick={() => {
+                setPage(item);
+              }}
+            >
+              {item}
+            </button>
+          ))}
           <button
             aria-current={page === 'radios' ? 'page' : undefined}
             onClick={() => {
@@ -255,7 +287,20 @@ function StationSession({
           </button>
         </div>
       )}
-      {page === 'spectrum' ? (
+      {page === 'network' || page === 'map' ? (
+        <StationNetwork
+          api={api}
+          mode={page}
+          profile={profile}
+          snapshot={snapshot}
+          radioId={chosen?.radio_id}
+          onOpenConversation={(id) => {
+            setSelected(id);
+            setDetail(true);
+            setPage('chat');
+          }}
+        />
+      ) : page === 'spectrum' ? (
         <ReceiverStudy profile={profile} snapshot={snapshot} api={api} />
       ) : page === 'radios' ? (
         <StationDevices

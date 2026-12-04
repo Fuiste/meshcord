@@ -81,6 +81,10 @@ export function registerStationWindow(mainWindow: () => BrowserWindow | null) {
     if (event.sender !== station?.webContents || event.senderFrame !== event.sender.mainFrame)
       throw new Error('Station window required');
   };
+  ipcMain.handle('station:conversation', (event, profile: string, id: string) => {
+    guard(event);
+    return client.conversation(profile, id);
+  });
   ipcMain.handle('station:open', (event, profile: string) => {
     guard(event);
     return client.open(profile);

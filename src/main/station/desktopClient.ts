@@ -7,6 +7,7 @@ import { Schema } from 'effect';
 import { StationContactPage, StationContactQuery } from '../../shared/stationContacts';
 import { decodeStationCommand } from '../../shared/stationContract';
 import {
+  StationConversationRow,
   StationDesktopHistory,
   StationDesktopSnapshot,
   StationSerialPorts,
@@ -111,6 +112,13 @@ export function createDesktopClient(
       return result;
     },
     snapshot: getSnapshot,
+    async conversation(profile: string, id: string) {
+      if (typeof id !== 'string' || !/^[\w.:-]{1,128}$/.test(id))
+        throw new Error('invalid conversation');
+      return Schema.decodeUnknownSync(StationConversationRow)(
+        await stationQuery(profilePath(profile), '/v1/conversations/' + encodeURIComponent(id)),
+      );
+    },
     async contacts(profile: string, radio: string, input: unknown) {
       if (typeof radio !== 'string' || !/^[a-f0-9]{64}$/.test(radio))
         throw new Error('Invalid directory radio');

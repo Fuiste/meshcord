@@ -1,0 +1,212 @@
+.station-network {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: auto;
+  padding: clamp(1rem, 3vw, 2rem);
+  scrollbar-gutter: stable;
+}
+.station-net-header,
+.station-net-tools,
+.station-net-meta,
+.station-net-paging,
+.station-net-detail > div {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+.station-net-header,
+.station-net-meta,
+.station-net-detail > div {
+  justify-content: space-between;
+}
+.station-net-header p,
+.station-net-meta,
+.station-net-list small,
+.station-map-credit {
+  color: var(--muted);
+}
+.station-net-header h1 {
+  font-size: clamp(1.65rem, 3vw, 2.3rem);
+}
+.station-net-header label,
+.station-net-search {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.station-net-header select {
+  max-width: 15rem;
+}
+.station-net-tools {
+  margin: 1.3rem 0 0.65rem;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.station-net-search {
+  flex: 1 1 12rem;
+  max-width: 32rem;
+}
+.station-net-search input {
+  width: 100%;
+}
+.station-net-meta {
+  margin: 0.6rem 0 1rem;
+  font-size: 0.78rem;
+  flex-wrap: wrap;
+}
+.station-net-list {
+  overflow-x: auto;
+}
+.station-net-list table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+}
+.station-net-list caption {
+  text-align: left;
+  font-weight: 650;
+  font-size: 1.03rem;
+  padding: 0.5rem 0;
+}
+.station-net-list th,
+.station-net-list td {
+  text-align: left;
+  padding: 0.55rem 0.45rem;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: middle;
+}
+.station-net-list th {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 550;
+}
+.station-net-list td:first-child {
+  min-width: 9rem;
+}
+.station-net-peer {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  color: var(--ink);
+  font-weight: 650;
+}
+.station-net-list small {
+  display: block;
+  margin-top: 0.13rem;
+  font:
+    0.72rem ui-monospace,
+    Consolas,
+    monospace;
+}
+.station-net-selected {
+  background: var(--row);
+}
+.station-net-empty {
+  padding: 1.25rem 0.2rem;
+  color: var(--muted);
+}
+.station-net-paging {
+  justify-content: flex-end;
+  padding: 0.8rem 0;
+  font-size: 0.78rem;
+}
+.station-net-detail {
+  margin-top: 1rem;
+  padding: 1rem;
+  background: var(--panel);
+  border-left: 3px solid var(--accent);
+}
+.station-net-detail dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem 0.9rem;
+  font-size: 0.8rem;
+}
+.station-net-detail dt {
+  color: var(--muted);
+}
+.station-net-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.station-net-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.station-map-frame {
+  --map-water: color-mix(in srgb, var(--bg) 72%, #3f7890);
+  --map-land: color-mix(in srgb, var(--panel) 64%, #7a886c);
+  --map-shore: color-mix(in srgb, var(--muted) 68%, var(--map-land));
+  --map-grid: color-mix(in srgb, var(--muted) 63%, transparent);
+  --map-pin: var(--accent);
+  --map-selected: var(--alert);
+  --map-pin-edge: var(--bg);
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 0.55rem;
+  margin-bottom: 0.7rem;
+  background: var(--panel);
+}
+.station-map-frame .station-map-canvas {
+  height: clamp(16rem, 38vh, 26rem);
+  width: 100%;
+  background: var(--map-water);
+  isolation: isolate;
+}
+.station-map-credit {
+  font-size: 0.72rem;
+  padding: 0.25rem 0.6rem;
+  text-align: right;
+}
+.station-map-frame .leaflet-control-zoom a,
+.station-map-frame .leaflet-control-scale-line,
+.station-map-frame .leaflet-tooltip {
+  background: var(--panel);
+  color: var(--ink);
+  border-color: var(--rule);
+}
+.station-map-frame .leaflet-tooltip {
+  box-shadow: none;
+}
+.station-map-frame .leaflet-control-zoom a:hover,
+.station-map-frame .leaflet-control-zoom a:focus {
+  background: var(--row);
+}
+.station-map-frame .leaflet-control-scale-line {
+  padding: 0.1rem 0.25rem;
+}
+@media (max-width: 700px) {
+  .station-network {
+    padding: 0.85rem;
+  }
+  .station-net-header {
+    align-items: flex-start;
+  }
+  .station-net-header select {
+    max-width: 9rem;
+  }
+  .station-net-tools {
+    gap: 0.45rem;
+  }
+  .station-net-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .station-net-list td,
+  .station-net-list th {
+    padding: 0.4rem 0.2rem;
+  }
+  .station-net-list table {
+    font-size: 0.8rem;
+  }
+}
