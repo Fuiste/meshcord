@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="meshcord">
+  <rect x="8" y="8" width="240" height="240" rx="58" fill="#132622"/>
+  <path d="M 43 135 L 67 135 L 94 94 L 125 161 L 155 100 L 177 133 L 181 133" fill="none" stroke="#82ebc5" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="211" cy="133" r="11" fill="#f7c56b"/>
+</svg>

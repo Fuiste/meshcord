@@ -4,6 +4,13 @@ release the windows x64 desktop app, the `meshcord` cli, and the headless `meshc
 
 use the [product requirements](./prd.md) to trace each workflow to a test. the [architecture](./architecture.md) defines ownership, the [client contract](./clients.md) defines observable results, and the [desktop](./desktop.md) and [spectrum](./spectrum.md) guides define their presentation.
 
+## recorded checks
+
+- the [packaged desktop benchmark](station-desktop-measurements.md) records selection-to-paint and inbound-commit-to-paint on a 100,000-message history during idle reception and an active media transfer. the [worker measurements](station-worker-measurements.md) isolate the cost of indexed sqlite reads and commits.
+- the [rollback rehearsal](profile-migration.md#backup-and-rollback) imported a disposable 1.1.1 profile and reopened its backup in the previous packaged desktop with its channel history and unsent draft intact.
+- the [windows packaging check](windows-package.md) exercises the actual native bindings, independent cli and station after the desktop exits. use a freshly built installer for the candidate being distributed.
+- the [coverage matrix](station-coverage.md) identifies the fixture evidence and physical qualification remaining for each workflow.
+
 ## build a repeatable workload
 
 run the packaged release build on a recorded windows x64 machine using a disposable profile. record the commit, package digest, cpu, ram, storage, os, display refresh rate, and power mode. use the same machine, seeded input, and workload for the current release and the candidate. measure the overlapping desktop workflows on both. use the simulator instead of a live network for repeatable benchmarks.
@@ -26,6 +33,8 @@ measure both latency gates with the full fixture, the map closed, and an attache
 track rss/private bytes for the whole process tree as well as each process. exercise 20 attach/detach and map open/close cycles and a 30-minute continuous replay. fix the visible history page size, tile and media cache budgets, and subscription backlog limits before the run. verify those counters stay bounded as archive size grows. compare quiescent snapshots for retained windows, listeners, subscriptions, and media buffers. preserve event-loop, ipc bytes and query-plan traces for regressions. the existing chat list already virtualizes rows. the current [identity-wide sort](../../src/renderer/hooks/useMessages.ts), [sidebar recount](../../src/renderer/meshcord/useSidebarInbox.ts), and [history window query](../../src/main/meshcoreHydrationSelect.ts) are useful baseline probes.
 
 ### measured baseline for the current history query
+
+the [station worker measurements](./station-worker-measurements.md) cover database operations. the [packaged desktop measurements](./station-desktop-measurements.md) report both paint gates with commit and frame-presentation probes.
 
 on windows x64 with a ryzen 9 9950x3d2, node 24.22.3 and sqlite 3.54.1, the existing [hydration query](../../src/main/meshcoreHydrationSelect.ts) returned the same 800 rows at each archive size. median query and javascript row-materialization times were **1.7 ms** at 1,000 stored rows, **8.1 ms** at 10,000, and **87.4 ms** at 100,000. `explain query plan` reported two temporary b-tree sorts in each case. this isolated, warm, in-memory measurement excludes disk access, ipc and drawing. use the end-to-end tests above to establish the ui p95.
 
@@ -50,6 +59,8 @@ the baseline can be reproduced from commit `095e5dfa` with the following fixture
 for physical qualification, record companion model, firmware, transport, peer, and exact outcome. on windows x64, verify usb unplug/replug, bluetooth pairing and recovery, tcp reconnect, sleep/wake, and switching clients while the radio is owned. verify a channel exchange and dm acknowledgement on an independent peer, a real board receipt, and photo and voice reception with an appropriately equipped peer. compare spectrum readouts with known fixtures and the telemetry actually supplied by that firmware. mark unavailable hardware cases explicitly in release notes.
 
 ## migration, rollback and release
+
+follow the [profile migration and recovery guide](./profile-migration.md) for a disposable rehearsal.
 
 1. import a copy of a previous meshcord profile and a supported cascadia profile into separate new profiles. verify message and contact counts per radio, legacy rows, drafts, unread state, enrolled boards, pending board request ids, and cached media references. repeat the import and compare. a crash midway must leave a recoverable migration or a clean retry. migration must never transmit a pending message.
 2. keep a verified pre-upgrade backup and the previous binary. rehearse restoring them into an isolated directory and opening the old history. document changes made after cutover that the previous schema cannot represent. release ownership of the physical companion before switching hosts.

@@ -10,6 +10,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { testGitEnvironment } from './test-git-environment.mjs';
 import { ESLINT_SHARD_ARGS } from './ci-eslint-shard.mjs';
 import { resolveOriginMainMergeBase } from './check-pr.mjs';
 
@@ -145,12 +146,18 @@ export function runPrettierCheckOnChangedFiles(files, opts = {}) {
     return 0;
   }
 
-  const result = spawnSyncFn(
-    'pnpm',
-    ['exec', 'prettier', '--check', '--ignore-unknown', ...prettyTargets],
-    { cwd, stdio: 'inherit', shell: false },
-  );
-  return spawnExitCode(result.status, result.signal);
+  const entry = path.join(cwd, 'node_modules/prettier/bin/prettier.cjs');
+  for (let offset = 0; offset < prettyTargets.length; offset += 64) {
+    const batch = prettyTargets.slice(offset, offset + 64);
+    const result = spawnSyncFn(process.execPath, [entry, '--check', '--ignore-unknown', ...batch], {
+      cwd,
+      stdio: 'inherit',
+      shell: false,
+    });
+    const code = spawnExitCode(result.status, result.signal);
+    if (code !== 0) return code;
+  }
+  return 0;
 }
 
 /**
@@ -167,10 +174,16 @@ export function runVitestRelatedOnChangedFiles(files, opts = {}) {
     return 0;
   }
 
-  const result = spawnSyncFn('pnpm', ['exec', 'vitest', 'related', '--run', ...related], {
+  const entry = path.join(cwd, 'node_modules/vitest/vitest.mjs');
+  // Windows process arguments share a 32,767-character buffer. Run the suite
+  // once if the list of related paths would not fit with room for quoting.
+  const size = related.reduce((total, file) => total + file.length + 3, entry.length);
+  const args =
+    process.platform === 'win32' && size > 24_000 ? ['run'] : ['related', '--run', ...related];
+  const result = spawnSyncFn(process.execPath, [entry, ...args], {
     cwd,
     env: {
-      ...process.env,
+      ...testGitEnvironment(ROOT),
       NODE_OPTIONS: process.env.NODE_OPTIONS ?? '--max-old-space-size=8192',
     },
     stdio: 'inherit',

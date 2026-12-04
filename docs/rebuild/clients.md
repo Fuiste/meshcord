@@ -1,79 +1,96 @@
 # desktop and cli contract
 
-**v1 proposal.** the electron desktop and the independently runnable `meshcord` cli ship together. both use the same versioned station api for discovery, history, transmissions and progress. the windows x64 installer includes the server runtime and cli, so a terminal operator can run the station without launching electron or installing node. [product requirements](prd.md) · [server architecture](architecture.md)
+the windows x64 preview includes an electron desktop, the `meshcord` cli and a headless station. the station owns radio connections, writes chat history and records delivery evidence while either client is closed. the installer includes its own node runtime. [windows package](windows-package.md) · [server architecture](architecture.md)
 
-## attach to a station
+## attach two clients
 
-`meshcord serve --profile field` starts the server in the foreground for that profile. the desktop starts or attaches to the same per-user background server during onboarding. a profile lock elects one owner. a second launch reports the existing endpoint and version instead of opening a second radio session. ordinary cli commands attach to the selected profile and explain how to start it if it is offline. closing a client releases its streams. explicitly stopping the server lists outstanding operations, closes the companion, flushes durable state, and releases the lock.
+open **meshcord station terminal**. to start an unattended station in the foreground, run the following command and leave that terminal open. opening the desktop and selecting the same profile also starts the station when needed.
 
-use a windows named pipe restricted to the current user or a unix-domain socket in a user-owned directory. the endpoint and radio descriptors belong to the server host. a device selector displays that host, transport and observed identity. the desktop main process connects through a narrow preload bridge. the renderer only receives allowed actions and their results. the server validates the local principal, profile, radio ownership and required permission on every action. distinguish read, transmit and administrative actions in the command catalog. v1 opens no network listener. a later opt-in https listener will need identity, revocation, authorization and compatibility tests before remote clients ship.
-
-## wire contract
-
-publish effect schemas, an openapi description for http/json, and fixtures for the server-sent event stream. a stable error body carries a machine-readable code, a human explanation and the relevant operation or request id when known. clients check the major api version, tolerate additive fields, and use the capabilities returned by the server for the selected companion.
-
-| surface                   | contract                                                                                                                                                                                                                                                                   |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get /v1/snapshot`        | read authorized station status and bounded conversation summaries at one committed cursor. normal history and network queries return bounded pages and opaque page tokens. requesting the next history page does not mark anything read.                                   |
-| `post /v1/commands`       | submit a schema-checked action with a client-generated command id, target and arguments. a durable asynchronous acceptance returns http 202, its operation id and initial state. immediate validation and permission failures have a typed error and no radio side effect. |
-| `get /v1/operations/{id}` | read the accepted command, current state, evidence and timestamps. a disconnected client can inspect the same operation after reconnecting.                                                                                                                                |
-| `get /v1/events`          | resume server-sent events after the snapshot cursor or the previous event id. each change carries a cursor, kind, scope and entity id. changes become visible after the database transaction commits.                                                                      |
-
-for example, a client posting to `/v1/commands` might send the following. identifiers are illustrative. the server-issued conversation id binds the saved channel to its radio and key fingerprint.
-
-```json
-{
-  "command_id": "cmd-42",
-  "kind": "chat.send",
-  "radio_id": "radio-a",
-  "conversation_id": "channel-b",
-  "text": "at the footbridge"
-}
+```powershell
+meshcord serve --profile field
 ```
 
-```json
-{ "operation_id": "op-93", "state": "accepted", "message_id": "msg-18", "attempt": 1 }
+select `field` in the desktop. in a second terminal, check the station and its registered devices. commands in this section use the installed cli. when building from source, replace `meshcord` with `node dist-electron/station/meshcord.cjs`. [source setup and radio registration](station-preview.md)
+
+```powershell
+meshcord station status --profile field --json
+meshcord radio list --profile field --json
+meshcord chat list --profile field --limit 20 --json
+meshcord chat watch --profile field --ndjson
 ```
 
-retrying that http submission with the same command id and identical payload returns the original result. persist this binding per principal and profile across restarts. reusing the id with a different payload returns a conflict. if a client loses the initial response, it can resubmit the original id. a deliberate `chat.retry` uses a **new** command id plus the original message id and expected attempt number. the server atomically claims the next attempt only if the expected attempt is still eligible, the listening window ended quietly, and the original radio, destination and scope are available. racing cli and desktop requests produce one new send.
+a watch emits a checkpoint and then committed events. ctrl-c detaches that terminal, and the desktop can keep listening. two desktop launches can attach to one radio owner. the desktop previews pending operations before an explicit stop. `meshcord station stop --profile field` stops that station immediately and returns its stop receipt. [lifecycle fixture](../../e2e/station-launch.spec.ts)
 
-if the server crashes between radio handoff and recording the outcome, record **outcome unknown** on recovery. transport acceptance, relay observation, a dm acknowledgement, a board’s saved receipt and a completed media file are separate evidence. a board write retry retains the original host request id. cancelling a watch or losing an http response never commands another transmission.
+### send and inspect a message
 
-### replay and slow clients
+connect a test companion first. choose its full public key and a conversation id from `radio list` and `chat list`. the last block sends a real message through that radio. keep the generated command id until you receive its receipt.
 
-read the snapshot and its high-water cursor consistently. feed all subsequently committed changes through one cursor-ordered stream for that subscription. cursors are opaque and scoped to a profile generation, principal and subscription. duplicates on reconnect are harmless when applied by cursor and entity revision. a short lived connection stays current through a snapshot plus replay.
-
-cap each subscriber queue. if it falls behind, close its stream and let it resume from the last cursor it applied. an expired cursor or replaced profile yields `resync_required` with a fresh snapshot path. spectrum samples may be coalesced into labeled aggregates with coverage. durable message and operation events require replay or an explicit resync. client backpressure cannot stall the radio receive loop. [spectrum sample semantics](spectrum.md)
-
-## a two-client session
-
-this proposed session uses identifiers returned by the fixture server. in one terminal, run `meshcord serve --profile field`. open the desktop on that profile and use a second terminal for the following steps.
-
-```sh
-meshcord --profile field radio list --json
-meshcord --profile field radio connect device-a
-meshcord --profile field chat list --radio radio-a --json
-meshcord --profile field chat send channel-b --radio radio-a --text "at the footbridge" --command-id cmd-42 --json
-meshcord --profile field operation get op-93 --json
-meshcord --profile field chat watch --radio radio-a --ndjson
+```powershell
+$radioKey = Read-Host 'connected radio public key'
+$conversation = Read-Host 'destination conversation id'
+meshcord chat history $conversation --profile field --limit 10 --json
 ```
 
-the send returns the operation id; `op-93` is the illustrative response above. scripting clients can supply a stable `--command-id` for a mutation. otherwise the cli generates one and makes it available even when the server response is lost. repeating that command id recovers the original operation. ctrl-c on the watch closes the stream. the desktop still shows the message and the server keeps listening.
+```powershell
+$commandId = [guid]::NewGuid().ToString()
+$receipt = meshcord chat send $conversation --profile field --radio $radioKey --text 'at the footbridge' --command-id $commandId --json | ConvertFrom-Json
+meshcord operation get $receipt.operation_id --profile field --json
+```
 
-## cli vocabulary
+if the response is lost, repeat the same send with the original id, radio, conversation and text. the station returns the original result. a deliberate resend is a separate `chat retry <message-id> --attempt <n>` command with a new command id. eligible states include a quiet channel listening window and a timed-out direct acknowledgement. a late repeat or acknowledgement stays with the original attempt. [send and retry fixture](../../src/main/station/cli.integration.test.ts) · [direct messages](station-contacts.md)
 
-global `--profile` selects the station profile. radio-specific commands accept `--radio <id>`. require an explicit selection when multiple radios could satisfy the command. identifiers, capabilities and channel choices come from the server. human output can include names and relative times. `--json` returns one machine-readable result, and `--ndjson` emits one typed record per line for a watch. diagnostics and prompts use stderr. noninteractive use with missing required input exits with an error.
+## commands in the current cli
 
-| task                 | proposed commands                                                                                                                                                                                                                                                                                                                                                              |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| setup and status     | `meshcord serve`, `meshcord station status`, `meshcord radio list`, `meshcord radio connect <device-id>`, `meshcord radio disconnect`. return pairing challenges explicitly and accept sensitive responses through masked input. support a profile import preview before applying it.                                                                                          |
-| chat                 | `meshcord chat list`, `meshcord chat history <conversation>`, `meshcord chat send <conversation> --text <text>`, `meshcord chat retry <message> --attempt <n>`, `meshcord chat read <conversation> --through <message>`, `meshcord chat watch --ndjson`. opening history or a live stream leaves unread marks alone.                                                           |
-| boards and media     | `meshcord board list`, `meshcord board check`, `meshcord board join`, `meshcord board threads`, `meshcord board reply`, `meshcord media send`, `meshcord media fetch`, `meshcord operation get <id>`. distinguish cached reads from radio fetches. upload and download attachment bytes as streams with bounded sizes and digest verification. the client owns file selection. |
-| network and map data | `meshcord network contacts`, `meshcord network station <id>`, `meshcord network positions`. a position includes source and age. opening a contact or reading its cached position causes no radio probe.                                                                                                                                                                        |
-| spectrum             | `meshcord spectrum status`, `meshcord spectrum history --window 15m --json`, `meshcord spectrum watch --ndjson`. both clients see the same reported units, unknowns and gaps.                                                                                                                                                                                                  |
+run `meshcord --help` for the full grammar. below, replace angle-bracketed arguments with values returned by the station. use `--profile <name>` throughout when working outside the default profile. commands that require one radio can infer it when exactly one is connected. supply `--radio <full-key>` for an offline directory or an explicit destination.
 
-mutating cli commands accept `--command-id <id>` so scripts can recover from a lost response. exit `0` for a successful query or durable command acceptance. a sending command prints the operation id. `operation get` reports eventual state and evidence independently. use stable nonzero exits for invalid input (`2`), denied access (`3`), unreachable service (`4`), rejected precondition or conflict (`5`), interrupted request with unknown acceptance (`6`), and incompatible api or unsupported capability (`7`). interrupting a watch via ctrl-c exits `130`. a live event or result uses stdout exclusively in machine-readable mode.
+| task                             | examples                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| register and connect             | `radio ports`, `radio add-serial <port>`, `radio add-tcp <host> <port>`, `radio bluetooth`, `radio pair-ble <address>`, `radio add-ble <address>`, `radio connect <device-id>`. [connections](station-preview.md)                                                                                                                                                                       |
+| channel and direct chat          | `chat list`, `chat search <phrase>`, `chat history <conversation>`, `chat open-direct <peer-key>`, `chat read <conversation> --through <message>`, `chat mute <conversation>`. read queries leave the shared unread position alone. [chat and notifications](station-desktop.md)                                                                                                        |
+| rooms                            | `room list`, `room login <host-key> --password-stdin`, `room operation <id>`, `room leave <host-key>`. the host supplies a fresh role per connection. [room login and saved credentials](station-desktop.md)                                                                                                                                                                            |
+| boards                           | `board list`, `board enroll <host-key> --name <name>`, `board cache <host-key>`, `board fetch <host-key>`, `board reply <host-key> --entry <discussion-id> --text <post>`, `board activity <host-key>`. cache is local. fetch and reply use the radio. [board fixture](../../src/main/station/board.integration.test.ts)                                                                |
+| mediamesh                        | `media route`, `media list <conversation>`, `media fetch <artifact>`, `media export <artifact> <new-file>`, `media publish <conversation> <portable-file>`. publish also accepts encoded voice or photo files with format-specific flags. [media guide](station-media.md)                                                                                                               |
+| network, teams and maps          | `contacts list --located --radio <radio>`, `contacts get <peer-key> --radio <radio>`, `friend list`, `team roster`, `map export-point <peer-key> <new-file.gpx> --radio <radio>`, `map install-pack <local.mbtiles>`. cached reads, local packs and file exports can run without a radio transmission. [contacts and map](station-contacts.md) · [team directory](station-directory.md) |
+| receiver and monitor             | `spectrum status`, `spectrum history --window 15m --json`, `spectrum watch --ndjson`, `monitor packets --limit 25`, `monitor paths`, `monitor activity`, `station diagnostics`. reported units and gaps carry through to the desktop. [receiver](spectrum.md)                                                                                                                           |
+| incident desk and broadcasts     | `incident compose 3 D01 --text "training at shelter"`, `incident list`, `incident show <id>`, `schedule list`, `schedule history <slot>`. compose produces an offline draft. scheduling uses explicit target and timer settings. [incidents](station-incidents.md) · [broadcasts](station-broadcasts.md)                                                                                |
+| settings, repeaters and recovery | `settings show --radio <radio>`, `channel list --radio <radio>`, `repeater list --radio <radio>`, `identity list`. consult the guide for permissions, expected revisions and device-specific controls. [companion](station-radio-settings.md) · [repeater](station-repeaters.md) · [identity recovery](radio-identity.md)                                                               |
+| profile transfer                 | `profile preview <donor-folder>`, `profile apply <capture-id> --digest <digest>`, `profile archive --kind messages`, `profile export <new-filename>`. the preview and export take local paths. [migration and rollback](profile-migration.md)                                                                                                                                           |
 
-## client acceptance
+## wire interface
 
-with one disposable profile, connect a fixture using the cli, send from the desktop, close both clients, receive a reply, and compare the history from each. repeat the lost-response command with its original id and count one radio handoff. race two deliberate retries and count exactly one new attempt. leave a cli following chat and verify that the desktop unread mark moves only on an explicit read. stall a subscriber until it must resync while another client receives timely updates. qualify a previous wire fixture and an unsupported major version, plus terminal-only startup on a clean install. [desktop design](desktop.md) · [verification plan](verification.md)
+the desktop main process and cli use authenticated http/json and server-sent events over a current-user named pipe on windows. the unix transport uses a user-owned socket directory. clients verify the station’s local tls identity before sending the discovery credential. the electron renderer calls a typed preload bridge. operator-selected local files, including map packs, stay on that client machine. the packaged windows preview supplies local access for one operating-system user. a network listener, remotely provisioned clients and per-user roles are future work. [local transport](../../src/main/station/localClient.ts) · [product scope](prd.md)
+
+the running station serves its [openapi 3.1 description](api/openapi.json) at `GET /v1/openapi.json` over that authenticated transport. the `x-command-results` table on `POST /v1/commands` maps each request’s `kind` to its success status and reply schema. the [wire fixtures](api/wire-fixtures.json) include a send, its acceptance, a snapshot, an error and both event types.
+
+| route                           | observable behavior                                                                                                                                                                                             |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/snapshot`              | returns the api major version, receiver and device state, a page of conversation summaries and a committed cursor. history is paged separately.                                                                 |
+| `POST /v1/commands`             | validates a typed, bounded command. chat send and retry return http 202 with an operation id, attempt and initial evidence. other command routes can return http 200 with a receipt for work still in progress. |
+| `GET /v1/operations/{id}`       | reads chat send evidence. rooms, boards, repeaters and other domains have their own operation or activity views in the schema.                                                                                  |
+| `GET /v1/events?after=<cursor>` | replays committed changes in cursor order, then follows new ones. a change identifies its entity and scope. a checkpoint can advance a radio-filtered reader past unrelated events.                             |
+
+the durable command id belongs to the station profile. identical resubmission recovers a receipt. reusing an id with different arguments can return a conflict. after an interrupted radio handoff the station preserves uncertainty about delivery. relay observations, direct acknowledgements, board-host saved receipts and complete media files are distinct evidence.
+
+### replay and backpressure
+
+treat cursors as opaque. resume a watch from the last applied id with `--after`, the `after` query parameter, or the http `Last-Event-ID` header. an expired cursor or one from another station generation returns `resync_required`; fetch a new snapshot and subscribe from its cursor. the cli reports the failure to a script. desktop clients can refresh the affected views.
+
+the server reads up to 128 committed changes from sqlite at a time. a one-slot wake-up signal tells readers to check the log again. a subscriber blocked on a socket write has a ten-second drain timeout, and subscriptions release their resources when the client leaves. [event transport](../../src/main/station/http.ts) · [bounded replay](../../src/main/station/store.ts)
+
+### script results
+
+`--json` emits one machine-readable result. `--ndjson` emits one record per line for a stream. command ids and errors go to stderr. a zero exit code may mean the station accepted a radio operation. query its receipt for the outcome. the cli checks the major api version before a station request. [cli result mapping](../../src/main/station/cliExit.ts)
+
+| exit | meaning                                            |
+| ---: | -------------------------------------------------- |
+|    0 | successful read, acceptance or normal completion   |
+|    1 | internal failure or other unclassified local error |
+|    2 | invalid arguments or input                         |
+|    3 | access denied                                      |
+|    4 | station or requested service unavailable           |
+|    5 | conflict, busy, missing entity or expired cursor   |
+|    6 | submitted command has an unknown outcome           |
+|    7 | incompatible station api or unsupported capability |
+|  130 | interrupted event watch                            |
+
+after changing a route or effect schema, run `pnpm exec vitest run src/main/station/openApi.test.ts --update` and inspect the generated json diff. the [live api test](../../src/main/station/openApi.integration.test.ts) checks fixture responses against the published schemas. [release checks](verification.md)
