@@ -3,6 +3,7 @@ import { Atom } from 'effect/reactivity';
 
 import { APP_SETTINGS_STORAGE_KEY, getAppSettingsRaw } from '../lib/appSettingsStorage';
 import { DEFAULT_APP_SETTINGS_SHARED } from '../lib/defaultAppSettings';
+import { resolveMeshcoreFloodScopePresets } from '../lib/meshcoreFloodScopePresetsStorage';
 import { parseStoredJson } from '../lib/parseStoredJson';
 
 const settings = Atom.make((get) => {
@@ -27,6 +28,7 @@ const settings = Atom.make((get) => {
 export function useMeshcordOperatorSettings() {
   const values = useAtomValue(settings);
   return {
+    meshcoreFloodScopePresets: resolveMeshcoreFloodScopePresets(values),
     meshcoreFloodScopeHashtag:
       typeof values.meshcoreFloodScopeHashtag === 'string'
         ? values.meshcoreFloodScopeHashtag
