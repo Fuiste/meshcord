@@ -5,6 +5,7 @@ import type { StationContactPage, StationContactQuery } from './stationContacts'
 import type { StationCommand } from './stationContract';
 import type { DirectoryDesktop } from './stationDirectory';
 import type { ReceiverStudy, WindowSpan } from './stationInstruments';
+import type { MonitorDesktopApi } from './stationPackets';
 import type { DesktopProfileApi } from './stationProfileDesktop';
 
 const nullable = Schema.NullOr(Schema.String);
@@ -112,6 +113,7 @@ import type { ScheduleDesktopApi } from './stationSchedules';
 
 export interface StationDesktopApi
   extends
+    MonitorDesktopApi,
     DirectoryDesktop,
     ScheduleDesktopApi,
     DesktopProfileApi,

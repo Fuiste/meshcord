@@ -13,6 +13,7 @@ import { ReceiverStudy } from './ReceiverStudy';
 import { StationBoards } from './StationBoards';
 import { StationChat } from './StationChat';
 import { StationDevices } from './StationDevices';
+import { StationMonitor } from './StationMonitor';
 import { StationNetwork } from './StationNetwork';
 import { StationSchedules } from './StationSchedules';
 
@@ -25,6 +26,7 @@ const destinations = [
   'radios',
   'profile',
   'broadcasts',
+  'monitor',
 ] as const;
 type Destination = (typeof destinations)[number];
 
@@ -317,6 +319,8 @@ function StationSession({
           run={run}
           disabled={busy || !!connection}
         />
+      ) : page === 'monitor' ? (
+        <StationMonitor api={api} profile={profile} snapshot={snapshot} />
       ) : page === 'boards' ? (
         <StationBoards
           api={api}

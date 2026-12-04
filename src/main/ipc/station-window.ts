@@ -190,6 +190,30 @@ export function registerStationWindow() {
     guard(event);
     return client.team(profile, roster, after);
   });
+  ipcMain.handle('station:packets', (event, profile: string, radio: string, before?: number) => {
+    guard(event);
+    return client.packets(profile, radio, before);
+  });
+  ipcMain.handle('station:packet', (event, profile: string, radio: string, seq: number) => {
+    guard(event);
+    return client.packet(profile, radio, seq);
+  });
+  ipcMain.handle('station:paths', (event, profile: string, radio: string) => {
+    guard(event);
+    return client.paths(profile, radio);
+  });
+  ipcMain.handle('station:diagnostics', (event, profile: string) => {
+    guard(event);
+    return client.diagnostics(profile);
+  });
+  ipcMain.handle('station:activity', (event, profile: string, before?: number) => {
+    guard(event);
+    return client.activity(profile, before);
+  });
+  ipcMain.handle('station:stop', (event, profile: string) => {
+    guard(event);
+    return client.stopStation(profile);
+  });
   ipcMain.handle('station:command', (event, profile: string, command: unknown) => {
     guard(event);
     return client.command(profile, command);
