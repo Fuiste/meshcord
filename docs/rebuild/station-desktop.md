@@ -1,0 +1,70 @@
+# use the station desktop
+
+## open a profile
+
+choose a local profile name at first launch. **open station** attaches to the running station for that profile or starts it on this computer. an empty profile opens **radios**. **explore offline** opens chat, and **import existing profile** opens the transfer screen. the next launch returns to your last profile. use **switch profile** to change it.
+
+the same profile name selects the same history in the desktop and cli. closing the desktop leaves the station available for the cli.
+
+## find a tool
+
+chat, network and map are always available from the toolbar. open **all tools** with `ctrl+shift+k` (`cmd+shift+k` on macos). type a destination and press enter. search for **friends**, **contact cards**, **team roster**, **packet inspector**, **observed paths**, **station diagnostics** or **activity log** to open that view directly. escape dismisses the picker and returns focus to its button.
+
+new profiles pin rooms, boards and spectrum. under **toolbar shortcuts**, choose the tools to pin on this profile. narrow windows keep the three primary destinations and the tool picker. your open conversation keeps its transcript position while you visit another view. `ctrl+k` searches retained messages.
+
+## inspect or restart the station
+
+**packet inspector** shows the captured bytes, path hashes and reported signal values for the selected receiver. **observed paths** counts adjacent hashes from those packets. **activity log** pages through station changes in commit order. the cli reads the same log with `meshcord monitor activity [--before <sequence>]`.
+
+![captured packet details from a simulated meshcore companion](assets/station-monitor.png)
+
+**station diagnostics** shows uptime, database version and retained record counts. **stop station…** previews pending operations before asking you to release this profile’s radios. **retry station connection** starts or reattaches to the local station after it stops. reconnect the companion in **radios** to resume reception.
+
+![station diagnostics from a disposable profile](assets/station-diagnostics.png)
+
+## connect a companion
+
+release the companion in its previous app. open **radios**, register its endpoint, then choose **connect**. the device row shows the full meshcore public key after the handshake.
+
+- for usb, choose **find serial ports**. match the port, manufacturer and serial number when available.
+- for windows bluetooth, choose **scan for companions**. select the name and address. choose **pair with windows** for a new device, finish the windows prompt, then add the paired companion.
+- for tcp, enter the companion’s host and port.
+
+## bring in existing data
+
+![profile import preview with radio attribution and record counts](assets/station-profile.png)
+
+1. close the source cascadia or meshcord app. in **profile**, choose **choose source folder** and select the folder containing `mesh-client.db`.
+2. review the counts, radio identities and warnings. **cancel preview** returns to the profile. **import into** applies the reviewed capture to the named station.
+3. check the added, unchanged and conflict counts. open **chat** for attributed history, or use **source archive** to inspect preserved rows by type. channels whose original key cannot be verified stay read-only. imported pending sends require operator action.
+4. choose **export profile** to save a consistent sqlite snapshot to a new file. the receipt includes its size and sha-256 digest. keep this file somewhere private.
+
+## use a room
+
+![room membership, target key and current role](assets/station-rooms.png)
+
+open **rooms** and choose the radio and room host. verify the full host public key. enter a password, or leave it blank for a host that grants guest access. **join room** waits for the host’s receipt. a rejected login leaves the password field empty; enter it again to retry.
+
+the host grants read-only, read-and-write or administrator access. **open room chat** opens the shared transcript. you can keep a draft while reading as a guest. **leave room** ends the session. previously opened room history remains available offline. the desktop retains the operation id so its receipt can be checked after reopening the host.
+
+the cli uses `room list`, `room login <host-key>`, `room leave <host-key>` and `room operation <operation-id>`. select the receiver with `--radio <radio-key>`. supply a password on standard input with `--password-stdin`. passwords do not enter the command journal.
+
+choose **remember and rejoin on this computer** to save a successful login under your windows account. after reconnecting the same radio, meshcord requests a fresh grant from that room. **forget saved password** removes the saved login. **leave** ends the active membership. the cli equivalents are `room login --remember`, `room login --saved` and `room forget`, each followed by the host key. [windows user data protection](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata)
+
+## move around chat
+
+in a channel, **scope** selects where the next message may flood. leave the field blank for the companion’s saved default, enter a region such as `#valley`, or select `unscoped`. the desktop remembers your choice for that conversation. the terminal uses `chat send <conversation> --text "check in" --scope "#valley"`. an explicit re-send retains the original message’s scope.
+
+the station serializes the temporary scope, transmission and return to the radio default. if the connection drops during restoration, the next connection repairs the temporary override before accepting work. named regions require companion protocol v8 or newer. explicit unscoped sends require v12 or newer. firmware can still reject a supported command. [companion command implementation](https://github.com/meshcore-dev/MeshCore/blob/main/examples/companion_radio/MyMesh.cpp) · [scope recovery fixture](../../src/main/station/channelScope.integration.test.ts)
+
+open **broadcasts** to edit recurring messages or send one saved slot now. [scheduled broadcasts](station-broadcasts.md)
+
+use **search** or `ctrl+k` (`cmd+k` on macos) to search a radio’s retained messages. opening a match shows the message in context. **newest** returns to the live timeline. unread badges clear when the focused conversation reaches its latest message. after an outbound channel message hears no repeats, its delivery controls let you explicitly resend.
+
+**appearance** previews a theme, text size, spacing, timestamp format and sidebar width. save the changes for the current profile, or cancel the preview. settings include reduced motion and a high-contrast theme.
+
+channels, direct messages and rooms each have a collapsible group for their radio. a collapsed badge shows the total unread across that group, including conversations beyond the currently loaded page. **mute conversation** excludes its messages from that total and from desktop alerts. the conversation keeps its own unread count. the cli shares this setting through `chat mute <id>` and `chat unmute <id>`.
+
+desktop notifications are off initially. enable them in **profile → desktop notifications**. the default toast shows an unread count. enable previews to include the conversation and message text. clicking a notification opens that message in context. choose **newest messages** to return to the live timeline.
+
+valid mecp drill reports stay silent while still appearing in chat and incidents. ordinary messages containing the text `d01` use your usual notification preferences.
