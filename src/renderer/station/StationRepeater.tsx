@@ -27,6 +27,18 @@ const statsFields: Record<string, string> = {
   n_direct_dups: 'duplicate direct packets',
 };
 function Readings({ result }: { result: Record<string, unknown> }) {
+  if (Array.isArray(result.regions)) {
+    const names = result.regions.filter((name): name is string => typeof name === 'string');
+    return names.length ? (
+      <ul aria-label="observed public regions">
+        {names.map((name) => (
+          <li key={name}>{name}</li>
+        ))}
+      </ul>
+    ) : (
+      <p>the repeater reported no public regions</p>
+    );
+  }
   if (result.route) {
     const route = object(result.route);
     return (
@@ -219,6 +231,7 @@ export function StationRepeater({
       {error && <p role="alert">{error}</p>}
       <fieldset disabled={pending || !connected}>
         <legend>access</legend>
+        <button onClick={() => void submit('repeater.regions')}>query public regions</button>
         <label>
           repeater password
           <input

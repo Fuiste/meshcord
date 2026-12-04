@@ -1,9 +1,9 @@
 import { Schema } from 'effect';
 
-const id = Schema.NonEmptyString.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/));
+const id = Schema.NonEmptyString.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/u));
 const common = {
   command_id: id,
-  radio_id: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+  radio_id: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)),
   allow_cleartext: Schema.Boolean,
 };
 export const MediaPublish = Schema.Struct({
@@ -36,8 +36,8 @@ export const MediaArtifact = Schema.Struct({
   caption: Schema.String,
   packets: Schema.Int,
   received: Schema.Int,
-  created_at: Schema.Number,
-  serve_until: Schema.Number,
+  created_at: Schema.Finite,
+  serve_until: Schema.Finite,
   status: Schema.Literals(['available', 'announced', 'fetching', 'ambiguous']),
   allow_cleartext: Schema.Boolean,
 });

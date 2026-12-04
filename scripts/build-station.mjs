@@ -3,6 +3,7 @@ import { stageStationLevel } from './stage-station-level.mjs';
 import { build } from 'esbuild';
 import { bundleNotices, stageStationSerial } from './stage-station-serial.mjs';
 
+const stationOutput = 'dist-electron/station';
 const { metafile } = await build({
   metafile: true,
   entryPoints: {
@@ -14,14 +15,14 @@ const { metafile } = await build({
   format: 'cjs',
   bundle: true,
   minify: true,
-  outdir: 'dist-electron/station',
+  outdir: stationOutput,
   outExtension: { '.js': '.cjs' },
   external: ['serialport', 'classic-level'],
 });
 await Promise.all([
   bundleNotices(stationOutput, metafile),
-  stageStationSerial('dist-electron/station'),
-  stageStationLevel('dist-electron/station'),
+  stageStationSerial(stationOutput),
+  stageStationLevel(stationOutput),
 ]);
 
-await stageStationBle('dist-electron/station');
+await stageStationBle(stationOutput);

@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 
-const key = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
-const id = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/));
+const key = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u));
+const id = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/u));
 const revision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 const slot = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 12 }));
 const flag = Schema.Boolean;
@@ -29,7 +29,7 @@ export const BroadcastDefinition = Schema.Struct({
     timeOfDayMin: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1439 })),
     weekday: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 }))),
     dayOfMonth: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 31 }))),
-    anchorYmd: Schema.optional(Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/))),
+    anchorYmd: Schema.optional(Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u))),
   }),
   targets: Schema.Array(BroadcastTarget).check(Schema.isMinLength(1), Schema.isMaxLength(8)),
 });
@@ -52,7 +52,7 @@ const Slot = Schema.Struct({
   slot,
   revision,
   definition: Schema.NullOr(BroadcastDefinition),
-  next_due: Schema.NullOr(Schema.Number),
+  next_due: Schema.NullOr(Schema.Finite),
 });
 export const ScheduleList = Schema.Struct({
   enabled: flag,
@@ -73,9 +73,9 @@ export const ScheduleHistory = Schema.Struct({
       id: Schema.String,
       slot,
       source: Schema.Literals(['timer', 'manual']),
-      due: Schema.NullOr(Schema.Number),
-      started: Schema.Number,
-      finished: Schema.NullOr(Schema.Number),
+      due: Schema.NullOr(Schema.Finite),
+      started: Schema.Finite,
+      finished: Schema.NullOr(Schema.Finite),
       state: Schema.String,
       targets: Schema.Array(
         Schema.Struct({

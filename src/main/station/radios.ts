@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { Effect, Exit, Scope, Semaphore } from 'effect';
 
+import { scopeRecovery } from './channelScope';
 import { asFailure, StationFailure, stationIO } from './failure';
 import { startInstrument } from './instrumentCollector';
 import { authenticatedMediaFetch, makeMediaReceiver } from './mediaService';
@@ -36,6 +37,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
   changed: () => void,
   profileDirectory: string,
 ) {
+  const scopeGuard = scopeRecovery(profileDirectory);
   const stationScope = yield* Effect.scope;
   const acquireClaims = radioClaims(profileDirectory);
   const admission = yield* Semaphore.make(1);
@@ -148,6 +150,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     const open = Effect.gen(function* () {
       const claimIdentity = yield* acquireClaims(device);
       const handlers: MeshcoreHandlers = {
+        onScopeOverride: scopeGuard.mark,
         onRotationGuard: (radio, slot, guarded) => store.rotationGuard(radio, slot, guarded),
         onUnassignedData: async (event) => {
           await store.saveUnassignedChannel({
@@ -203,6 +206,8 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
       const transport = companion(device, handlers);
       const session = yield* transport.pipe(Effect.mapError(asFailure));
       yield* claimIdentity(session.radioId);
+      if (yield* stationIO(() => scopeGuard.pending(session.radioId)))
+        yield* stationIO(() => session.restoreChannelScope());
       if (live.has(session.radioId))
         return yield* new StationFailure({
           code: 'conflict',

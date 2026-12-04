@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 
-const nullableNumber = Schema.NullOr(Schema.Number);
-export const MapBounds = Schema.Tuple([Schema.Number, Schema.Number, Schema.Number, Schema.Number]);
+const nullableNumber = Schema.NullOr(Schema.Finite);
+export const MapBounds = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite, Schema.Finite]);
 export type MapBounds = typeof MapBounds.Type;
 export const StationContactQuery = Schema.Struct({
   search: Schema.optional(Schema.String.check(Schema.isMaxLength(128))),
@@ -27,7 +27,7 @@ export const StationContactPage = Schema.Struct({
       longitude: nullableNumber,
       conversation_id: Schema.NullOr(Schema.String),
       last_advert_seconds: Schema.Int,
-      updated_at: Schema.Number,
+      updated_at: Schema.Finite,
       active: Schema.Boolean,
     }),
   ),

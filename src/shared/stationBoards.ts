@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 
-const id = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/));
-const key = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
+const id = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/u));
+const key = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u));
 const host = { command_id: id, radio_id: key, host_key: key };
 const title = Schema.NonEmptyString.check(Schema.isMaxLength(128));
 const section = Schema.Literals(['discussion', 'bulletin']);

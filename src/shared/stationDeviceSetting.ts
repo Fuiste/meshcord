@@ -2,7 +2,7 @@ import { Schema } from 'effect';
 
 import { getMeshcoreCompanionSetting } from './meshcoreDeviceDescriptors';
 
-export const DeviceKey = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9.]{0,31}$/));
+export const DeviceKey = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9.]{0,31}$/u));
 export const DeviceValue = Schema.Struct({
   radio_id: Schema.String,
   key: DeviceKey,
