@@ -3,7 +3,9 @@ import { Schema } from 'effect';
 import type { MediaDesktopApi } from './meshcordMedia/station';
 import type { StationContactPage, StationContactQuery } from './stationContacts';
 import type { StationCommand } from './stationContract';
+import type { DirectoryDesktop } from './stationDirectory';
 import type { ReceiverStudy, WindowSpan } from './stationInstruments';
+import type { MonitorDesktopApi } from './stationPackets';
 import type { DesktopProfileApi } from './stationProfileDesktop';
 
 const nullable = Schema.NullOr(Schema.String);
@@ -110,7 +112,13 @@ export type StationSearchHit = (typeof StationSearchResults.Type.messages)[numbe
 import type { ScheduleDesktopApi } from './stationSchedules';
 
 export interface StationDesktopApi
-  extends ScheduleDesktopApi, DesktopProfileApi, BoardDesktopApi, MediaDesktopApi {
+  extends
+    MonitorDesktopApi,
+    DirectoryDesktop,
+    ScheduleDesktopApi,
+    DesktopProfileApi,
+    BoardDesktopApi,
+    MediaDesktopApi {
   conversation(profile: string, id: string): Promise<typeof StationConversationRow.Type>;
   search(
     profile: string,

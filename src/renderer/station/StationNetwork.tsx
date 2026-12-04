@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 
 import type { DesktopContact, MapBounds, StationContactPage } from '../../shared/stationContacts';
 import type { StationDesktopApi, StationDesktopSnapshot } from '../../shared/stationDesktop';
+import { StationPeople } from './StationPeople';
 
 const MapPlot = lazy(() => import('./StationMapPlot'));
 const peerTypes: Record<number, string> = {
@@ -38,6 +39,7 @@ const fail = (error: unknown) =>
     : 'directory request failed';
 const title = (peer: DesktopContact) => peer.name || peer.public_key.slice(0, 12);
 interface Props {
+  initialTab?: 'contacts' | 'friends' | 'cards' | 'roster';
   api: StationDesktopApi;
   profile: string;
   snapshot: StationDesktopSnapshot;
@@ -52,6 +54,7 @@ export function StationNetwork({
   snapshot,
   radioId,
   mode,
+  initialTab = 'contacts',
   onOpenConversation,
 }: Props) {
   const radios = useMemo(() => {
@@ -63,6 +66,7 @@ export function StationNetwork({
     return [...all].map(([id, name]) => ({ id, name }));
   }, [snapshot]);
   const [choice, setChoice] = useState('');
+  const [tab, setTab] = useState(initialTab);
   const active = [choice, radioId, radios[0]?.id].find((id) => radios.some((r) => r.id === id));
   const connected = snapshot.radios.some((r) => r.radio_id === active);
   return (
@@ -93,7 +97,32 @@ export function StationNetwork({
           </select>
         </label>
       </header>
-      {active ? (
+      {mode === 'network' && (
+        <nav aria-label="network sections" className="network-sections">
+          {(['contacts', 'friends', 'cards', 'roster'] as const).map((item) => (
+            <button
+              key={item}
+              aria-pressed={tab === item}
+              onClick={() => {
+                setTab(item);
+              }}
+            >
+              {item === 'cards' ? 'contact cards' : item}
+            </button>
+          ))}
+        </nav>
+      )}
+      {mode === 'network' && tab !== 'contacts' ? (
+        <StationPeople
+          key={profile + (active ?? '') + tab}
+          api={api}
+          profile={profile}
+          radio={active}
+          tab={tab}
+          revision={snapshot.cursor}
+          openThread={onOpenConversation}
+        />
+      ) : active ? (
         <Directory
           key={profile + active + mode}
           {...{ api, profile, mode, onOpenConversation, connected }}

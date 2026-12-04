@@ -27,6 +27,15 @@ contextBridge.exposeInMainWorld('station', {
     ipcRenderer.invoke('station:broadcast-targets', profile, radio, after),
   scheduleHistory: (profile, slot) =>
     ipcRenderer.invoke('station:broadcast-history', profile, slot),
+  friends: (profile, radio, after) => ipcRenderer.invoke('station:friends', profile, radio, after),
+  team: (profile, roster, after) => ipcRenderer.invoke('station:team', profile, roster, after),
+  packets: (profile, radio, before) =>
+    ipcRenderer.invoke('station:packets', profile, radio, before),
+  packet: (profile, radio, seq) => ipcRenderer.invoke('station:packet', profile, radio, seq),
+  paths: (profile, radio) => ipcRenderer.invoke('station:paths', profile, radio),
+  diagnostics: (profile) => ipcRenderer.invoke('station:diagnostics', profile),
+  activity: (profile, before) => ipcRenderer.invoke('station:activity', profile, before),
+  stopStation: (profile) => ipcRenderer.invoke('station:stop', profile),
   open: (profile) => ipcRenderer.invoke('station:open', profile),
   ports: (profile) => ipcRenderer.invoke('station:ports', profile),
   study: (profile, radio, span, before) =>

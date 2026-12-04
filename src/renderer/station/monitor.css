@@ -1,0 +1,95 @@
+.station-monitor {
+  overflow: auto;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  color: var(--ink);
+  min-width: 0;
+}
+.station-monitor header,
+.monitor-controls,
+.monitor-pages,
+.monitor-controls nav {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+.station-monitor header,
+.monitor-controls {
+  justify-content: space-between;
+}
+.station-monitor h1 {
+  margin: 0 0 0.4rem;
+}
+.station-monitor h2 {
+  margin: 1.7rem 0 0.45rem;
+  font-size: 1.18rem;
+}
+.monitor-caption {
+  color: var(--muted);
+  margin: 0.2rem 0 1rem;
+}
+.station-monitor button,
+.station-monitor select {
+  border: 1px solid var(--rule);
+  border-radius: 0.45rem;
+  padding: 0.4rem 0.65rem;
+  color: inherit;
+  background: var(--row);
+}
+.station-monitor button[aria-pressed='true'],
+.station-monitor tr[aria-current='true'] button {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.monitor-table {
+  overflow-x: auto;
+}
+.monitor-table table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.monitor-table td,
+.monitor-table th,
+.monitor-edges li,
+.station-monitor dl > div {
+  border-bottom: 1px solid var(--rule);
+  padding: 0.45rem 0.4rem;
+}
+.monitor-table th {
+  color: var(--muted);
+  font-weight: 500;
+}
+.monitor-pages {
+  margin: 0.75rem 0;
+}
+.station-monitor pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 1rem;
+  background: var(--row);
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+}
+.monitor-edges {
+  list-style: none;
+  padding: 0;
+}
+.monitor-edges li,
+.station-monitor dl > div {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.monitor-edges meter {
+  flex: 1;
+  max-width: 24rem;
+}
+.station-monitor dl {
+  max-width: 32rem;
+}
+.station-monitor dd {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
