@@ -45,3 +45,7 @@ rows with unknown receiver ownership, including collisions between folded legacy
 export produces one self-contained sqlite backup of the running station, checks its integrity, and returns a sha256 and byte count. choose a new filename on a local filesystem with hard-link support. existing destinations are protected. restrict access to the backup because it contains chat, coordinates, boards, cached media, and device settings.
 
 to rehearse recovery, create a separate empty station profile, stop its server, and place the verified export there as `station.sqlite`. open it with a compatible meshcord version. check sample conversations, pending operations and board caches before connecting any radio. keep the original cascadia directory for rollback to its original application.
+
+the packaged 1.1.1 rollback fixture created a channel conversation and draft through the old desktop, made a backup, then imported five records through the rebuilt cli. it verified the donor database digest, reopened the backup in 1.1.1, and read both the original conversation and the unsent draft. the rebuild had zero registered radios throughout. [repeat the fixture](../../scripts/check-station-rollback.mjs)
+
+saved room passwords use windows user encryption and stay outside the database export. after restoring into another profile, open the room and enter its password again.
