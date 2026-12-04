@@ -54,6 +54,14 @@ describe('devElectronApiStub', () => {
     expect(typeof api.onGattDisconnected(() => {})).toBe('function');
   });
 
+  it('supports the desktop session deep-link subscription across mount and cleanup', () => {
+    installDevElectronApiStubIfNeeded();
+    const receive = vi.fn();
+    const unsubscribe = window.electronAPI.deepLink.onOpenUrl(receive);
+    unsubscribe();
+    expect(receive).not.toHaveBeenCalled();
+  });
+
   it('cancels native file-transfer pickers in browser development', async () => {
     const api = createDevElectronApiStub();
     await expect(api.reticulum.rncp.showSaveDirectoryDialog()).resolves.toEqual({
