@@ -70,7 +70,13 @@ export function HeardRepeaterList({
                       </strong>
                       {relay.prefix && <code>{relay.prefix}</code>}
                     </span>
-                    <span aria-label={String(relay.captures) + ' captures'}>{relay.captures}×</span>
+                    <span
+                      aria-label={
+                        String(relay.captures) + (relay.captures === 1 ? ' capture' : ' captures')
+                      }
+                    >
+                      {relay.captures}×
+                    </span>
                   </li>
                 ))}
               </ul>

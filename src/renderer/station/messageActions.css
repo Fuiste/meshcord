@@ -257,6 +257,10 @@
   color: var(--muted);
   font-size: 0.78rem;
 }
+.station-heard-relays li > :last-child {
+  flex: none;
+  white-space: nowrap;
+}
 .station-heard-relays code {
   margin-inline-start: 0.35rem;
 }
