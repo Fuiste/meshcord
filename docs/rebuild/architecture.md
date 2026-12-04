@@ -20,6 +20,8 @@ on the starting revision the meshcord shell renders its own workspace. its compa
 
 ## code ownership
 
+the table describes responsibilities. today, the wire types live in `src/shared`, and the headless services, meshcore driver and platform adapters live together in `src/main/station`. the desktop renderer lives in `src/renderer/station`. follow the [maintainer guide](maintaining.md) to find the implementation and the [import checks](../../src/architecture/stationBoundaries.test.ts) to see which dependencies each process may load.
+
 | proposed package    | owns                                                                                                                   | dependency rule                                                                |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `domain`            | ids, capabilities, attempt transitions, board receipt matching, media states, pure packet transformations              | pure typescript and effect schema. no electron, os handles or storage          |
@@ -44,7 +46,7 @@ profiles in one station home share an ownership directory. connection first clai
 - acquire one os/profile lock per server and an exclusive device handle per companion. after opening, verify the full radio key against the requested identity before releasing queued work. increment a connection generation after reconnect to reject stale callbacks.
 - provide server-side enumeration, stable device descriptions, pairing challenges, explicit disconnect, and cancellation. usb needs a native headless transport. the existing bluetooth helper can bridge the migration behind a narrow adapter; qualify a minimal replacement against the same hardware. opening the ui never opens a second radio handle.
 - use one writer per device. serialize commands that expect indistinguishable replies; continue dispatching asynchronous frames while a board awaits a host receipt. send media in bounded bursts with room for chat and control traffic. suspend polling around exclusive maintenance. apply queue bounds; expose saturation and mark an interrupted observation incomplete.
-- check board enrollment by full host key, verify radio2 media routing before payload transfer, and preserve the dm media privacy notice. keep relay observation, companion acceptance, recipient acknowledgement and host storage receipt distinct. [companion protocol](https://docs.meshcore.io/companion_protocol/) · [reply correlation](../../src/renderer/lib/meshcoreCompanionRequestQueue.ts) · [verified media route](../../src/renderer/lib/meshcordMedia/route.ts)
+- check board enrollment by full host key, verify radio2 media routing before payload transfer, and preserve the dm media privacy notice. keep relay observation, companion acceptance, recipient acknowledgement and host storage receipt distinct. [companion protocol](https://docs.meshcore.io/companion_protocol/) · [station command lane](../../src/main/station/meshcoreByteLink.ts) · [station media driver](../../src/main/station/meshcoreMedia.ts)
 
 ## durable state and data flow
 

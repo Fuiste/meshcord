@@ -6,6 +6,8 @@ use the [product requirements](./prd.md) to trace each workflow to a test. the [
 
 ## recorded checks
 
+- at 200% zoom, the standalone desktop fixture used only the keyboard to preview all four appearance presets, save high contrast and reduced motion, return focus to the opener, and send a chat message. the 1,280, 780 and 390 windows dip widths yielded 640, 390 and 195 css pixels. at the narrowest width the composer retained 148 css pixels and the appearance dialog fit without horizontal scrolling. high-contrast text measured 20.03:1 and focused controls had a two-pixel outline. screen-reader speech still needs a manual check.
+- regenerate the thirteen operator screenshots with `node scripts/capture-station-docs.mjs`. the command builds the desktop, runs the simulated companion workflow and copies the captures into `docs/rebuild/assets`. add `--output <directory>` to review them elsewhere. [capture script](../../scripts/capture-station-docs.mjs)
 - the [packaged desktop benchmark](station-desktop-measurements.md) records selection-to-paint and inbound-commit-to-paint on a 100,000-message history during idle reception and an active media transfer. the [worker measurements](station-worker-measurements.md) isolate the cost of indexed sqlite reads and commits.
 - the [rollback rehearsal](profile-migration.md#backup-and-rollback) imported a disposable 1.1.1 profile and reopened its backup in the previous packaged desktop with its channel history and unsent draft intact.
 - the [windows packaging check](windows-package.md) exercises the actual native bindings, independent cli and station after the desktop exits. use a freshly built installer for the candidate being distributed.

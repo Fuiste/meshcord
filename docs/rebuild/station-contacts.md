@@ -9,10 +9,15 @@ connect a companion, then run `meshcord contacts list`. add `--radio <full-key>`
 ```sh
 meshcord contacts refresh --radio <radio-key>
 meshcord contacts get <peer-key> --radio <radio-key>
+meshcord contacts permission <peer-key> location allow --radio <radio-key> --expect <flags>
 meshcord chat open-direct <peer-key> --radio <radio-key> --json
 meshcord chat send <conversation-id> --radio <radio-key> --text "hello"
 meshcord operation get <operation-id>
 ```
+
+in **network → contacts**, select the contact and open **contact permissions**. each grant controls a single permission on that radio. the choices are basic telemetry, location, environment and remote cli access. location and environment grants take effect under the companion's telemetry sharing policy. granting remote cli allows this peer to issue supported commands to the companion.
+
+the cli takes the current numeric `flags` from `contacts get` (0–255). the station checks the full contact key, changes one bit and reads the flags back. if the flags changed elsewhere, refresh and review the current state before trying again. [companion protocol implementation](https://github.com/meshcore-dev/MeshCore/blob/companion-v1.19.0/examples/companion_radio/MyMesh.cpp)
 
 connecting or refreshing reads the companion's complete address book. a direct conversation belongs to one receiving radio and one full peer key. the station retains a frame that carries only a six-byte address prefix until one contact in that radio's verified inventory matches it. an ambiguous frame stays in the unresolved inbox. a later refresh can associate it with its original message id. signed room traffic retains the reported short author identifier.
 
