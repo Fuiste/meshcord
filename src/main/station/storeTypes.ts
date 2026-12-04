@@ -132,6 +132,7 @@ export interface StationEvent {
     | 'conversation.updated'
     | 'message.created'
     | 'operation.updated'
+    | 'directory.updated'
     | 'station.updated'
     | 'board.updated'
     | 'media.updated'

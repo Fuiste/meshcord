@@ -4,6 +4,7 @@ import { bleDeviceSchema } from './bleDeviceSchema';
 import { boardSchema } from './boardSchema';
 import { channelEvidenceSchema } from './channelEvidence';
 import { contactsSchema } from './contactsSchema';
+import { directorySchema } from './directoryBook';
 import { instrumentSchema } from './instrumentStore';
 import { mediaSchema } from './mediaSchema';
 import { packetSchema } from './packetStore';
@@ -71,12 +72,12 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  if (schema?.user_version === 14) return;
+  if (schema?.user_version === 15) return;
   if (
     !schema ||
     typeof schema.user_version !== 'number' ||
     schema.user_version < 0 ||
-    schema.user_version > 13
+    schema.user_version > 14
   )
     throw new Error('Unsupported station database version');
   db.exec('BEGIN IMMEDIATE');
@@ -128,6 +129,7 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     if (schema.user_version < 12) db.exec(packetSchema);
     if (schema.user_version < 13) db.exec(channelEvidenceSchema);
     if (schema.user_version < 14) db.exec(scheduleSchema);
+    if (schema.user_version < 15) db.exec(directorySchema);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

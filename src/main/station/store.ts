@@ -5,6 +5,7 @@ import { MS_PER_MINUTE } from '../../shared/timeConstants';
 import { makeBoardStore } from './boardStore';
 import { makeChannelEvidence } from './channelEvidence';
 import { makeContactStore } from './contactStore';
+import { directoryBook } from './directoryBook';
 import { makeDirectReceipts } from './directReceipts';
 import { makeInstrumentStore } from './instrumentStore';
 import { makeMediaStore } from './mediaStore';
@@ -844,6 +845,13 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       transaction,
       notify: (id) => {
         change('station.updated', null, null, id);
+      },
+    }),
+    ...directoryBook({
+      sql,
+      transaction,
+      change: (radio, id) => {
+        change('directory.updated', radio, null, id);
       },
     }),
     ...boards,

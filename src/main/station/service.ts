@@ -62,6 +62,15 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
     request: StationCommand,
   ): Effect.fn.Return<unknown, StationFailure> {
     switch (request.kind) {
+      case 'friend.set':
+      case 'team.save':
+      case 'team.link':
+      case 'team.unlink':
+      case 'team.remove': {
+        const result = yield* stationIO(() => store.directoryCommand(request));
+        changed();
+        return result;
+      }
       case 'schedule.master':
       case 'schedule.save':
       case 'schedule.clear':

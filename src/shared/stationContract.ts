@@ -3,6 +3,7 @@ import { Option, Schema } from 'effect';
 import { MediaFetch, MediaPublish } from './meshcordMedia/station';
 import { BluetoothAddress } from './stationBluetooth';
 import { BoardCommand } from './stationBoards';
+import { DirectoryCommand } from './stationDirectory';
 import { ProfileApply } from './stationMigration';
 import { RoomCommand } from './stationRooms';
 import { ScheduleCommand } from './stationSchedules';
@@ -40,6 +41,7 @@ export const StationCommand = Schema.Union([
   RoomCommand,
   SettingsCommand,
   ScheduleCommand,
+  DirectoryCommand,
   BoardCommand,
   ProfileApply,
   StationSend,

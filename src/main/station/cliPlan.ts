@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 
 import type { StationCommand } from '../../shared/stationContract';
 import { boardUsage, planBoard } from './boardCli';
+import { directoryUsage, planDirectory } from './directoryCli';
 import { type MediaFilePlan, mediaUsage, planMedia } from './mediaCli';
 import { validProfileName } from './profile';
 import { planSchedule, type ScheduleFilePlan, scheduleUsage } from './scheduleCli';
@@ -11,6 +12,10 @@ const options = {
   'password-stdin': { type: 'boolean' },
   expect: { type: 'string' },
   'key-file': { type: 'string' },
+  revision: { type: 'string' },
+  role: { type: 'string' },
+  self: { type: 'boolean' },
+  'on-roster': { type: 'boolean' },
   profile: { type: 'string', default: 'default' },
   digest: { type: 'string' },
   window: { type: 'string' },
@@ -88,6 +93,7 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord room operation <id>                 inspect the room server's login or logout outcome
 ${settingsUsage}
 ${scheduleUsage}
+${directoryUsage}
   meshcord chat list                          list conversations and unread counts
   meshcord chat history <conversation>         read a page without marking it read
   meshcord chat search <phrase>                search message text and senders
@@ -158,6 +164,8 @@ export function planCli(args: string[], newId: () => string) {
     if (area === 'settings' || area === 'channel')
       return planSettings(area, verb, positionals.slice(2), values, commandId);
     if (area === 'schedule') return planSchedule(verb, positionals.slice(2), values, commandId);
+    if (area === 'friend' || area === 'team')
+      return planDirectory(area, verb, positionals.slice(2), values, commandId);
     if (area === 'media') return planMedia(verb, positionals.slice(2), values, commandId);
     if (area === 'board') return planBoard(verb, positionals.slice(2), values, commandId);
     const command = verb ? area + ' ' + verb : area;
