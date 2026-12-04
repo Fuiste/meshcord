@@ -24,6 +24,7 @@ export function ConversationDirectory({
   run,
   openRadios,
   openBoards,
+  addChannel,
 }: {
   profile: string;
   snapshot: StationDesktopSnapshot;
@@ -35,6 +36,7 @@ export function ConversationDirectory({
   run: RunCommand;
   openRadios: () => void;
   openBoards: () => void;
+  addChannel: (radio: string) => void;
 }) {
   const [filter, setFilter] = useState('');
   const key = 'meshcord.station.directory.' + profile;
@@ -59,11 +61,14 @@ export function ConversationDirectory({
     setCollapsed(state);
   };
   const choice = radioChoices(snapshot);
+  const connected = new Set(snapshot.radios.map((radio) => radio.radio_id));
   const primaryDevice = snapshot.devices.find(
     (device) => device.device_id === snapshot.radios[0]?.device_id,
   );
   const collected = new Map<string, Map<Group, Row[]>>();
   const term = filter.trim().toLowerCase();
+  if (!term)
+    for (const radio of snapshot.radios) collected.set(radio.radio_id, new Map([['channels', []]]));
   for (const row of rows) {
     if (term && !row.name.toLowerCase().includes(term)) continue;
     const host = collected.get(row.radio_id) ?? new Map<Group, Row[]>();
@@ -112,22 +117,43 @@ export function ConversationDirectory({
                     )?.unread_count ?? list.reduce((s, c) => s + (c.muted ? 0 : c.unread_count), 0);
                   return (
                     <div key={id}>
-                      <button
-                        className="station-folder"
-                        aria-expanded={!folded}
-                        aria-label={
-                          names[kind] + (folded && total ? ', ' + String(total) + ' unread' : '')
-                        }
-                        onClick={() => {
-                          toggle(id);
-                        }}
-                      >
-                        <span aria-hidden className="station-disclosure">
-                          <StationIcon name="chevron" />
-                        </span>
-                        {names[kind]}
-                        {folded && total > 0 && <b className="station-count">{total}</b>}
-                      </button>
+                      <div className="station-folder-actions">
+                        <button
+                          className="station-folder"
+                          aria-expanded={!folded}
+                          aria-label={
+                            names[kind] + (folded && total ? ', ' + String(total) + ' unread' : '')
+                          }
+                          onClick={() => {
+                            toggle(id);
+                          }}
+                        >
+                          <span aria-hidden className="station-disclosure">
+                            <StationIcon name="chevron" />
+                          </span>
+                          {names[kind]}
+                          {folded && total > 0 && <b className="station-count">{total}</b>}
+                        </button>
+                        {kind === 'channels' && (
+                          <button
+                            type="button"
+                            className="station-icon-button"
+                            aria-label={'add channel on ' + (choice.get(radio) ?? radio)}
+                            title={
+                              connected.has(radio)
+                                ? 'add channel'
+                                : 'connect this radio to add a channel'
+                            }
+                            disabled={busy || !connected.has(radio)}
+                            onClick={() => {
+                              if (folded) toggle(id);
+                              addChannel(radio);
+                            }}
+                          >
+                            <StationIcon name="add" />
+                          </button>
+                        )}
+                      </div>
                       {!folded &&
                         list.map((row) => (
                           <div
@@ -186,7 +212,7 @@ export function ConversationDirectory({
             </section>
           ))}
         </div>
-        {!rows.length && (
+        {!rows.length && !snapshot.radios.length && (
           <p className="station-caption">connect a companion to load its channels.</p>
         )}
         {!!rows.length && !collected.size && (

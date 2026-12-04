@@ -7,6 +7,7 @@ export async function verifyStationSettings(
   station: Page,
   command: (...args: string[]) => Promise<unknown>,
   capture: (name: string) => Promise<void>,
+  receiveChannel: (slot: number, text: string) => void,
 ) {
   await openStationTool(station, 'radios');
   const transports = station.getByRole('group', { name: 'connection method' });
@@ -95,4 +96,41 @@ export async function verifyStationSettings(
   await detail.getByRole('button', { name: 'allow location telemetry' }).click();
   await expect(detail.getByRole('button', { name: 'deny location telemetry' })).toBeVisible();
   await detail.getByRole('button', { name: 'close details' }).click();
+  await station.getByRole('button', { name: 'chat', exact: true }).click();
+  const folder = station.getByRole('button', { name: /^channels(?:,|$)/ });
+  const add = station.getByRole('button', { name: /^add channel on / });
+  if ((await folder.getAttribute('aria-expanded')) === 'true') await folder.click();
+  await add.click();
+  const addDialog = station.getByRole('dialog', { name: 'add channel' });
+  await addDialog.getByLabel('hashtag name').fill('#summit-check');
+  await addDialog.getByRole('button', { name: 'add channel' }).click();
+  await expect(addDialog).toHaveCount(0);
+  if ((await folder.getAttribute('aria-expanded')) === 'false') await folder.click();
+  await station.getByRole('button', { name: '#summit-check', exact: true }).click();
+  const settings = (await command('channel', 'list')) as RadioSettings;
+  const slot = settings.channels.find((entry) => entry.name === '#summit-check')!;
+  receiveChannel(slot.slot, 'Juniper: summit archive check');
+  const history = station.getByRole('region', { name: 'message history' });
+  await expect(history.getByText('summit archive check', { exact: true })).toBeVisible();
+  const remove = station.getByRole('button', { name: 'remove channel from radio' });
+  await remove.click();
+  const removeDialog = station.getByRole('dialog', { name: 'remove channel' });
+  await expect(removeDialog.getByText('#summit-check', { exact: true })).toBeVisible();
+  await removeDialog.getByRole('button', { name: 'cancel' }).click();
+  await expect(remove).toBeFocused();
+  await remove.click();
+  await removeDialog.getByRole('button', { name: 'remove channel' }).click();
+  await expect(removeDialog).toHaveCount(0);
+  await expect(
+    station.getByText('archived conversation · read only', { exact: true }),
+  ).toBeVisible();
+  await expect(history.getByText('summit archive check', { exact: true })).toBeVisible();
+  await expect(remove).toHaveCount(0);
+  expect(
+    ((await command('channel', 'list')) as RadioSettings).channels.some(
+      (c) => c.slot === slot.slot,
+    ),
+  ).toBe(false);
+  await station.getByRole('button', { name: 'Zulu', exact: true }).click();
+  await expect(remove).toHaveCount(0);
 }

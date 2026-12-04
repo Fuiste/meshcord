@@ -7,6 +7,8 @@ import type {
   StationSearchHit,
 } from '../../shared/stationDesktop';
 import { AppearanceControl } from './AppearanceControl';
+import { ChatChannelDialog } from './ChatChannelDialog';
+import type { ChatChannelTarget } from './chatChannelSlot';
 import { ConversationDirectory } from './ConversationDirectory';
 import { MessageSearch } from './MessageSearch';
 import { notificationChanges, notificationPolicy } from './notificationPolicy';
@@ -187,6 +189,7 @@ function StationSession({
   const [extra, setExtra] = useState<StationDesktopSnapshot['conversations']>([]);
   const [more, setMore] = useState(initial.next);
   const [detail, setDetail] = useState(false);
+  const [channelTarget, setChannelTarget] = useState<ChatChannelTarget>();
   const visibleConversation = useRef<string | null>(null);
   useEffect(() => {
     visibleConversation.current =
@@ -261,6 +264,14 @@ function StationSession({
   const all = [...snapshot.conversations, ...extra];
   const visibleRow = selected ? all.find((row) => row.conversation_id === selected) : all[0];
   const chosen = visibleRow ?? (contextRow?.conversation_id === selected ? contextRow : undefined);
+  const channelConnected =
+    !connection && snapshot.radios.some((r) => r.radio_id === channelTarget?.radio);
+  const manageChannel = (radio: string, remove?: ChatChannelTarget['remove']) => {
+    const companion = snapshot.radios.find((entry) => entry.radio_id === radio);
+    if (!companion) return;
+    setError('');
+    setChannelTarget({ radio, radioName: companion.name, remove });
+  };
   useEffect(() => {
     if (!selected || visibleRow) return;
     let current = true;
@@ -562,6 +573,7 @@ function StationSession({
       <div role="main" className="station-workspace" data-detail={detail} hidden={page !== 'chat'}>
         <ConversationDirectory
           profile={profile}
+          addChannel={manageChannel}
           snapshot={snapshot}
           rows={all}
           openRadios={() => {
@@ -609,6 +621,9 @@ function StationSession({
             api={api}
             profile={profile}
             conversation={chosen}
+            removeChannel={() => {
+              manageChannel(chosen.radio_id, chosen);
+            }}
             visible={page === 'chat'}
             stationOffline={!!connection}
             radio={snapshot.radios.find((r) => r.radio_id === chosen.radio_id)?.name}
@@ -632,6 +647,20 @@ function StationSession({
           </div>
         )}
       </div>
+      {channelTarget && (
+        <ChatChannelDialog
+          key={channelConnected ? 'connected' : 'offline'}
+          target={channelTarget}
+          read={readSettings}
+          run={run}
+          connected={channelConnected}
+          busy={busy}
+          error={error}
+          close={() => {
+            setChannelTarget(undefined);
+          }}
+        />
+      )}
     </>
   );
 }

@@ -10,6 +10,7 @@ export const StationConversationRow = Schema.Struct({
   peer_type: Schema.optional(Schema.NullOr(Schema.Int)),
   room_role: Schema.optional(Schema.NullOr(Schema.Literals(['readonly', 'readwrite', 'admin']))),
   channel_index: Schema.NullOr(Schema.Int),
+  fingerprint: Schema.optional(nullable),
   active: Schema.Boolean,
   preview: nullable,
   last_message_id: nullable,

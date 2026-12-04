@@ -1,0 +1,52 @@
+.station-folder-actions {
+  display: flex;
+  align-items: baseline;
+  gap: 0.2rem;
+}
+.station-folder-actions .station-folder {
+  flex: 1;
+  min-width: 0;
+}
+.station-folder-actions > .station-icon-button {
+  align-self: center;
+  flex: 0 0 auto;
+  margin-inline-end: 0.35rem;
+  color: var(--muted);
+}
+.station-channel-dialog {
+  width: min(29rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1.25rem;
+  overflow: auto;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 0.75rem;
+}
+.station-channel-dialog::backdrop {
+  background: rgb(4 12 15 / 52%);
+}
+.station-channel-dialog form,
+.station-channel-dialog label {
+  display: grid;
+  gap: 0.35rem;
+}
+.station-channel-dialog form {
+  gap: 0.85rem;
+  margin-top: 0.65rem;
+}
+.station-channel-dialog p,
+.station-channel-dialog label {
+  overflow-wrap: anywhere;
+  font-size: 0.88rem;
+}
+.station-channel-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.station-channel-dialog [role='alert'],
+.station-channel-remove {
+  color: var(--alert);
+}

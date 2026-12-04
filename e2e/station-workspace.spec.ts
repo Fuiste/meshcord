@@ -249,7 +249,7 @@ test('station desktop and cli share radio ownership, chat and read marks', async
     await station.getByText('observations table', { exact: false }).click();
     await expect(station.getByRole('cell', { name: 'meshcore.rx_log' })).toHaveCount(6);
     await verifyStationMedia(station, radio);
-    await verifyStationSettings(station, command, capture);
+    await verifyStationSettings(station, command, capture, radio.receiveChannel);
     await verifyStationRepeater(station);
     await verifyBroadcasts(station, radio, command, capture);
     await verifyRoomMembership(station, capture);

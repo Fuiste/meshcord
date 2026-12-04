@@ -3137,6 +3137,9 @@
               { "type": "null" }
             ]
           },
+          "fingerprint": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }, { "type": "null" }]
+          },
           "active": { "type": "boolean" },
           "preview": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
           "last_message_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
@@ -3737,6 +3740,9 @@
                     { "type": "null" }
                   ]
                 },
+                "fingerprint": {
+                  "anyOf": [{ "type": "string" }, { "type": "null" }, { "type": "null" }]
+                },
                 "active": { "type": "boolean" },
                 "preview": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                 "last_message_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
@@ -4152,6 +4158,9 @@
                     },
                     { "type": "null" }
                   ]
+                },
+                "fingerprint": {
+                  "anyOf": [{ "type": "string" }, { "type": "null" }, { "type": "null" }]
                 },
                 "active": { "type": "boolean" },
                 "preview": { "anyOf": [{ "type": "string" }, { "type": "null" }] },

@@ -65,6 +65,7 @@ export function StationChat({
   stationOffline,
   run,
   back,
+  removeChannel,
   searchHit,
   visible,
 }: {
@@ -77,6 +78,7 @@ export function StationChat({
   stationOffline: boolean;
   run: RunCommand;
   back: () => void;
+  removeChannel: () => void;
   searchHit: StationSearchHit | null;
   visible: boolean;
 }) {
@@ -312,6 +314,23 @@ export function StationChat({
           </button>
         )}
         <ConversationMute conversation={conversation} disabled={disabled} run={run} />
+        {!direct &&
+          conversation.active &&
+          (conversation.channel_index ?? 0) > 0 &&
+          conversation.fingerprint && (
+            <button
+              type="button"
+              className="station-icon-button"
+              aria-label="remove channel from radio"
+              title={
+                radio ? 'remove channel from radio' : 'connect this radio to remove the channel'
+              }
+              disabled={disabled || !radio}
+              onClick={removeChannel}
+            >
+              <StationIcon name="leave" />
+            </button>
+          )}
         <button
           type="button"
           aria-label="toggle message details"
