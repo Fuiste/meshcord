@@ -8,6 +8,7 @@ import { RoomCredential } from '../../shared/stationRooms';
 import { boardQuery } from './boardApi';
 import { contactQuery } from './contactHttp';
 import { StationFailure, stationIO } from './failure';
+import { incidentQuery } from './incidentApi';
 import { instrumentQuery } from './instrumentApi';
 import { mediaQuery } from './mediaApi';
 import { monitorQuery } from './monitorApi';
@@ -270,6 +271,38 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
   const runs = /^\/v1\/schedules\/(1[0-2]|[1-9])\/runs$/.exec(path);
   if (runs && !url.searchParams.size) {
     json(res, 200, yield* stationIO(() => station.store.scheduleHistory(Number(runs[1]))));
+    return;
+  }
+  if (path === '/v1/friends') {
+    const p = yield* Effect.try({
+      try: () => query(url, ['radio', 'after']),
+      catch: () => bad('invalid friend query'),
+    });
+    if (!p.radio_id || (p.after && !/^[a-f0-9]{64}$/.test(p.after)))
+      return yield* bad('select a radio and valid friend cursor');
+    json(res, 200, yield* stationIO(() => station.store.friends(p.radio_id!, p.after)));
+    return;
+  }
+  if (path === '/v1/team') {
+    const p = yield* Effect.try({
+      try: () => query(url, ['roster', 'after']),
+      catch: () => bad('invalid team query'),
+    });
+    const roster = url.searchParams.get('roster');
+    if (
+      (roster !== null && roster !== 'true' && roster !== 'false') ||
+      (p.after && (!/^\d{1,5}$/.test(p.after) || Number(p.after) > 65535))
+    )
+      return yield* bad('invalid roster filter or unit cursor');
+    json(
+      res,
+      200,
+      yield* stationIO(() => station.store.teamMembers(roster === 'true', Number(p.after ?? 0))),
+    );
+    return;
+  }
+  if (path.startsWith('/v1/incidents/')) {
+    json(res, 200, yield* incidentQuery(url));
     return;
   }
   const allowed =

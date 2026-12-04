@@ -5,7 +5,9 @@ import { MS_PER_MINUTE } from '../../shared/timeConstants';
 import { makeBoardStore } from './boardStore';
 import { makeChannelEvidence } from './channelEvidence';
 import { makeContactStore } from './contactStore';
+import { directoryBook } from './directoryBook';
 import { makeDirectReceipts } from './directReceipts';
+import { incidentBook } from './incidentBook';
 import { makeInstrumentStore } from './instrumentStore';
 import { makeMediaStore } from './mediaStore';
 import { packetQueries } from './packetStore';
@@ -112,6 +114,14 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
 
   let generation: string;
   const { announceMedia, ...media } = makeMediaStore({ sql, transaction, channel, now, change });
+  const { recordIncident, ...incidentQueries } = incidentBook({
+    sql,
+    transaction,
+    now,
+    change: (radio, conversation, id) => {
+      change('incident.updated', radio, conversation, id);
+    },
+  });
   let instruments: ReturnType<typeof makeInstrumentStore>;
   try {
     initializeStore(db, randomUUID());
@@ -119,6 +129,22 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     instruments = makeInstrumentStore({ sql, transaction, now, generation });
     transaction(() => {
       instruments.recover();
+      if (!sql("SELECT 1 FROM metadata WHERE key='incidents_indexed'").get()) {
+        for (const row of sql(
+          "SELECT m.*,c.radio_id FROM message m JOIN conversation c USING(conversation_id) WHERE m.text GLOB 'MECP/*' ORDER BY m.seq",
+        ).iterate())
+          recordIncident(
+            String(row.radio_id),
+            String(row.conversation_id),
+            String(row.sender),
+            String(row.text),
+            Number(row.timestamp),
+            String(row.message_id),
+            row.direction === 'outbound',
+            String(row.frame_id).startsWith('migration:'),
+          );
+        sql("INSERT INTO metadata VALUES('incidents_indexed','1')").run();
+      }
       if (!sql("SELECT 1 FROM metadata WHERE key='media_offers_indexed'").get()) {
         for (const m of sql(
           "SELECT conversation_id,sender,text,timestamp FROM message WHERE direction='inbound' AND (text GLOB 'VI1:*' OR text GLOB 'VE3:*') ORDER BY seq",
@@ -320,6 +346,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     timestamp: number,
     frame: string | null,
     id: string = randomUUID(),
+    selectedIncident?: string,
   ) {
     const direction = frame === null ? 'outbound' : 'inbound';
     const totals = sql(
@@ -342,6 +369,17 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       conversation.conversation_id,
     );
     change('message.created', conversation.radio_id, conversation.conversation_id, id);
+    recordIncident(
+      conversation.radio_id,
+      conversation.conversation_id,
+      sender,
+      text,
+      timestamp,
+      id,
+      frame === null,
+      false,
+      selectedIncident,
+    );
     if (frame !== null) announceMedia(conversation, sender, text, timestamp);
     change(
       'conversation.updated',
@@ -520,6 +558,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         'GROUP BY c.radio_id,group_name',
     ).all(...(options.radio_id ? [options.radio_id] : []));
     return {
+      incident_revision: Number(sql('SELECT max(seq) AS seq FROM incident_event').get()?.seq ?? 0),
       unread_groups,
       cursor: cursor(highWater()),
       conversations,
@@ -614,7 +653,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     return operation(String(found.operation_id));
   }
 
-  function accept(command: StoreCommand) {
+  function accept(command: StoreCommand, selectedIncident?: string) {
     return transaction(() => {
       const found = findAccepted(command);
       if (found) return { operation: found, created: false };
@@ -641,7 +680,15 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         conversation = channel(command.conversation_id);
         if (conversation.radio_id !== command.radio_id)
           throw new StationStoreError('conflict', 'Radio does not own conversation');
-        messageId = append(conversation, command.radio_id, command.text, now(), null).message_id;
+        messageId = append(
+          conversation,
+          command.radio_id,
+          command.text,
+          now(),
+          null,
+          undefined,
+          selectedIncident,
+        ).message_id;
         attempt = 1;
       }
       if (!conversation.active)
@@ -846,10 +893,19 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         change('station.updated', null, null, id);
       },
     }),
+    ...directoryBook({
+      sql,
+      transaction,
+      change: (radio, id) => {
+        change('directory.updated', radio, null, id);
+      },
+    }),
+    ...incidentQueries,
     ...boards,
     ...makeProfileImportStore({
       sql,
       transaction,
+      recordIncident,
       databasePath,
       notify: (id, radio) => {
         change('station.updated', radio, null, id);

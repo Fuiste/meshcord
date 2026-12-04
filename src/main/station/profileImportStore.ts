@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 
 import type { ProfileApply, ProfileImportResult } from '../../shared/stationMigration';
+import type { RecordIncident } from './incidentBook';
 import { type ArchivedRow, projectImport } from './profileProjection';
 import { finishCommand, reserveCommand } from './storeControl';
 import { StationStoreError } from './storeTypes';
@@ -29,6 +30,7 @@ const mismatch = () =>
 interface Deps {
   sql: (q: string) => StatementSync;
   transaction: <T>(f: () => T) => T;
+  recordIncident: RecordIncident;
   databasePath: string;
   notify: (capture: string, radio: string | null) => void;
 }
@@ -37,7 +39,13 @@ interface Page {
   after?: number;
   limit?: number;
 }
-export function makeProfileImportStore({ sql, transaction, databasePath, notify }: Deps) {
+export function makeProfileImportStore({
+  sql,
+  transaction,
+  databasePath,
+  notify,
+  recordIncident,
+}: Deps) {
   function importRows(c: ProfileApply): ProfileImportResult {
     const directory = join(dirname(databasePath), 'imports');
     const filename = join(directory, c.capture_id + '.sqlite');
@@ -90,13 +98,18 @@ export function makeProfileImportStore({ sql, transaction, databasePath, notify 
           const parsed: unknown = JSON.parse(record);
           if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
             throw invalid('invalid staged record');
-          projectImport(sql, manifest.source_id, {
-            seq: Number(seq),
-            kind,
-            source_key: key,
-            radio_id: radio,
-            record: parsed as Record<string, unknown>,
-          });
+          projectImport(
+            sql,
+            manifest.source_id,
+            {
+              seq: Number(seq),
+              kind,
+              source_key: key,
+              radio_id: radio,
+              record: parsed as Record<string, unknown>,
+            },
+            recordIncident,
+          );
           changedRadios.add(radio);
           added++;
         } else {
