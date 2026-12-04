@@ -9,7 +9,7 @@ import { assertIpcSender } from '../validate-ipc-sender';
 import { registerStationTransfers } from './station-profile-transfer';
 
 /** Only the isolated station window can operate this bridge. No HTTP paths or credentials cross it. */
-export function registerStationWindow(mainWindow: () => BrowserWindow | null) {
+export function registerStationWindow() {
   const client = createDesktopClient(stationLauncher());
   let station: BrowserWindow | undefined;
   let loading: Promise<void> | undefined;
@@ -71,12 +71,6 @@ export function registerStationWindow(mainWindow: () => BrowserWindow | null) {
       });
     return loading;
   };
-  ipcMain.handle('meshcord:open-station', (event) => {
-    assertIpcSender(event, 'meshcord:open-station');
-    if (event.sender !== mainWindow()?.webContents)
-      throw new Error('Only the main workspace can open station chat');
-    return openWindow();
-  });
 
   const guard = (event: IpcMainInvokeEvent) => {
     assertIpcSender(event, 'station');

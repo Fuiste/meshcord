@@ -25,7 +25,7 @@ test('two independent desktop launches start one station that survives both desk
     (await readdir(control)).filter((name) => name.startsWith(prefix)).length;
   try {
     for (let i = 0; i < 2; i++) {
-      const app = await launchApp();
+      const app = await launchApp({ stationHome: home });
       desktop.push(app);
       await app.app.evaluate(
         (_electron, fixture) => {
@@ -36,13 +36,7 @@ test('two independent desktop launches start one station that survives both desk
         { home, control, preload: join(repoRoot, 'e2e', 'fixtures', 'station-process-owner.cjs') },
       );
     }
-    const windows = await Promise.all(
-      desktop.map(async (app) => {
-        const next = app.app.waitForEvent('window');
-        await app.page.getByRole('button', { name: 'station chat' }).click();
-        return await next;
-      }),
-    );
+    const windows = desktop.map((app) => app.page);
     await Promise.all(
       windows.map((station) => station.getByRole('button', { name: 'open station' }).click()),
     );

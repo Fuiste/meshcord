@@ -31,6 +31,8 @@ const CLOSE_APP_TIMEOUT_MS = 10_000;
 const FORCE_KILL_WAIT_MS = 2_000;
 
 export interface LaunchAppOptions {
+  /** Start the standalone station desktop against this disposable station home. */
+  stationHome?: string;
   /** Reuse an existing user-data dir (for relaunch tests). */
   userDataDir?: string;
   /** When true, closeApp/teardown will not delete userDataDir. */
@@ -133,7 +135,12 @@ export async function disposeUserData(userDataDir: string): Promise<void> {
  * so afterEach teardown is not required for that failure path.
  */
 export async function launchApp(options: LaunchAppOptions = {}): Promise<LaunchedApp> {
-  assertProductionBuildPresent();
+  const stationApp = path.join(repoRoot, 'dist-electron', 'standalone', 'app');
+  if (options.stationHome) {
+    if (!existsSync(path.join(stationApp, 'dist-electron', 'main', 'station.js'))) {
+      throw new Error('build the standalone desktop with node scripts/build-station-desktop.mjs');
+    }
+  } else assertProductionBuildPresent();
 
   const resolveLocalElectronBin = await loadResolveLocalElectronBin();
   const executablePath = resolveLocalElectronBin();
@@ -147,7 +154,7 @@ export async function launchApp(options: LaunchAppOptions = {}): Promise<Launche
 
   const profileToken = authorizeE2eProfile(userDataDir);
   const args = [
-    path.join(repoRoot, 'e2e/fixtures/origin-migration.cjs'),
+    options.stationHome ? stationApp : path.join(repoRoot, 'e2e/fixtures/origin-migration.cjs'),
     `--user-data-dir=${userDataDir}`,
   ];
   // OS-specific: disposable macOS E2E profiles must not wait for or access the user's Keychain.
@@ -159,7 +166,7 @@ export async function launchApp(options: LaunchAppOptions = {}): Promise<Launche
 
   const env: Record<string, string | undefined> = { ...process.env };
   env.MESH_E2E_USER_DATA = userDataDir;
-  env.MESHCORD_STATION_HOME = path.join(userDataDir, 'stations');
+  env.MESHCORD_STATION_HOME = options.stationHome ?? path.join(userDataDir, 'stations');
   env.MESH_E2E_PROFILE_TOKEN = profileToken;
   env.MESH_E2E_PACKAGED = '0';
   delete env.MESH_E2E_SEED_LEGACY;
@@ -221,7 +228,11 @@ export async function launchApp(options: LaunchAppOptions = {}): Promise<Launche
     await page.waitForSelector('#root', { state: 'visible', timeout: 45_000 });
     // The app shell, not the protocol switcher: the switcher is hidden when only one protocol
     // is enabled (a profile the first-run picker can produce).
-    await page.locator('[data-app-shell]').waitFor({ state: 'visible', timeout: 45_000 });
+    if (options.stationHome)
+      await page
+        .getByRole('button', { name: 'open station', exact: true })
+        .waitFor({ timeout: 45_000 });
+    else await page.locator('[data-app-shell]').waitFor({ state: 'visible', timeout: 45_000 });
 
     return launched;
   } catch (err) {

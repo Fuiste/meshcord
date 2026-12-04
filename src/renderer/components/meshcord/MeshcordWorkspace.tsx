@@ -103,17 +103,6 @@ export function MeshcordNavigation(props: NavigationProps) {
           <PanelsTopLeft size={15} aria-hidden />
           {t('meshcord.allTools')}
         </button>
-        {window.meshcord?.openStation && (
-          <button
-            type="button"
-            onClick={() => {
-              void window.meshcord.openStation();
-            }}
-          >
-            <RadioTower size={15} aria-hidden />
-            {t('meshcord.stationChat', { defaultValue: 'station chat' })}
-          </button>
-        )}
       </nav>
       {props.utilities && <div className="meshcord-utilities">{props.utilities}</div>}
       {props.compact && (

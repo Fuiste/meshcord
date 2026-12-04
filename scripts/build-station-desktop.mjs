@@ -17,6 +17,11 @@ if (fromUnpacked && !process.argv.includes('--win'))
 if (!fromUnpacked) {
   await import('./build-station.mjs');
   await mkdir(root, { recursive: true });
+  if (!process.argv.includes('--win') && !process.argv.includes('--dir')) {
+    await cp(join(project, 'dist-electron', 'station'), join(root, 'dist-electron', 'station'), {
+      recursive: true,
+    });
+  }
   await writeFile(
     join(root, 'package.json'),
     JSON.stringify(
@@ -60,6 +65,11 @@ if (!fromUnpacked) {
       rollupOptions: { input: join(project, 'src', 'renderer', 'station.html') },
     },
   });
+  await cp(
+    join(project, 'src', 'renderer', 'public', 'meshcord-codec'),
+    join(root, 'dist', 'renderer', 'meshcord-codec'),
+    { recursive: true },
+  );
 }
 if (process.argv.includes('--win') || process.argv.includes('--dir')) {
   const { build, Platform, Arch } = await import('electron-builder');
@@ -76,7 +86,7 @@ if (process.argv.includes('--win') || process.argv.includes('--dir')) {
       buildResources: join(project, 'resources'),
     },
     electronVersion: require('electron/package.json').version,
-    files: ['dist/**/*', 'dist-electron/**/*', 'package.json'],
+    files: ['dist/**/*', 'dist-electron/main/**/*', 'dist-electron/preload/**/*', 'package.json'],
     // All application modules are bundled. The native station adapter lives in extraResources.
     extraResources: [{ from: station, to: 'station' }],
     beforeBuild: () => Promise.resolve(false),

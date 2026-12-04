@@ -7,12 +7,20 @@ import { promisify } from 'node:util';
 
 import { expect, test } from '@playwright/test';
 
-import { closeApp, disposeUserData, launchApp, type LaunchedApp, repoRoot } from './electronApp';
+import {
+  authorizeE2eProfile,
+  closeApp,
+  disposeUserData,
+  launchApp,
+  type LaunchedApp,
+  repoRoot,
+} from './electronApp';
 import { startMeshcoreRadio } from './fixtures/meshcore-radio';
 
 test('station desktop and cli share radio ownership, chat and read marks', async () => {
   test.setTimeout(120000);
   const root = await mkdtemp(join(tmpdir(), 'mesh-e2e-'));
+  authorizeE2eProfile(root);
   const home = join(root, 'stations');
   const env = { ...process.env, MESHCORD_STATION_HOME: home };
   const cli = join(repoRoot, 'dist-electron', 'station', 'meshcord.cjs');
@@ -43,10 +51,8 @@ test('station desktop and cli share radio ownership, chat and read marks', async
         { timeout: 20000 },
       )
       .toBe(true);
-    app = await launchApp({ userDataDir: root, retainUserData: true });
-    const next = app.app.waitForEvent('window');
-    await app.page.getByRole('button', { name: 'station chat' }).click();
-    const station = await next;
+    app = await launchApp({ stationHome: home });
+    const station = app.page;
     await station.getByRole('button', { name: 'open station' }).click();
     await expect(station.locator('main')).toContainText('add a tcp companion');
     await station.getByRole('textbox', { name: 'host', exact: true }).fill('127.0.0.1');

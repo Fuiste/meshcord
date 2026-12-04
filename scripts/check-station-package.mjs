@@ -70,6 +70,29 @@ try {
   }
   console.log('packaged station attached');
   const first = await cli('station', 'status');
+  const pcmBytes = await page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const worker = new Worker(new URL('./meshcord-codec/worker.js', document.baseURI));
+        const timeout = setTimeout(() => {
+          worker.terminate();
+          reject(new Error('packaged voice decoder timed out'));
+        }, 10000);
+        worker.onmessage = ({ data }) => {
+          clearTimeout(timeout);
+          worker.terminate();
+          if (data.output instanceof Uint8Array) resolve(data.output.length);
+          else reject(new Error(data.error || 'packaged voice decoder failed'));
+        };
+        worker.onerror = () => {
+          clearTimeout(timeout);
+          worker.terminate();
+          reject(new Error('packaged voice worker unavailable'));
+        };
+        worker.postMessage({ operation: 'decode', mode: '700C', input: new Uint8Array(4) });
+      }),
+  );
+  assert.ok(pcmBytes > 0 && pcmBytes % 2 === 0, 'fixture voice frame decodes to PCM');
   assert.equal(first.api_version, 1);
   assert.deepEqual(first.radios, []);
   // The detached station may retain the test runner's inherited debugger plumbing on Windows.

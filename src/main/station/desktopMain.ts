@@ -19,7 +19,7 @@ if (!app.requestSingleInstanceLock()) {
   void app
     .whenReady()
     .then(async () => {
-      reopen = registerStationWindow(() => null);
+      reopen = registerStationWindow();
       await reopen();
     })
     .catch((cause: unknown) => {
