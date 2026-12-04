@@ -11,6 +11,9 @@
   app-region: no-drag;
 }
 @media (max-width: 1340px) {
+  :root[data-native-caption] .station-toolbar nav > button[data-secondary][aria-current] span {
+    display: none;
+  }
   :root[data-native-caption] .station-header.station-toolbar {
     grid-template-columns: auto minmax(0, 1fr) auto;
     column-gap: 0.85rem;
