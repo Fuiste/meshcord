@@ -1,0 +1,73 @@
+import type { DatabaseSync } from 'node:sqlite';
+
+// This database has its own filename and version history, independent of the desktop import source.
+const versionOne = `
+  CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+  CREATE TABLE device (
+    device_id TEXT PRIMARY KEY,host TEXT NOT NULL,port INTEGER NOT NULL,radio_id TEXT,
+    UNIQUE(host,port)
+  ) STRICT;
+  CREATE TABLE channel (
+    conversation_id TEXT PRIMARY KEY,
+    radio_id TEXT NOT NULL, channel_index INTEGER NOT NULL, fingerprint TEXT NOT NULL, name TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1, last_seq INTEGER NOT NULL DEFAULT 0,
+    inbound_total INTEGER NOT NULL DEFAULT 0, read_total INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(radio_id,channel_index,fingerprint)
+  ) STRICT;
+  CREATE UNIQUE INDEX active_slot ON channel(radio_id,channel_index) WHERE active=1;
+  CREATE INDEX sidebar_order ON channel(last_seq DESC,conversation_id);
+  CREATE INDEX radio_sidebar_order ON channel(radio_id,last_seq DESC,conversation_id);
+
+  CREATE TABLE message (
+    seq INTEGER PRIMARY KEY,
+    message_id TEXT NOT NULL UNIQUE, conversation_id TEXT NOT NULL REFERENCES channel,
+    frame_id TEXT, sender TEXT NOT NULL, text TEXT NOT NULL, timestamp INTEGER NOT NULL,
+    direction TEXT NOT NULL CHECK(direction IN ('inbound','outbound')),
+    inbound_count INTEGER NOT NULL,
+    UNIQUE(conversation_id,frame_id)
+  ) STRICT;
+  CREATE INDEX timeline ON message(conversation_id,seq DESC);
+
+  CREATE TABLE unresolved_direct (
+    seq INTEGER PRIMARY KEY, message_id TEXT NOT NULL UNIQUE, radio_id TEXT NOT NULL,
+    peer_prefix TEXT NOT NULL, sender_prefix TEXT, text TEXT NOT NULL, text_type INTEGER NOT NULL,
+    timestamp INTEGER NOT NULL, frame_id TEXT NOT NULL, UNIQUE(radio_id, frame_id)
+  ) STRICT;
+  CREATE INDEX unresolved_inbox ON unresolved_direct(radio_id,seq DESC);
+
+  CREATE TABLE operation (
+    operation_id TEXT PRIMARY KEY, command_id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL,
+    radio_id TEXT NOT NULL, conversation_id TEXT NOT NULL REFERENCES channel,
+    message_id TEXT NOT NULL REFERENCES message(message_id), attempt INTEGER NOT NULL,
+    state TEXT NOT NULL, updated_at INTEGER NOT NULL, UNIQUE(message_id,attempt)
+  ) STRICT;
+  CREATE INDEX pending_radio_operations ON operation(radio_id,state);
+  CREATE TABLE repeat_digest (
+    digest TEXT NOT NULL,operation_id TEXT NOT NULL REFERENCES operation,
+    PRIMARY KEY(digest,operation_id)
+  ) STRICT;
+
+  CREATE TABLE change_log (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL,
+    radio_id TEXT NOT NULL, conversation_id TEXT, entity_id TEXT NOT NULL
+  ) STRICT;
+  PRAGMA user_version=1;
+`;
+
+export function initializeStore(db: DatabaseSync, generation: string) {
+  db.exec(
+    'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
+  );
+  const schema = db.prepare('PRAGMA user_version').get();
+  if (schema?.user_version === 1) return;
+  if (schema?.user_version !== 0) throw new Error('Unsupported station database version');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.exec(versionOne);
+    db.prepare("INSERT INTO metadata(key,value) VALUES('generation',?)").run(generation);
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}

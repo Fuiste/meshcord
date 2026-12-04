@@ -1,0 +1,677 @@
+import { randomUUID } from 'node:crypto';
+import { DatabaseSync, type StatementSync } from 'node:sqlite';
+
+import { MS_PER_MINUTE } from '../../shared/timeConstants';
+import { initializeStore } from './storeSchema';
+import {
+  type ChannelInput,
+  type DispatchEnvelope,
+  type InboundMessage,
+  type OperationState,
+  type StationConversation,
+  type StationDevice,
+  type StationEvent,
+  type StationMessage,
+  type StationOperation,
+  StationStoreError,
+  type StoreCommand,
+  type StoredDevice,
+  type StoreOptions,
+  type UnresolvedDirectInput,
+  type UnresolvedDirectMessage,
+} from './storeTypes';
+
+const conversationColumns = `SELECT c.conversation_id,c.radio_id,c.channel_index,c.fingerprint,c.name,
+  c.active,c.inbound_total-c.read_total AS unread_count,m.message_id AS last_message_id,m.text AS preview
+  FROM channel c LEFT JOIN message m ON c.last_seq=m.seq`;
+const messageColumns =
+  'SELECT message_id,conversation_id,sender,text,timestamp,direction FROM message';
+const operationColumns =
+  'SELECT operation_id,command_id,radio_id,conversation_id,message_id,attempt,state,updated_at FROM operation';
+const observationWindow = 2 * MS_PER_MINUTE;
+const transitions: Readonly<Record<OperationState, readonly OperationState[]>> = {
+  accepted: ['failed'],
+  dispatching: ['listening', 'incomplete', 'outcome_unknown', 'failed', 'heard'],
+  listening: ['quiet', 'heard', 'incomplete'],
+  quiet: ['heard'],
+  incomplete: ['heard'],
+  outcome_unknown: ['heard'],
+  heard: [],
+  failed: [],
+};
+
+function pageSize(limit: number | undefined) {
+  if (limit === undefined) return 100;
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+    throw new StationStoreError('invalid_input', 'Page size must be between 1 and 500');
+  }
+  return limit;
+}
+
+function commandPayload(command: StoreCommand) {
+  return JSON.stringify(
+    command.kind === 'chat.send'
+      ? [command.kind, command.radio_id, command.conversation_id, command.text]
+      : [command.kind, command.radio_id, command.message_id, command.expected_attempt],
+  );
+}
+
+export function openStationStore(databasePath: string, options: StoreOptions = {}) {
+  const now = options.now ?? Date.now;
+  const retention = options.maxEvents ?? 16_384;
+  if (!Number.isSafeInteger(retention) || retention < 1) {
+    throw new StationStoreError('invalid_input', 'Invalid event retention');
+  }
+  const db = new DatabaseSync(databasePath, { allowExtension: false });
+  const statements = new Map<string, StatementSync>();
+  function sql(query: string) {
+    let stmt = statements.get(query);
+    if (!stmt) {
+      stmt = db.prepare(query);
+      statements.set(query, stmt);
+    }
+    return stmt;
+  }
+
+  function transaction<A>(run: () => A): A {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = run();
+      db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  let generation: string;
+  try {
+    initializeStore(db, randomUUID());
+    generation = String(sql("SELECT value FROM metadata WHERE key='generation'").get()?.value);
+    transaction(() => interrupt());
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+
+  function cursor(sequence: number) {
+    return generation + ':' + String(sequence);
+  }
+
+  function parseCursor(value: string) {
+    const [owner, sequence, extra] = value.split(':');
+    if (
+      owner !== generation ||
+      extra !== undefined ||
+      !/^(0|[1-9]\d*)$/.test(sequence) ||
+      !Number.isSafeInteger(Number(sequence))
+    ) {
+      throw new StationStoreError('resync_required', 'Cursor does not belong to this station');
+    }
+    return Number(sequence);
+  }
+
+  function change(
+    kind: StationEvent['kind'],
+    radio: string,
+    conversation: string | null,
+    entity: string,
+  ) {
+    const { lastInsertRowid } = sql(
+      'INSERT INTO change_log(kind,radio_id,conversation_id,entity_id) VALUES(?,?,?,?)',
+    ).run(kind, radio, conversation, entity);
+    sql('DELETE FROM change_log WHERE seq<=?').run(Number(lastInsertRowid) - retention);
+  }
+
+  function saveDevice(input: StationDevice) {
+    return transaction(() => {
+      const prior = sql('SELECT device_id,host,port FROM device WHERE device_id=?').get(
+        input.device_id,
+      );
+      if (prior) {
+        if (prior.host !== input.host || prior.port !== input.port)
+          throw new StationStoreError('conflict', 'Device id already belongs to another address');
+        return prior as unknown as StationDevice;
+      }
+      const existingAddress = sql(
+        'SELECT device_id,host,port FROM device WHERE host=? AND port=?',
+      ).get(input.host, input.port);
+      if (existingAddress) return existingAddress as unknown as StationDevice;
+      sql('INSERT INTO device(device_id,host,port) VALUES(?,?,?)').run(
+        input.device_id,
+        input.host,
+        input.port,
+      );
+      return input;
+    });
+  }
+
+  function devices() {
+    return sql(
+      'SELECT device_id,host,port,radio_id FROM device ORDER BY device_id',
+    ).all() as unknown as StoredDevice[];
+  }
+
+  function verifyDeviceRadio(deviceId: string, radioId: string) {
+    return transaction(() => {
+      if (!/^[a-f0-9]{64}$/.test(radioId))
+        throw new StationStoreError('invalid_input', 'Expected a full MeshCore public key');
+      const row = sql('SELECT device_id,host,port,radio_id FROM device WHERE device_id=?').get(
+        deviceId,
+      );
+      if (!row) throw new StationStoreError('not_found', 'Unknown device');
+      if (row.radio_id !== null && row.radio_id !== radioId)
+        throw new StationStoreError('conflict', 'Device presented a different radio identity');
+      if (row.radio_id === null) {
+        sql('UPDATE device SET radio_id=? WHERE device_id=?').run(radioId, deviceId);
+        change('station.updated', radioId, null, deviceId);
+      }
+      return { ...row, radio_id: radioId } as unknown as StoredDevice;
+    });
+  }
+
+  function channel(id: string) {
+    const row = sql(conversationColumns + ' WHERE c.conversation_id=?').get(id);
+    if (!row) throw new StationStoreError('not_found', 'Unknown conversation');
+    return { ...row, active: row.active === 1 } as unknown as StationConversation;
+  }
+
+  function upsertChannel(input: ChannelInput) {
+    const { radio_id, channel_index, fingerprint, name } = input;
+    const old = sql(
+      'SELECT conversation_id,fingerprint,name FROM channel WHERE radio_id=? AND channel_index=? AND active=1',
+    ).get(radio_id, channel_index);
+    if (old?.fingerprint === fingerprint && old.name === name)
+      return channel(String(old.conversation_id));
+    if (old && old.fingerprint !== fingerprint) {
+      sql('UPDATE channel SET active=0 WHERE conversation_id=?').run(old.conversation_id);
+      change(
+        'conversation.updated',
+        radio_id,
+        String(old.conversation_id),
+        String(old.conversation_id),
+      );
+    }
+    const row =
+      sql(`INSERT INTO channel(conversation_id,radio_id,channel_index,fingerprint,name) VALUES(?,?,?,?,?)
+        ON CONFLICT(radio_id,channel_index,fingerprint) DO UPDATE SET name=excluded.name,active=1 RETURNING conversation_id`).get(
+        randomUUID(),
+        radio_id,
+        channel_index,
+        fingerprint,
+        name,
+      );
+    const id = String(row?.conversation_id);
+    change('conversation.updated', radio_id, id, id);
+    return channel(id);
+  }
+
+  function saveChannel(input: ChannelInput) {
+    return transaction(() => upsertChannel(input));
+  }
+
+  function reconcileChannels(radioId: string, inputs: readonly ChannelInput[]) {
+    return transaction(() => {
+      const slots = new Set<number>();
+      for (const input of inputs) {
+        if (input.radio_id !== radioId || slots.has(input.channel_index))
+          throw new StationStoreError(
+            'invalid_input',
+            'Channel list has an unexpected radio or duplicate slot',
+          );
+        slots.add(input.channel_index);
+      }
+      const existing = sql(
+        'SELECT channel_index,conversation_id FROM channel WHERE radio_id=? AND active=1',
+      ).all(radioId);
+      for (const row of existing) {
+        if (slots.has(Number(row.channel_index))) continue;
+        const id = String(row.conversation_id);
+        sql('UPDATE channel SET active=0 WHERE conversation_id=?').run(id);
+        change('conversation.updated', radioId, id, id);
+      }
+      return inputs.map(upsertChannel);
+    });
+  }
+
+  function append(
+    conversation: StationConversation,
+    sender: string,
+    text: string,
+    timestamp: number,
+    frame: string | null,
+  ) {
+    const id = randomUUID();
+    const direction = frame === null ? 'outbound' : 'inbound';
+    const totals = sql(
+      'UPDATE channel SET inbound_total=inbound_total+? WHERE conversation_id=? RETURNING inbound_total',
+    ).get(frame === null ? 0 : 1, conversation.conversation_id);
+    const result =
+      sql(`INSERT INTO message(message_id,conversation_id,frame_id,sender,text,timestamp,direction,inbound_count)
+      VALUES(?,?,?,?,?,?,?,?)`).run(
+        id,
+        conversation.conversation_id,
+        frame,
+        sender,
+        text,
+        timestamp,
+        direction,
+        Number(totals?.inbound_total),
+      );
+    sql('UPDATE channel SET last_seq=? WHERE conversation_id=?').run(
+      result.lastInsertRowid,
+      conversation.conversation_id,
+    );
+    change('message.created', conversation.radio_id, conversation.conversation_id, id);
+    change(
+      'conversation.updated',
+      conversation.radio_id,
+      conversation.conversation_id,
+      conversation.conversation_id,
+    );
+    return {
+      message_id: id,
+      conversation_id: conversation.conversation_id,
+      sender,
+      text,
+      timestamp,
+      direction,
+    } satisfies StationMessage;
+  }
+
+  function receive(input: InboundMessage) {
+    return transaction(() => {
+      const previous = sql(messageColumns + ' WHERE conversation_id=? AND frame_id=?').get(
+        input.conversation_id,
+        input.frame_id,
+      );
+      if (previous) return previous as unknown as StationMessage;
+      return append(
+        channel(input.conversation_id),
+        input.sender,
+        input.text,
+        input.timestamp,
+        input.frame_id,
+      );
+    });
+  }
+
+  const directColumns =
+    'SELECT message_id,radio_id,peer_prefix,sender_prefix,text,text_type,timestamp,frame_id FROM unresolved_direct';
+  function directMessage(row: Record<string, unknown>) {
+    const { sender_prefix, ...rest } = row;
+    return (sender_prefix === null
+      ? rest
+      : { ...rest, sender_prefix }) as unknown as UnresolvedDirectMessage;
+  }
+
+  function saveUnresolvedDirect(input: UnresolvedDirectInput) {
+    return transaction(() => {
+      const existing = sql(directColumns + ' WHERE radio_id=? AND frame_id=?').get(
+        input.radio_id,
+        input.frame_id,
+      );
+      if (existing) return directMessage(existing);
+      const message_id = randomUUID();
+      sql(`INSERT INTO unresolved_direct(message_id,radio_id,peer_prefix,sender_prefix,text,text_type,timestamp,frame_id)
+        VALUES(?,?,?,?,?,?,?,?)`).run(
+        message_id,
+        input.radio_id,
+        input.peer_prefix,
+        input.sender_prefix ?? null,
+        input.text,
+        input.text_type,
+        input.timestamp,
+        input.frame_id,
+      );
+      change('direct.unresolved', input.radio_id, null, message_id);
+      return { ...input, message_id };
+    });
+  }
+
+  function unresolvedDirect(radioId: string, options: { limit?: number; before?: string } = {}) {
+    const limit = pageSize(options.limit);
+    let before = Number.MAX_SAFE_INTEGER;
+    if (options.before) {
+      const row = sql('SELECT seq FROM unresolved_direct WHERE radio_id=? AND message_id=?').get(
+        radioId,
+        options.before,
+      );
+      if (!row) throw new StationStoreError('invalid_input', 'Invalid direct inbox page token');
+      before = Number(row.seq);
+    }
+    const rows = sql(directColumns + ' WHERE radio_id=? AND seq<? ORDER BY seq DESC LIMIT ?').all(
+      radioId,
+      before,
+      limit + 1,
+    );
+    const messages = rows.slice(0, limit).map(directMessage);
+    return { messages, next: rows.length > limit ? messages[limit - 1].message_id : null };
+  }
+
+  function read(conversationId: string, messageId: string, radioId?: string) {
+    return transaction(() => {
+      const target = channel(conversationId);
+      if (radioId !== undefined && target.radio_id !== radioId)
+        throw new StationStoreError('conflict', 'Radio does not own conversation');
+      const message = sql(
+        'SELECT inbound_count FROM message WHERE message_id=? AND conversation_id=?',
+      ).get(messageId, conversationId);
+      if (!message)
+        throw new StationStoreError('not_found', 'Read position does not belong to conversation');
+      const result = sql(
+        'UPDATE channel SET read_total=? WHERE conversation_id=? AND read_total<?',
+      ).run(message.inbound_count, conversationId, message.inbound_count);
+      if (result.changes)
+        change('conversation.updated', target.radio_id, conversationId, conversationId);
+      return channel(conversationId);
+    });
+  }
+
+  function highWater() {
+    return Number(sql('SELECT COALESCE(MAX(seq),0) AS seq FROM change_log').get()?.seq);
+  }
+
+  function snapshot(options: { radio_id?: string; limit?: number; after?: string } = {}) {
+    const limit = pageSize(options.limit);
+    let position: { seq: number; id: string } | undefined;
+    if (options.after) {
+      const decoded = Buffer.from(options.after, 'base64url').toString('utf8').split('|');
+      if (
+        decoded.length !== 4 ||
+        decoded[0] !== generation ||
+        decoded[1] !== (options.radio_id ?? '') ||
+        !/^\d+$/.test(decoded[2])
+      )
+        throw new StationStoreError('invalid_input', 'Invalid conversation page token');
+      position = { seq: Number(decoded[2]), id: decoded[3] };
+    }
+    const where = options.radio_id ? ' WHERE c.radio_id=?' : ' WHERE 1=1';
+    const seek = position ? ' AND (c.last_seq<? OR (c.last_seq=? AND c.conversation_id>?))' : '';
+    const rows = sql(
+      conversationColumns + where + seek + ' ORDER BY c.last_seq DESC,c.conversation_id LIMIT ?',
+    ).all(
+      ...(options.radio_id ? [options.radio_id] : []),
+      ...(position ? [position.seq, position.seq, position.id] : []),
+      limit + 1,
+    );
+    const conversations = rows
+      .slice(0, limit)
+      .map((row) => ({ ...row, active: row.active === 1 }) as unknown as StationConversation);
+    let next: string | null = null;
+    if (rows.length > limit) {
+      const last = conversations[limit - 1];
+      const seq = sql('SELECT last_seq FROM channel WHERE conversation_id=?').get(
+        last.conversation_id,
+      )?.last_seq;
+      next = Buffer.from(
+        [generation, options.radio_id ?? '', String(seq), last.conversation_id].join('|'),
+      ).toString('base64url');
+    }
+    return { cursor: cursor(highWater()), conversations, next };
+  }
+
+  function history(conversationId: string, options: { before?: string; limit?: number } = {}) {
+    channel(conversationId);
+    const limit = pageSize(options.limit);
+    let before = Number.MAX_SAFE_INTEGER;
+    if (options.before) {
+      const row = sql('SELECT seq FROM message WHERE conversation_id=? AND message_id=?').get(
+        conversationId,
+        options.before,
+      );
+      if (!row) throw new StationStoreError('invalid_input', 'Invalid history page token');
+      before = Number(row.seq);
+    }
+    const rows = sql(`SELECT m.message_id,m.conversation_id,m.sender,m.text,m.timestamp,m.direction,
+      o.operation_id,o.command_id,o.radio_id,o.attempt,o.state,o.updated_at FROM message m
+      LEFT JOIN operation o ON o.rowid=(SELECT rowid FROM operation WHERE message_id=m.message_id
+        ORDER BY attempt DESC LIMIT 1)
+      WHERE m.conversation_id=? AND m.seq<? ORDER BY m.seq DESC LIMIT ?`).all(
+      conversationId,
+      before,
+      limit + 1,
+    );
+    const messages = rows.slice(0, limit).map((row) => {
+      const { operation_id, command_id, radio_id, attempt, state, updated_at, ...message } = row;
+      const latest_attempt =
+        operation_id === null
+          ? null
+          : ({
+              operation_id,
+              command_id,
+              radio_id,
+              attempt,
+              state,
+              updated_at,
+              conversation_id: message.conversation_id,
+              message_id: message.message_id,
+            } as unknown as StationOperation);
+      return { ...(message as unknown as StationMessage), latest_attempt };
+    });
+    return { messages, next: rows.length > limit ? messages[limit - 1].message_id : null };
+  }
+
+  function operation(id: string) {
+    const result = sql(operationColumns + ' WHERE operation_id=?').get(id);
+    if (!result) throw new StationStoreError('not_found', 'Unknown operation');
+    return result as unknown as StationOperation;
+  }
+
+  function findAccepted(command: StoreCommand) {
+    const found = sql('SELECT operation_id,payload FROM operation WHERE command_id=?').get(
+      command.command_id,
+    );
+    if (!found) return null;
+    if (found.payload !== commandPayload(command))
+      throw new StationStoreError('conflict', 'Command id was used for a different request');
+    return operation(String(found.operation_id));
+  }
+
+  function accept(command: StoreCommand) {
+    return transaction(() => {
+      const found = findAccepted(command);
+      if (found) return { operation: found, created: false };
+      let conversation: StationConversation;
+      let messageId: string;
+      let attempt: number;
+      if (command.kind === 'chat.retry') {
+        const prior = sql(
+          operationColumns + ' WHERE message_id=? ORDER BY attempt DESC LIMIT 1',
+        ).get(command.message_id) as unknown as StationOperation | undefined;
+        if (
+          prior?.radio_id !== command.radio_id ||
+          prior.attempt !== command.expected_attempt ||
+          prior.state !== 'quiet' ||
+          sql("SELECT 1 FROM operation WHERE message_id=? AND state='heard' LIMIT 1").get(
+            command.message_id,
+          )
+        )
+          throw new StationStoreError('conflict', 'Original attempt is unavailable for retry');
+        conversation = channel(prior.conversation_id);
+        messageId = prior.message_id;
+        attempt = prior.attempt + 1;
+      } else {
+        conversation = channel(command.conversation_id);
+        if (conversation.radio_id !== command.radio_id)
+          throw new StationStoreError('conflict', 'Radio does not own conversation');
+        messageId = append(conversation, command.radio_id, command.text, now(), null).message_id;
+        attempt = 1;
+      }
+      if (!conversation.active)
+        throw new StationStoreError('conflict', 'Original channel configuration has changed');
+      const id = randomUUID();
+      sql(`INSERT INTO operation(operation_id,command_id,payload,radio_id,conversation_id,message_id,attempt,state,updated_at)
+        VALUES(?,?,?,?,?,?,?,'accepted',?)`).run(
+        id,
+        command.command_id,
+        commandPayload(command),
+        command.radio_id,
+        conversation.conversation_id,
+        messageId,
+        attempt,
+        now(),
+      );
+      change('operation.updated', command.radio_id, conversation.conversation_id, id);
+      return { operation: operation(id), created: true };
+    });
+  }
+
+  function setState(op: StationOperation, state: OperationState) {
+    sql('UPDATE operation SET state=?,updated_at=? WHERE operation_id=?').run(
+      state,
+      now(),
+      op.operation_id,
+    );
+    change('operation.updated', op.radio_id, op.conversation_id, op.operation_id);
+    return operation(op.operation_id);
+  }
+
+  function claimHandoff(id: string) {
+    return transaction(() => {
+      const op = operation(id);
+      const target = channel(op.conversation_id);
+      const alreadyHeard =
+        op.attempt > 1 &&
+        sql("SELECT 1 FROM operation WHERE message_id=? AND state='heard' LIMIT 1").get(
+          op.message_id,
+        );
+      if (op.state !== 'accepted' || !target.active || alreadyHeard)
+        throw new StationStoreError('conflict', 'Operation is no longer dispatchable');
+      const row = sql('SELECT text FROM message WHERE message_id=?').get(op.message_id);
+      setState(op, 'dispatching');
+      return {
+        operation_id: id,
+        message_id: op.message_id,
+        attempt: op.attempt,
+        radio_id: op.radio_id,
+        conversation_id: op.conversation_id,
+        channel_index: target.channel_index,
+        fingerprint: target.fingerprint,
+        text: String(row?.text),
+      } satisfies DispatchEnvelope;
+    });
+  }
+
+  function transition(id: string, state: OperationState) {
+    return transaction(() => {
+      const op = operation(id);
+      if (op.state === state) return op;
+      if (
+        !transitions[op.state].includes(state) ||
+        (state === 'quiet' && now() - op.updated_at < observationWindow)
+      )
+        throw new StationStoreError('conflict', 'Invalid radio attempt transition');
+      return setState(op, state);
+    });
+  }
+
+  function candidates(radioId: string, digest: string) {
+    return sql(
+      operationColumns +
+        ' WHERE radio_id=? AND operation_id IN (SELECT operation_id FROM repeat_digest WHERE digest=?)',
+    ).all(radioId, digest) as unknown as StationOperation[];
+  }
+
+  function bindRepeat(id: string, digest: string) {
+    transaction(() => {
+      const op = operation(id);
+      sql('INSERT OR IGNORE INTO repeat_digest(digest,operation_id) VALUES(?,?)').run(digest, id);
+      // Distinct attempts can emit identical frames; either could account for an echo.
+      const matches = candidates(op.radio_id, digest);
+      if (matches.length > 1)
+        for (const match of matches) {
+          if (
+            match.state === 'dispatching' ||
+            match.state === 'quiet' ||
+            match.state === 'listening'
+          )
+            setState(match, 'incomplete');
+        }
+    });
+  }
+
+  function hearRepeat(radioId: string, digest: string) {
+    return transaction(() => {
+      const matches = candidates(radioId, digest);
+      if (matches.length !== 1 || !transitions[matches[0].state].includes('heard')) return null;
+      return setState(matches[0], 'heard');
+    });
+  }
+
+  function attempts(messageId: string) {
+    return sql(operationColumns + ' WHERE message_id=? ORDER BY attempt').all(
+      messageId,
+    ) as unknown as StationOperation[];
+  }
+
+  function interrupt(radioId?: string) {
+    const pending = sql(
+      operationColumns +
+        " WHERE state IN ('accepted','dispatching','listening')" +
+        (radioId ? ' AND radio_id=?' : ''),
+    ).all(...(radioId ? [radioId] : [])) as unknown as StationOperation[];
+    for (const op of pending)
+      setState(
+        op,
+        op.state === 'dispatching'
+          ? 'outcome_unknown'
+          : op.state === 'listening'
+            ? 'incomplete'
+            : 'failed',
+      );
+    return pending.length;
+  }
+
+  function events(after: string, options: { limit?: number } = {}) {
+    const limit = pageSize(options.limit);
+    const start = parseCursor(after);
+    const bounds = sql(
+      'SELECT COALESCE((SELECT MIN(seq) FROM change_log),1) AS low, COALESCE((SELECT MAX(seq) FROM change_log),0) AS high',
+    ).get();
+    if (start < Number(bounds?.low) - 1 || start > Number(bounds?.high))
+      throw new StationStoreError('resync_required', 'Changes outside retained station history');
+    const items = sql(
+      'SELECT seq,kind,radio_id,conversation_id,entity_id FROM change_log WHERE seq>? ORDER BY seq LIMIT ?',
+    ).all(start, limit);
+    const result = items.map(
+      ({ seq, ...row }) => ({ ...row, cursor: cursor(Number(seq)) }) as unknown as StationEvent,
+    );
+    return { events: result, cursor: result.at(-1)?.cursor ?? after };
+  }
+
+  return {
+    saveChannel,
+    reconcileChannels,
+    saveDevice,
+    devices,
+    verifyDeviceRadio,
+    receive,
+    saveUnresolvedDirect,
+    unresolvedDirect,
+    read,
+    snapshot,
+    history,
+    accept,
+    findAccepted,
+    operation,
+    attempts,
+    claimHandoff,
+    transition,
+    bindRepeat,
+    hearRepeat,
+    recordStationChange: (radioId: string, deviceId: string) => {
+      transaction(() => {
+        change('station.updated', radioId, null, deviceId);
+      });
+    },
+    interruptRadio: (radioId: string) => transaction(() => interrupt(radioId)),
+    events,
+    close: () => {
+      db.close();
+    },
+  };
+}
+
+export type StationStore = ReturnType<typeof openStationStore>;
