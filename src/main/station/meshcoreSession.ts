@@ -19,6 +19,7 @@ import {
   type MeshcoreStationMessage,
   response,
 } from './meshcoreFrames';
+import { decodeRadioMedia, meshcoreMediaTransport, type RadioMediaFrame } from './meshcoreMedia';
 import { meshcoreRxGroupDigest, meshcoreSentGroupDigest } from './meshcoreRepeat';
 import { type MeshcoreRadioStats, pollMeshcoreStats } from './meshcoreStats';
 import type { MeshcoreByteTransport } from './meshcoreTransport';
@@ -33,13 +34,14 @@ export interface MeshcoreStationRxLog {
 }
 
 export interface MeshcoreHandlers {
+  readonly onMedia?: (frame: RadioMediaFrame) => void | Promise<void>;
   readonly onAck?: (event: MeshcoreAck) => void | Promise<void>;
   readonly onMessage: (message: MeshcoreStationMessage) => void | Promise<void>;
   readonly onRxLog?: (event: MeshcoreStationRxLog) => void | Promise<void>;
   readonly onDisconnect: (error: Error) => void;
 }
 
-export interface MeshcoreSession {
+export interface MeshcoreSession extends ReturnType<typeof meshcoreMediaTransport> {
   contacts(): Promise<readonly MeshcoreStationContact[]>;
   sendDirect(
     publicKey: string,
@@ -131,7 +133,13 @@ export async function connectMeshcoreTransport(
     if (terminal) return;
     if (frame[0] === response.waiting) {
       requestInbox();
-    } else if (isCompanionMessage(frame[0]) || frame[0] === response.rxLog || frame[0] === 0x82) {
+    } else if (
+      isCompanionMessage(frame[0]) ||
+      frame[0] === response.rxLog ||
+      frame[0] === 0x82 ||
+      frame[0] === 27 ||
+      frame[0] === 0x84
+    ) {
       if (early.length + pendingDeliveries >= 512)
         throw new Error('MeshCore receive backlog exceeded');
       const event = { frame, observedAt };
@@ -151,7 +159,7 @@ export async function connectMeshcoreTransport(
         const result = await link.serialize(() =>
           link.request(
             Buffer.from([10]),
-            (code) => code === response.empty || isCompanionMessage(code),
+            (code) => code === response.empty || isCompanionMessage(code) || code === 27,
           ),
         );
         if (result[0] !== response.empty) dirty = true;
@@ -192,6 +200,10 @@ export async function connectMeshcoreTransport(
     const { channels, secrets, firmwareVersion } = await discoverChannels(link);
     if (terminal) throw terminal;
     decode = ({ frame, observedAt }) => {
+      if (frame[0] === 27 || frame[0] === 0x84) {
+        const media = decodeRadioMedia(frame, radioId, observedAt);
+        return media ? handlers.onMedia?.(media) : undefined;
+      }
       if (frame[0] === 0x82) return handlers.onAck?.(decodeMeshcoreAck(frame, radioId, observedAt));
       if (frame[0] !== response.rxLog)
         return handlers.onMessage(decodeMessage(frame, radioId, channels, observedAt));
@@ -228,6 +240,7 @@ export async function connectMeshcoreTransport(
     }
     session = {
       ...self,
+      ...meshcoreMediaTransport(link, firmwareVersion, radioId),
       pollRadioStats: () => pollMeshcoreStats(link, firmwareVersion),
       contacts: () => link.serialize(() => readMeshcoreContacts(link)),
       sendDirect: (publicKey, text, timestampSeconds) =>
