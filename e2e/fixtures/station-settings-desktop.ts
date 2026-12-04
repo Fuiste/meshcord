@@ -131,6 +131,15 @@ export async function verifyStationSettings(
   await publicSlot.hover();
   await expect(directory.getByRole('button', { name: 'remove Zulu from radio' })).toHaveCount(0);
   await summit.hover();
+  await rowRemove.hover();
+  await rowRemove.click();
+  await expect(removeDialog.getByText('#summit-check', { exact: true })).toBeVisible();
+  await removeDialog.getByRole('button', { name: 'cancel' }).click();
+  await expect(rowRemove).toBeFocused();
+  await expect(publicSlot).toHaveAttribute('aria-current', 'true');
+
+  // Capturing the sidebar can scroll it. Take screenshots after the pointer gesture.
+  await summit.hover();
   await expect.poll(removeIsPainted).toBe(true);
   await expect(rowMute).toBeVisible();
   const trashBox = (await rowRemove.boundingBox())!;
@@ -144,11 +153,6 @@ export async function verifyStationSettings(
   await test
     .info()
     .attach('station-channel-sidebar', { path: sidebarCapture, contentType: 'image/png' });
-  await rowRemove.click();
-  await expect(removeDialog.getByText('#summit-check', { exact: true })).toBeVisible();
-  await removeDialog.getByRole('button', { name: 'cancel' }).click();
-  await expect(rowRemove).toBeFocused();
-  await expect(publicSlot).toHaveAttribute('aria-current', 'true');
   await summit.click();
   const settings = (await command('channel', 'list')) as RadioSettings;
   const slot = settings.channels.find((entry) => entry.name === '#summit-check')!;
