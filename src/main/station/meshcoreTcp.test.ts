@@ -79,7 +79,7 @@ describe('standalone companion over TCP', () => {
         longitude: -122.3,
         type: 3,
       });
-      session.startReceiving();
+      await session.startReceiving();
       const sent = await session.sendDirect(peer, 'copy', 123);
       expect(sent).toEqual({ ackCode: 1, timeoutMs: 2000, flood: false });
       radio.confirmDirect(sent.ackCode, 321);
@@ -134,8 +134,8 @@ describe('standalone companion over TCP', () => {
         encodeMeshcoreGroupText(Buffer.alloc(16, 2), 456, 'Test Radio: hello'),
       ]);
       radio.pushRxLog(raw, -2.25, -92);
-      session.startReceiving();
-      session.startReceiving();
+      await session.startReceiving();
+      await session.startReceiving();
       await vi.waitFor(() => {
         expect(handlers.onRxLog).toHaveBeenCalledOnce();
       });
@@ -251,7 +251,7 @@ describe('standalone companion over TCP', () => {
           onDisconnect,
         },
       );
-      session.startReceiving();
+      await session.startReceiving();
       await vi.waitFor(() => {
         expect(messages).toEqual(['B']);
       });
