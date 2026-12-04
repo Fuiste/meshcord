@@ -59,3 +59,7 @@ site/
 # Reviewed generated Emscripten loaders; preserve upstream source and hashes.
 src/main/translation/vendor/*.js
 src/renderer/public/meshcord-codec/c2*.js
+
+# Regenerated offline geometry writes one ring or place per line.
+src/renderer/station/natural-earth-*.geojson
+src/renderer/station/natural-earth-places.json

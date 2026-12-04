@@ -1,7 +1,6 @@
 // Input directory: Natural Earth v5.1.2 geojson (public domain).
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { format, resolveConfig } from 'prettier';
 
 const read = async (name) =>
   JSON.parse(await readFile(join(process.argv[2], 'ne_10m_' + name + '.geojson'), 'utf8')).features;
@@ -47,11 +46,16 @@ function polygons(sources) {
   }
   return { type: 'MultiPolygon', coordinates: polygons };
 }
-const save = (name, data) =>
-  writeFile(
-    new URL('../src/renderer/station/natural-earth-' + name, import.meta.url),
-    JSON.stringify(data) + '\n',
+// Keep one ring per line: the packaged offline layer only needs coordinate precision.
+function save(name, data) {
+  const polygons = data.coordinates.map(
+    (polygon) => '[' + polygon.map((ring) => JSON.stringify(ring)).join(',\n') + ']',
   );
+  return writeFile(
+    new URL('../src/renderer/station/natural-earth-' + name, import.meta.url),
+    '{"type":"MultiPolygon","coordinates":[\n' + polygons.join(',\n') + '\n]}\n',
+  );
+}
 await save('land.geojson', polygons(await read('land')));
 await save(
   'lakes.geojson',
@@ -66,7 +70,4 @@ const places = (await read('populated_places_simple'))
   ])
   .sort((a, b) => a[3] - b[3]);
 const labels = new URL('../src/renderer/station/natural-earth-places.json', import.meta.url);
-await writeFile(
-  labels,
-  await format(JSON.stringify(places), { ...(await resolveConfig(labels)), parser: 'json' }),
-);
+await writeFile(labels, '[\n' + places.map((place) => JSON.stringify(place)).join(',\n') + '\n]\n');
