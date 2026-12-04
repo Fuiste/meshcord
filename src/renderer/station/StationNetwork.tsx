@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { DesktopContact, MapBounds, StationContactPage } from '../../shared/stationContacts';
 import type { StationDesktopApi, StationDesktopSnapshot } from '../../shared/stationDesktop';
 import { ExportSelectionButton } from './ExportSelectionButton';
+import { StationContactPermissions } from './StationContactPermissions';
 import { StationMapDetail } from './StationMapDetail';
 import { StationPeople } from './StationPeople';
 import { StationRepeater } from './StationRepeater';
@@ -421,6 +422,25 @@ function Directory({
             <dt>last advert</dt>
             <dd>{when(selected.last_advert_seconds)}</dd>
           </dl>
+          <StationContactPermissions
+            key={radio + selected.public_key}
+            api={api}
+            profile={profile}
+            radio={radio}
+            peer={selected}
+            connected={connected}
+            refresh={() => {
+              setRefresh((n) => n + 1);
+            }}
+          />
+          {selected.latitude !== null && selected.longitude !== null && (
+            <ExportSelectionButton
+              key={selected.public_key}
+              api={api}
+              profile={profile}
+              target={{ kind: 'waypoint', radio, id: selected.public_key }}
+            />
+          )}
           {selected.type === 2 && (
             <StationRepeater
               key={radio + selected.public_key}
@@ -429,14 +449,6 @@ function Directory({
               radio={radio}
               peer={selected.public_key}
               connected={connected}
-            />
-          )}
-          {selected.latitude !== null && selected.longitude !== null && (
-            <ExportSelectionButton
-              key={selected.public_key}
-              api={api}
-              profile={profile}
-              target={{ kind: 'waypoint', radio, id: selected.public_key }}
             />
           )}
         </section>

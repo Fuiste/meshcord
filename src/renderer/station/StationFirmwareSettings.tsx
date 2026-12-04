@@ -5,17 +5,20 @@ import {
   MESHCORE_COMPANION_SETTINGS,
 } from '../../shared/meshcoreDeviceDescriptors';
 import type { DeviceValue } from '../../shared/stationDeviceSetting';
+import { StationWifiReveal } from './StationWifiReveal';
 import { describeFailure, type RunCommand } from './StationWorkspace';
 
 export type ReadDeviceSetting = (radio: string, key: string) => Promise<DeviceValue>;
 export function StationFirmwareSettings({
   radio,
   read,
+  revealWifi,
   run,
   disabled,
 }: {
   radio: string;
   read: ReadDeviceSetting;
+  revealWifi: (radio: string) => Promise<string>;
   run: RunCommand;
   disabled: boolean;
 }) {
@@ -23,6 +26,7 @@ export function StationFirmwareSettings({
   const [state, setState] = useState<DeviceValue>();
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const [confirmClear, setConfirmClear] = useState('');
   const spec = getMeshcoreCompanionSetting(key);
   useEffect(() => {
     if (!key) return;
@@ -64,6 +68,27 @@ export function StationFirmwareSettings({
       }
     }
   }
+  async function clearWifi() {
+    if (key !== 'wifi.ssid' || state?.key !== key || !state.supported) return;
+    if (confirmClear !== state.revision) {
+      setConfirmClear(state.revision);
+      return;
+    }
+    setConfirmClear('');
+    setStatus('');
+    setError('');
+    if (
+      await run({ kind: 'device.wifi_clear', radio_id: radio, expected_revision: state.revision })
+    ) {
+      setStatus('saved wi-fi cleared · reboot required');
+      try {
+        setState(await read(radio, key));
+      } catch (cause) {
+        // catch-no-log-ok The successful receipt and any follow-up read failure are shown separately.
+        setError(describeFailure(cause));
+      }
+    }
+  }
   return (
     <form
       aria-label="firmware settings"
@@ -81,6 +106,7 @@ export function StationFirmwareSettings({
             value={key}
             onChange={(e) => {
               setState(undefined);
+              setConfirmClear('');
               setStatus('');
               setError('');
               setKey(e.target.value);
@@ -137,6 +163,19 @@ export function StationFirmwareSettings({
                 </label>
                 {state.reboot_required && <p>firmware may need a restart for this change</p>}
                 <button type="submit">apply firmware setting</button>
+                {key === 'wifi.pwd' && <StationWifiReveal radio={radio} reveal={revealWifi} />}
+                {key === 'wifi.ssid' && (
+                  <>
+                    <button type="button" onClick={() => void clearWifi()}>
+                      {confirmClear === state.revision
+                        ? 'confirm clear wi-fi'
+                        : 'clear saved wi-fi'}
+                    </button>
+                    {confirmClear === state.revision && (
+                      <p>clears the saved network name and password on this radio.</p>
+                    )}
+                  </>
+                )}
               </div>
             ) : (
               <p>{state.value}</p>
