@@ -7,6 +7,7 @@ import { makeContactStore } from './contactStore';
 import { makeDirectReceipts } from './directReceipts';
 import { makeInstrumentStore } from './instrumentStore';
 import { makeMediaStore } from './mediaStore';
+import { packetQueries } from './packetStore';
 import { makeProfileImportStore } from './profileImportStore';
 import { searchMessages, type SearchPage } from './search';
 import { makeControlJournal } from './storeControl';
@@ -818,6 +819,21 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
   boards.boardInterrupt();
   return {
     ...media,
+    diagnostics: () => ({
+      schema_version: Number(sql('PRAGMA user_version').get()?.user_version),
+      counts:
+        sql(`SELECT (SELECT count(*) FROM message) AS messages,(SELECT count(*) FROM contact) AS contacts,
+        (SELECT count(*) FROM conversation) AS conversations,(SELECT count(*) FROM rf_packet) AS retained_packets,
+        (SELECT count(*) FROM board_host) AS boards,(SELECT count(*) FROM media_artifact) AS media`).get(),
+    }),
+    outstanding: () =>
+      sql(`SELECT 'chat' AS kind,operation_id AS id,state FROM operation
+      WHERE state IN ('accepted','dispatching','listening','awaiting_ack')
+      UNION ALL SELECT 'board',operation_id,state FROM board_request WHERE state IN ('accepted','awaiting_receipt')
+      UNION ALL SELECT 'media',artifact_id,'fetching' FROM media_artifact WHERE requested=1 AND ambiguous=0 AND progress<json_extract(envelope,'$.packets')
+      UNION ALL SELECT 'control',command_id,state FROM control WHERE state='pending'
+      ORDER BY kind,id LIMIT 201`).all(),
+    ...packetQueries(sql, now),
     ...boards,
     ...makeProfileImportStore({
       sql,
