@@ -5,6 +5,7 @@ import { Effect, Exit, Scope, Semaphore } from 'effect';
 import { asFailure, StationFailure, stationIO } from './failure';
 import { startInstrument } from './instrumentCollector';
 import { authenticatedMediaFetch, makeMediaReceiver } from './mediaService';
+import { openMeshcoreBluetooth } from './meshcoreBluetooth';
 import { openMeshcoreSerial } from './meshcoreSerial';
 import type { MeshcoreHandlers } from './meshcoreSession';
 import {
@@ -157,9 +158,11 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
         },
       };
       const transport =
-        device.transport === 'serial'
-          ? openMeshcoreSerial(device, handlers)
-          : openMeshcoreTcp(device, handlers);
+        device.transport === 'ble'
+          ? openMeshcoreBluetooth(device, handlers)
+          : device.transport === 'serial'
+            ? openMeshcoreSerial(device, handlers)
+            : openMeshcoreTcp(device, handlers);
       const session = yield* transport.pipe(Effect.mapError(asFailure));
       if (live.has(session.radioId))
         return yield* new StationFailure({

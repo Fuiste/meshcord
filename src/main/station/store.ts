@@ -167,34 +167,44 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     sql('DELETE FROM change_log WHERE seq<=?').run(Number(lastInsertRowid) - retention);
   }
 
-  const deviceColumns = 'SELECT device_id,host,port,path,radio_id FROM device';
+  const deviceColumns = 'SELECT device_id,host,port,path,address,radio_id FROM device';
   function deviceAddress(row: Record<string, unknown>): StationDevice {
     const device_id = String(row.device_id);
+    if (typeof row.address === 'string')
+      return { device_id, transport: 'ble', address: row.address };
     return typeof row.path === 'string'
       ? { device_id, transport: 'serial', path: row.path }
       : { device_id, host: String(row.host), port: Number(row.port) };
   }
 
   function registerDevice(input: StationDevice) {
-    const serial = input.transport === 'serial';
-    const host = serial ? null : input.host;
-    const port = serial ? null : input.port;
-    const path = serial ? input.path : null;
+    const host = 'host' in input ? input.host : null;
+    const port = 'port' in input ? input.port : null;
+    const path = input.transport === 'serial' ? input.path : null;
+    const address = input.transport === 'ble' ? input.address : null;
     const prior = sql(deviceColumns + ' WHERE device_id=?').get(input.device_id);
     if (prior) {
-      if (prior.host !== host || prior.port !== port || prior.path !== path)
+      if (
+        prior.host !== host ||
+        prior.port !== port ||
+        prior.path !== path ||
+        prior.address !== address
+      )
         throw new StationStoreError('conflict', 'Device id already belongs to another address');
       return deviceAddress(prior);
     }
-    const existingAddress = serial
-      ? sql(deviceColumns + ' WHERE path=?').get(path)
-      : sql(deviceColumns + ' WHERE host=? AND port=?').get(host, port);
+    const existingAddress = address
+      ? sql(deviceColumns + ' WHERE address=?').get(address)
+      : path
+        ? sql(deviceColumns + ' WHERE path=?').get(path)
+        : sql(deviceColumns + ' WHERE host=? AND port=?').get(host, port);
     if (existingAddress) return deviceAddress(existingAddress);
-    sql('INSERT INTO device(device_id,host,port,path) VALUES(?,?,?,?)').run(
+    sql('INSERT INTO device(device_id,host,port,path,address) VALUES(?,?,?,?,?)').run(
       input.device_id,
       host,
       port,
       path,
+      address,
     );
     change('station.updated', null, null, input.device_id);
     return input;

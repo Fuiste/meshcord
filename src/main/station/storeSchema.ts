@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 
+import { bleDeviceSchema } from './bleDeviceSchema';
 import { boardSchema } from './boardSchema';
 import { contactsSchema } from './contactsSchema';
 import { instrumentSchema } from './instrumentStore';
@@ -67,12 +68,12 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  if (schema?.user_version === 9) return;
+  if (schema?.user_version === 10) return;
   if (
     !schema ||
     typeof schema.user_version !== 'number' ||
     schema.user_version < 0 ||
-    schema.user_version > 8
+    schema.user_version > 9
   )
     throw new Error('Unsupported station database version');
   db.exec('BEGIN IMMEDIATE');
@@ -116,6 +117,7 @@ export function initializeStore(db: DatabaseSync, generation: string) {
       db.exec('PRAGMA user_version=8');
     }
     if (schema.user_version < 9) db.exec(profileSchema);
+    if (schema.user_version < 10) db.exec(bleDeviceSchema);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

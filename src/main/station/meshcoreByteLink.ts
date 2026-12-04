@@ -1,6 +1,11 @@
 import { Data } from 'effect';
 
-import { commandFrame, CompanionFrameReader, response } from './meshcoreFrames';
+import {
+  commandFrame,
+  CompanionFrameReader,
+  maxCompanionFrameLength,
+  response,
+} from './meshcoreFrames';
 import { type MeshcoreByteTransport, skipSerialPreamble } from './meshcoreTransport';
 
 export class MeshcoreCompanionError extends Data.TaggedError('MeshcoreCompanionError')<{
@@ -45,7 +50,9 @@ export class MeshcoreLink {
     observer: FrameObserver,
     private readonly ended: (error: MeshcoreCompanionError) => void,
   ) {
-    const frames = new CompanionFrameReader((frame) => {
+    const deliver = (frame: Buffer) => {
+      if (!frame.length || frame.length > maxCompanionFrameLength)
+        throw new Error('Invalid MeshCore notification length');
       const code = frame[0];
       const waiter = this.pending;
       if (waiter?.progress?.(frame)) waiter.timer.refresh();
@@ -66,11 +73,16 @@ export class MeshcoreLink {
         } else waiter.resolve(frame);
       }
       observer(frame, Date.now());
-    });
+    };
+    const frames = new CompanionFrameReader(deliver);
     const consume = (data: Buffer) => {
       frames.push(data);
     };
-    const read = transport.serial ? skipSerialPreamble(consume) : consume;
+    const read = transport.packet
+      ? deliver
+      : transport.serial
+        ? skipSerialPreamble(consume)
+        : consume;
     transport.stream.on('data', (data: Buffer) => {
       try {
         read(data);
@@ -104,7 +116,7 @@ export class MeshcoreLink {
             message: 'MeshCore connection timed out',
           }),
         );
-      }, timeoutMs);
+      }, this.transport.openTimeoutMs ?? timeoutMs);
       const cleanup = () => {
         clearTimeout(timer);
         signal?.removeEventListener('abort', cancelled);
@@ -169,7 +181,11 @@ export class MeshcoreLink {
           message: 'MeshCore command lane is occupied',
         }),
       );
-    const bytes = commandFrame(payload);
+    if (!payload.length || payload.length > maxCompanionFrameLength)
+      return Promise.reject(
+        new MeshcoreCompanionError({ code: 'invalid', message: 'Invalid MeshCore command length' }),
+      );
+    const bytes = this.transport.packet ? payload : commandFrame(payload);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.close(

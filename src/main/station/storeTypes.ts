@@ -21,7 +21,8 @@ export interface ChannelInput {
 
 export type StationDevice =
   | { device_id: string; transport?: 'tcp'; host: string; port: number }
-  | { device_id: string; transport: 'serial'; path: string };
+  | { device_id: string; transport: 'serial'; path: string }
+  | { device_id: string; transport: 'ble'; address: string };
 
 export type StoredDevice = StationDevice & { radio_id: string | null };
 

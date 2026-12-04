@@ -57,6 +57,9 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord serve                              start the station in this terminal
   meshcord station status                     inspect the current station
   meshcord radio add-tcp <host> <port>         register a tcp companion
+  meshcord radio bluetooth                    scan for nearby or paired bluetooth devices
+  meshcord radio pair-ble <address>            request Windows pairing for one device
+  meshcord radio add-ble <address>             register a bluetooth companion
   meshcord radio ports                         list serial ports on the station host
   meshcord radio add-serial <path>             register a usb companion
   meshcord radio list                         list configured devices and active radios
@@ -143,6 +146,9 @@ export function planCli(args: string[], newId: () => string) {
       'spectrum watch': 2,
       'spectrum export': 2,
       'station status': 2,
+      'radio bluetooth': 2,
+      'radio add-ble': 3,
+      'radio pair-ble': 3,
       'radio list': 2,
       'radio ports': 2,
       'radio add-serial': 3,
@@ -183,6 +189,8 @@ export function planCli(args: string[], newId: () => string) {
       'chat send': ['radio', 'text', 'command-id'],
       'chat retry': ['radio', 'attempt', 'command-id'],
       'chat read': ['radio', 'through', 'command-id'],
+      'radio add-ble': ['command-id'],
+      'radio pair-ble': ['command-id'],
       'radio connect': ['command-id'],
       'radio disconnect': ['radio', 'command-id'],
       'radio add-serial': ['command-id'],
@@ -264,6 +272,23 @@ export function planCli(args: string[], newId: () => string) {
         return { action: 'query', path: '/v1/snapshot' };
       case 'radio list':
         return { action: 'query', path: '/v1/radios' };
+      case 'radio bluetooth':
+        return { action: 'query', path: '/v1/bluetooth' };
+      case 'radio add-ble':
+      case 'radio pair-ble': {
+        const address = argument.replace(/[:-]/g, '').toLowerCase();
+        if (!/^[0-9a-f]{12}$/.test(address))
+          throw new CliUsageError('choose a bluetooth address from radio bluetooth');
+        return {
+          action: 'mutate',
+          needsRadio: false,
+          command: () => ({
+            kind: verb === 'add-ble' ? 'radio.add_ble' : 'radio.pair_ble',
+            command_id: commandId,
+            address,
+          }),
+        };
+      }
       case 'chat list':
         return { action: 'query', path: pathWithQuery('/v1/conversations', params) };
       case 'chat search': {

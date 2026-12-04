@@ -216,6 +216,11 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     );
     return;
   }
+  if (path === '/v1/bluetooth') {
+    if (url.searchParams.size) return yield* bad('scan takes no parameters');
+    json(res, 200, yield* station.bluetooth());
+    return;
+  }
   const allowed =
     path === '/v1/conversations' || path === '/v1/snapshot'
       ? ['radio', 'after', 'limit']

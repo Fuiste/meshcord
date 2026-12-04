@@ -1,3 +1,4 @@
+import { stageStationBle } from './stage-station-ble.mjs';
 import { stageStationLevel } from './stage-station-level.mjs';
 import { build } from 'esbuild';
 import { stageStationSerial } from './stage-station-serial.mjs';
@@ -20,3 +21,5 @@ await Promise.all([
   stageStationSerial('dist-electron/station'),
   stageStationLevel('dist-electron/station'),
 ]);
+
+await stageStationBle('dist-electron/station');
