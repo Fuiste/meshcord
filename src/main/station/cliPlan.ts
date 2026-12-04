@@ -57,6 +57,7 @@ type CommandPlan =
     }
   | KeyFilePlan
   | ScheduleFilePlan
+  | { action: 'export-selection'; kind: 'waypoint' | 'incident'; id: string; file: string }
   | MediaFilePlan
   | { action: 'profile-preview' | 'profile-export'; path: string }
   | { action: 'serve' | 'stop' | 'help' }
@@ -102,6 +103,8 @@ ${settingsUsage}
 ${scheduleUsage}
 ${directoryUsage}
 ${incidentUsage}
+  meshcord map export-point <contact-key> <new-file.gpx> --radio <key>
+  meshcord incident export <incident-id> <new-file.json> --radio <key>
   meshcord chat list                          list conversations and unread counts
   meshcord chat history <conversation>         read a page without marking it read
   meshcord chat search <phrase>                search message text and senders
@@ -175,6 +178,20 @@ export function planCli(args: string[], newId: () => string) {
     if (area === 'friend' || area === 'team')
       return planDirectory(area, verb, positionals.slice(2), values, commandId);
     if (area === 'incident') return planIncident(verb, positionals.slice(2), values, commandId);
+    if ((area === 'map' && verb === 'export-point') || (area === 'incident' && verb === 'export')) {
+      if (
+        positionals.length !== 4 ||
+        !radio ||
+        Object.keys(values).some((k) => !['profile', 'radio', 'json'].includes(k))
+      )
+        throw new CliUsageError('select a radio, record and new output file');
+      return {
+        action: 'export-selection',
+        kind: area === 'map' ? 'waypoint' : 'incident',
+        id: argument,
+        file: last,
+      };
+    }
     if (area === 'media') return planMedia(verb, positionals.slice(2), values, commandId);
     if (area === 'board') return planBoard(verb, positionals.slice(2), values, commandId);
     const command = verb ? area + ' ' + verb : area;

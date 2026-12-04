@@ -7,6 +7,7 @@ import { decodeStationCommand, STATION_API_VERSION } from '../../shared/stationC
 import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
 import { cliHelp, CliUsageError, planCli } from './cliPlan';
 import { openStationApplication } from './http';
+import { selectionFile, writeSelection } from './interchange';
 import { acquireLocalStation, StationAlreadyRunningError } from './localServer';
 import { exportMedia, publishFile } from './mediaCli';
 import { stationDirectory } from './profile';
@@ -125,6 +126,11 @@ export async function runStationCli(
       return 0;
     }
     let result: unknown;
+    if (plan.action === 'export-selection')
+      result = await writeSelection(
+        plan.file,
+        await selectionFile(dir, { kind: plan.kind, radio: plan.radio!, id: plan.id }),
+      );
     if (plan.action === 'report-draft') result = plan.report;
     if (plan.action === 'schedule-file') {
       const definition = await readScheduleDefinition(plan.path);
