@@ -47,6 +47,11 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
       case 'media.publish':
       case 'media.fetch':
         return yield* media(request);
+      case 'profile.apply': {
+        const result = yield* stationIO(() => store.applyProfile(request));
+        changed();
+        return result;
+      }
       case 'chat.send':
       case 'chat.retry':
         return yield* submit(request);

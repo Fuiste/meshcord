@@ -7,6 +7,7 @@ import { validProfileName } from './profile';
 
 const options = {
   profile: { type: 'string', default: 'default' },
+  digest: { type: 'string' },
   window: { type: 'string' },
   search: { type: 'string' },
   located: { type: 'boolean' },
@@ -39,6 +40,7 @@ export class CliUsageError extends Error {}
 
 type CommandPlan =
   | MediaFilePlan
+  | { action: 'profile-preview' | 'profile-export'; path: string }
   | { action: 'serve' | 'help' }
   | { action: 'scoped-query'; path: (radio: string) => string }
   | { action: 'query'; path: string }
@@ -68,6 +70,10 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord contacts get <public-key>           inspect a contact and its conversation
   meshcord contacts refresh                    read the selected companion's address book
   meshcord chat open-direct <public-key>       open a direct conversation
+  meshcord profile preview <donor-folder>        capture a donor and show import counts
+  meshcord profile apply <capture-id> --digest <sha256>
+  meshcord profile archive [--kind messages]     browse preserved source records
+  meshcord profile export <new-filename>         export a private SQLite snapshot
   meshcord chat retry <message> --attempt <n>
   meshcord chat read <conversation> --through <message>
   meshcord chat watch --ndjson                 follow station changes
@@ -127,6 +133,10 @@ export function planCli(args: string[], newId: () => string) {
     const command = verb ? area + ' ' + verb : area;
     const arities: Record<string, number> = {
       serve: 1,
+      'profile preview': 3,
+      'profile export': 3,
+      'profile apply': 3,
+      'profile archive': 2,
       'spectrum status': 2,
       'spectrum history': 2,
       'spectrum histogram': 2,
@@ -167,6 +177,8 @@ export function planCli(args: string[], newId: () => string) {
       'contacts refresh': ['radio', 'command-id'],
       'chat open-direct': ['radio', 'command-id'],
       'chat search': ['radio', 'conversation', 'limit', 'before'],
+      'profile apply': ['digest', 'command-id'],
+      'profile archive': ['kind', 'limit', 'after'],
       'chat history': ['limit', 'before'],
       'chat send': ['radio', 'text', 'command-id'],
       'chat retry': ['radio', 'attempt', 'command-id'],
@@ -226,6 +238,26 @@ export function planCli(args: string[], newId: () => string) {
           needsRadio: true,
           command: (radio_id) => ({ kind: 'contacts.refresh', command_id: commandId, radio_id }),
         };
+      case 'profile preview':
+        return { action: 'profile-preview', path: argument };
+      case 'profile export':
+        return { action: 'profile-export', path: argument };
+      case 'profile apply': {
+        const digest = required(values.digest, '--digest');
+        return {
+          action: 'mutate',
+          needsRadio: false,
+          command: () => ({
+            kind: 'profile.apply',
+            command_id: commandId,
+            capture_id: argument,
+            digest,
+          }),
+        };
+      }
+      case 'profile archive':
+        if (values.kind) params.set('kind', values.kind);
+        return { action: 'query', path: pathWithQuery('/v1/profile/archive', params) };
       case 'serve':
         return { action: 'serve' };
       case 'station status':

@@ -2,6 +2,7 @@ import { Option, Schema } from 'effect';
 
 import { MediaFetch, MediaPublish } from './meshcordMedia/station';
 import { BoardCommand } from './stationBoards';
+import { ProfileApply } from './stationMigration';
 
 /** Executable wire contract shared by the headless station, desktop and terminal. */
 export const STATION_API_VERSION = 1;
@@ -31,6 +32,7 @@ export const StationCommand = Schema.Union([
   MediaPublish,
   MediaFetch,
   BoardCommand,
+  ProfileApply,
   StationSend,
   StationRetry,
   Schema.Struct({ ...target, kind: Schema.Literal('chat.open_direct'), peer_key: radioKey }),

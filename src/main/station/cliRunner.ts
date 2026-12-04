@@ -10,6 +10,8 @@ import { openStationApplication } from './http';
 import { acquireLocalStation, StationAlreadyRunningError } from './localServer';
 import { exportMedia, publishFile } from './mediaCli';
 import { stationDirectory } from './profile';
+import { stageLegacyProfile } from './profileCapture';
+import { exportStationProfile } from './profileExport';
 import { runSpectrum } from './spectrumCli';
 
 interface Snapshot {
@@ -110,6 +112,8 @@ export async function runStationCli(
       return 0;
     }
     let result: unknown;
+    if (plan.action === 'profile-preview') result = await stageLegacyProfile(plan.path, dir);
+    if (plan.action === 'profile-export') result = await exportStationProfile(dir, plan.path);
     if (plan.action === 'media-export')
       result = await exportMedia(dir, plan.id, plan.file, io.signal);
     if (plan.action === 'media-publish') {

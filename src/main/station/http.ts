@@ -153,6 +153,25 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
   }
   if (req.method !== 'GET')
     return yield* new StationFailure({ code: 'not_found', message: 'unknown station route' });
+  if (path === '/v1/profile/archive') {
+    const params = yield* Effect.try({
+      try: () => query(url, ['kind', 'after', 'limit']),
+      catch: () => bad('invalid archive query'),
+    });
+    if (params.after && !/^\d+$/.test(params.after)) return yield* bad('invalid archive cursor');
+    json(
+      res,
+      200,
+      yield* stationIO(() =>
+        station.store.profileArchive({
+          kind: url.searchParams.get('kind') ?? undefined,
+          after: params.after ? Number(params.after) : undefined,
+          limit: params.limit,
+        }),
+      ),
+    );
+    return;
+  }
   if (path === '/v1/events') return yield* events(req, res, url);
   if (path.startsWith('/v1/instruments/')) {
     json(res, 200, yield* instrumentQuery(url));
