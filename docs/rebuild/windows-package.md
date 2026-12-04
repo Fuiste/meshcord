@@ -10,11 +10,12 @@ use windows x64, node 24, the pnpm version in `package.json`, and a windows 10 o
 pnpm install --frozen-lockfile
 node scripts/build-station-desktop.mjs --dir
 node scripts/check-station-package.mjs
+node scripts/package-station-cli.mjs
 node scripts/build-station-desktop.mjs --win --from-unpacked
 node scripts/check-station-installer.mjs "release/station-preview/meshcord station preview Setup 2.0.0-alpha.1.exe"
 ```
 
-find the installer and unpacked application in `release/station-preview`. the first check opens the packaged desktop with a disposable profile, loads its serial and database bindings from their packaged paths, queries the station with its bundled cli after the window closes, then stops the station. the second extracts the installer to a temporary directory, repeats that check outside the source checkout and prints its sha256. neither check requires a radio.
+find the installer and unpacked application in `release/station-preview`. the first check opens the packaged desktop with a disposable profile, loads its serial and database bindings from their packaged paths, queries the station with its bundled cli after the window closes, then stops the station. the installer check extracts the installer to a temporary directory, repeats that check outside the source checkout and prints its sha256. neither check requires a radio.
 
 ## start either client
 
@@ -26,6 +27,10 @@ meshcord chat list --profile field --json
 ```
 
 for a terminal-only session, start `meshcord serve --profile field` in one terminal and run commands in a second. closing the desktop leaves the station running. use `meshcord station stop --profile field` when you want to stop the receiver and release its radios. the cli also runs by its full path at `<install directory>\resources\station\meshcord.cmd`. [two-client walkthrough](clients.md)
+
+## run the portable cli
+
+for a machine with no desktop installation, extract `meshcord-cli-2.0.0-alpha.1-win-x64.zip` to a folder you own. open powershell there, run `.\meshcord.cmd serve --profile field`, then use `.\meshcord.cmd station status --profile field --json` in a second terminal. the archive includes node, the station, native radio adapters and licenses. the packaging check compares every extracted file with the installer's station payload and runs the windows command launcher from a path containing spaces.
 
 ## release evidence
 
