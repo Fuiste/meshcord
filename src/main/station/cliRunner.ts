@@ -3,7 +3,10 @@ import { once } from 'node:events';
 import type { Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { decodeStationCommand, STATION_API_VERSION } from '../../shared/stationContract';
+import { Schema } from 'effect';
+
+import { StationNegotiation } from '../../shared/stationChatWire';
+import { decodeStationCommand } from '../../shared/stationContract';
 import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
 import { IncompatibleStation, stationExitStatus } from './cliExit';
 import { cliHelp, CliUsageError, planCli } from './cliPlan';
@@ -21,11 +24,7 @@ import { readScheduleDefinition } from './scheduleCli';
 import { readChannelKey } from './settingsCli';
 import { runSpectrum } from './spectrumCli';
 
-interface Snapshot {
-  api_version: number;
-  cursor: string;
-  radios: { radio_id: string }[];
-}
+const compatible = Schema.is(StationNegotiation);
 
 async function line(stream: Writable, text: string) {
   if (!stream.write(text + '\n')) await once(stream, 'drain');
@@ -60,16 +59,11 @@ export async function runStationCli(
     return 0;
   }
   const snapshot = async () => {
-    const value = await stationQuery<Snapshot>(dir, '/v1/snapshot?limit=1', { signal: io.signal });
-    if (
-      value.api_version !== STATION_API_VERSION ||
-      typeof value.cursor !== 'string' ||
-      !Array.isArray(value.radios)
-    )
-      throw new IncompatibleStation('incompatible station api version');
+    const value = await stationQuery(dir, '/v1/snapshot?limit=1', { signal: io.signal });
+    if (!compatible(value)) throw new IncompatibleStation('incompatible station api version');
     return value;
   };
-  let checked: Promise<Snapshot> | undefined;
+  let checked: Promise<StationNegotiation> | undefined;
   const snap = () => (checked ??= snapshot());
   try {
     if (plan.action === 'serve') {

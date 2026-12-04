@@ -126,23 +126,7 @@ export type DispatchEnvelope = DispatchBase &
     | { kind: 'direct'; peer_key: string }
   );
 
-export interface StationEvent {
-  cursor: string;
-  kind:
-    | 'conversation.updated'
-    | 'message.created'
-    | 'operation.updated'
-    | 'directory.updated'
-    | 'incident.updated'
-    | 'station.updated'
-    | 'board.updated'
-    | 'media.updated'
-    | 'contacts.updated'
-    | 'direct.unresolved';
-  radio_id: string | null;
-  conversation_id: string | null;
-  entity_id: string;
-}
+export type { StationEvent } from '../../shared/stationEvents';
 
 export interface StoreOptions {
   /** Injectable for deterministic observation and recovery tests. */
