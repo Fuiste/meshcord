@@ -3,6 +3,7 @@ import type { StatementSync } from 'node:sqlite';
 
 import { parseEnvelope } from '../../shared/meshcordMedia/wire';
 import type { RecordIncident } from './incidentBook';
+import { importedChannelName } from './profileChannelNames';
 import { legacyNodeId } from './profileIdentity';
 
 type Sql = (query: string) => StatementSync;
@@ -111,7 +112,7 @@ function archivedThread(
   const id = randomUUID();
   sql(
     "INSERT INTO conversation(conversation_id,radio_id,kind,channel_index,fingerprint,name,active) VALUES(?,?,'channel',?,?,?,0)",
-  ).run(id, radio, slot, fingerprint, 'channel ' + String(slot) + ' (imported)');
+  ).run(id, radio, slot, fingerprint, importedChannelName(sql, radio, row.channel_key, slot));
   return { id, view };
 }
 

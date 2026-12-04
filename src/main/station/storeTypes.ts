@@ -16,6 +16,7 @@ export interface ChannelInput {
   radio_id: string;
   channel_index: number;
   fingerprint: string;
+  legacy_key?: string;
   name: string;
 }
 
@@ -40,7 +41,7 @@ interface ConversationSummary {
 }
 
 export type StationChannel = ConversationSummary &
-  ChannelInput & { kind: 'channel'; peer_key: null };
+  Omit<ChannelInput, 'legacy_key'> & { kind: 'channel'; peer_key: null };
 export type StationDirect = ConversationSummary & {
   kind: 'direct';
   channel_index: null;

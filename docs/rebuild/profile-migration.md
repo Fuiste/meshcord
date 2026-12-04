@@ -40,6 +40,8 @@ apply verifies the digest in the same transaction that records the import. repea
 
 rows with unknown receiver ownership, including collisions between folded legacy ids, remain accessible in the archive. import acquires no radio, registers no endpoint, and schedules no transmissions. connect a companion separately when ready.
 
+imported channel titles end in `(imported)`. reconnecting the original radio restores names whose channel identity still matches, even if a channel moved slots. for a retired public hashtag channel, meshcord can also verify a name mentioned in the same radio’s imported group history against the original channel identity. channels without a verified name keep their slot number. existing imports update in place on station upgrade and reconnect.
+
 ## backup and rollback
 
 export produces one self-contained sqlite backup of the running station, checks its integrity, and returns a sha256 and byte count. choose a new filename on a local filesystem with hard-link support. existing destinations are protected. restrict access to the backup because it contains chat, coordinates, boards, cached media, and device settings.

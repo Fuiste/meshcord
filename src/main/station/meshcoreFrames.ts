@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto';
 
+import { computeChannelIdentityKey } from '../../shared/channelIdentityKey';
+
+export function meshcoreHashtagKey(name: string) {
+  return createHash('sha256').update(name).digest().subarray(0, 16);
+}
+
 export const response = {
   ok: 0,
   error: 1,
@@ -91,6 +97,7 @@ export interface MeshcoreStationChannel {
   readonly slot: number;
   readonly name: string;
   readonly fingerprint: string;
+  readonly legacyKey?: string;
 }
 
 export function decodeChannel(frame: Buffer, slot: number): MeshcoreStationChannel | undefined {
@@ -99,7 +106,12 @@ export function decodeChannel(frame: Buffer, slot: number): MeshcoreStationChann
   const name = readText(frame.subarray(2, 34));
   const key = frame.subarray(34, 50);
   if (!name || key.every((byte) => byte === 0)) return undefined;
-  return { slot, name, fingerprint: createHash('sha256').update(key).digest('hex') };
+  return {
+    slot,
+    name,
+    fingerprint: createHash('sha256').update(key).digest('hex'),
+    legacyKey: computeChannelIdentityKey('meshcore', name, key),
+  };
 }
 
 interface ReceivedText {

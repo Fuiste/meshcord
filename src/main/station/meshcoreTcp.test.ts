@@ -5,6 +5,7 @@ import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vitest';
 
 import { startMeshcoreRadio } from '../../../e2e/fixtures/meshcore-radio';
+import { computeChannelIdentityKey } from '../../shared/channelIdentityKey';
 import { encodeMeshcoreGroupText } from '../../shared/meshcoreGroupText';
 import { MeshcoreLink } from './meshcoreByteLink';
 import { connectMeshcoreTcp, type MeshcoreTcpSession, openMeshcoreTcp } from './meshcoreTcp';
@@ -120,7 +121,12 @@ describe('standalone companion over TCP', () => {
         uptimeSeconds: 0,
       });
       expect(session.channels.map((ch) => ch.name)).toEqual(['Zulu', 'Alpha', 'Beta']);
-      expect(session.channels[1]).toEqual({ name: 'Alpha', slot: 1, fingerprint });
+      expect(session.channels[1]).toEqual({
+        name: 'Alpha',
+        slot: 1,
+        fingerprint,
+        legacyKey: computeChannelIdentityKey('meshcore', 'Alpha', Buffer.alloc(16, 2)),
+      });
       const before = Date.now();
       radio.receiveChannel(1, 'Neighbor: hi', 123);
       radio.receiveDirect(51, 'room text', 75);

@@ -8,7 +8,13 @@ import type {
 } from '../../shared/stationSettings';
 import { MeshcoreCompanionError, type MeshcoreLink } from './meshcoreByteLink';
 import { firmwareSettings } from './meshcoreDeviceSettings';
-import { decodeChannel, decodeSelf, type MeshcoreStationChannel, response } from './meshcoreFrames';
+import {
+  decodeChannel,
+  decodeSelf,
+  meshcoreHashtagKey,
+  type MeshcoreStationChannel,
+  response,
+} from './meshcoreFrames';
 import { preferenceCommand, preferenceMatches, readPreferences } from './meshcorePreferences';
 
 const hash = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
@@ -45,7 +51,7 @@ function channelCommand(slot: number, change: ChannelChange, previous: Buffer) {
   packet.write(name, 2, 31, 'utf8');
   if (change.type === 'rename') previous.copy(packet, 34, 34, 50);
   else if (change.type === 'private') Buffer.from(change.secret, 'hex').copy(packet, 34);
-  else createHash('sha256').update(name).digest().copy(packet, 34, 0, 16);
+  else meshcoreHashtagKey(name).copy(packet, 34);
   if (packet.subarray(34).every((byte) => byte === 0))
     throw failure('A configured channel requires a nonzero 128-bit secret', 'invalid');
   return packet;
@@ -173,7 +179,12 @@ export function radioAdmin(
       revision: hash(JSON.stringify(fields)),
       channels: [...channels.values()]
         .sort((a, b) => a.slot - b.slot)
-        .map((c) => ({ ...c, revision: slotVersion(c) })),
+        .map((c) => ({
+          slot: c.slot,
+          name: c.name,
+          fingerprint: c.fingerprint,
+          revision: slotVersion(c),
+        })),
     };
   }
   async function replaceSlot(slot: number, frame: Buffer, project: SettingsProjection) {

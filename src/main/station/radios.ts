@@ -224,6 +224,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
             radio_id: session.radioId,
             channel_index: channel.slot,
             fingerprint: channel.fingerprint,
+            legacy_key: channel.legacyKey,
             name: channel.name,
           })),
         ),

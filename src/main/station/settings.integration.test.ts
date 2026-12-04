@@ -169,6 +169,7 @@ it('reads and verifies the selected radio, preserves tuning flags, protects stal
     const added = await send<{ settings: RadioSettings }>(privateSet);
     const crew = added.settings.channels.find((c) => c.slot === 6)!;
     expect(crew.name).toBe('Crew');
+    expect(crew).not.toHaveProperty('legacyKey');
     const snapshot = () =>
       stationQuery<{ conversations: { active: boolean; conversation_id: string; name: string }[] }>(
         profile,

@@ -13,6 +13,7 @@ import { incidentBook } from './incidentBook';
 import { makeInstrumentStore } from './instrumentStore';
 import { makeMediaStore } from './mediaStore';
 import { packetQueries } from './packetStore';
+import { rememberLegacyChannelName } from './profileChannelNames';
 import { makeProfileImportStore } from './profileImportStore';
 import { radioAccessStore } from './radioAccessStore';
 import { makeScheduleStore } from './scheduleStore';
@@ -296,6 +297,9 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
 
   function upsertChannel(input: ChannelInput) {
     const { radio_id, channel_index, fingerprint, name } = input;
+    rememberLegacyChannelName(sql, radio_id, input.legacy_key, name, (id) => {
+      change('conversation.updated', radio_id, id, id);
+    });
     const old = sql(
       'SELECT conversation_id,fingerprint,name FROM conversation WHERE radio_id=? AND channel_index=? AND active=1',
     ).get(radio_id, channel_index);

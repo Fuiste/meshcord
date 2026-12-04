@@ -10,6 +10,8 @@ import { incidentSchema } from './incidentBook';
 import { instrumentSchema } from './instrumentStore';
 import { mediaSchema } from './mediaSchema';
 import { packetSchema } from './packetStore';
+import { profileChannelNamesSchema } from './profileChannelNames';
+import { restoreImportedHashtagNames } from './profileHashtagNames';
 import { profileSchema } from './profileSchema';
 import { scheduleSchema } from './scheduleSchema';
 import { searchSchema } from './search';
@@ -74,7 +76,7 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  const latestVersion = 18;
+  const latestVersion = 19;
   if (schema?.user_version === latestVersion) return;
   if (
     !schema ||
@@ -137,6 +139,18 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     if (schema.user_version < 17) db.exec(identitySchema);
     if (schema.user_version < 18)
       db.exec('ALTER TABLE message ADD COLUMN channel_scope TEXT; PRAGMA user_version=18;');
+    if (schema.user_version < 19) {
+      db.exec(profileChannelNamesSchema);
+      for (const row of db
+        .prepare('SELECT DISTINCT source_id,radio_id FROM migration_message')
+        .all()) {
+        restoreImportedHashtagNames(
+          (query) => db.prepare(query),
+          String(row.source_id),
+          String(row.radio_id),
+        );
+      }
+    }
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

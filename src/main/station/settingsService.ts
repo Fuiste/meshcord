@@ -25,6 +25,7 @@ export function makeSettings(
           channel_index: c.slot,
           name: c.name,
           fingerprint: c.fingerprint,
+          legacy_key: c.legacyKey,
         })),
       );
       entry.channels.clear();

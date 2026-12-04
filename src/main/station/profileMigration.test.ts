@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { ClassicLevel } from 'classic-level';
 import { expect, it } from 'vitest';
 
+import { computeChannelIdentityKey } from '../../shared/channelIdentityKey';
 import { stageLegacyProfile } from './profileCapture';
 import { exportStationProfile } from './profileExport';
 import { openStationStore } from './store';
@@ -244,6 +245,102 @@ it('keeps folded-key collisions unassigned, partitions identical slots and expos
   } finally {
     source.close();
     store?.close();
+    await rm(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 40 });
+  }
+}, 30000);
+
+it('recovers imported channel names by receiver and legacy key before or after import', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'meshcord-import-names-'));
+  const donor = join(home, 'donor'),
+    target = join(home, 'target');
+  await mkdir(donor);
+  const source = new DatabaseSync(join(donor, 'mesh-client.db'));
+  const receiver = '01000000'.padEnd(64, '0'),
+    other = '02000000'.padEnd(64, '0');
+  const label = '#field';
+  const legacyKey = computeChannelIdentityKey('meshcore', label, new Uint8Array(16).fill(1));
+  const live = { radio_id: receiver, channel_index: 1, fingerprint: 'current', name: label };
+  let store: ReturnType<typeof openStationStore> | undefined;
+  try {
+    source.exec(`CREATE TABLE meshcore_contacts(node_id INTEGER PRIMARY KEY,public_key TEXT);
+      CREATE TABLE meshcord_channel_floods(radio TEXT);
+      CREATE TABLE meshcore_messages(id INTEGER PRIMARY KEY,channel_idx INTEGER,channel_key TEXT,
+        radio_node_id INTEGER,sender_id INTEGER,timestamp INTEGER,payload TEXT);`);
+    for (const radio of [receiver, other])
+      source.prepare('INSERT INTO meshcord_channel_floods VALUES(?)').run(radio);
+    const add = source.prepare(
+      "INSERT INTO meshcore_messages VALUES(NULL,?,?,?,99,1700000000,'history')",
+    );
+    add.run(7, legacyKey, 1); // The verified channel later moved from slot 7 to slot 1.
+    add.run(1, 'abababababababab', 1); // Different old key in today's slot.
+    add.run(1, null, 1);
+    add.run(7, legacyKey, 2);
+    const preview = await stageLegacyProfile(donor, target);
+    const filename = join(target, 'station.sqlite');
+    store = openStationStore(filename);
+    store.applyProfile({
+      kind: 'profile.apply',
+      command_id: randomUUID(),
+      capture_id: preview.capture_id,
+      digest: preview.digest,
+    });
+    store.saveChannel(live);
+    const initial = store
+      .snapshot()
+      .conversations.find((c) => !c.active && c.radio_id === receiver && c.channel_index === 7)!;
+    expect(initial.name).toBe('channel 7 (imported)');
+    store.close();
+    // The previous desktop already imported the timeline and synchronized an identical live slot.
+    const old = new DatabaseSync(filename);
+    old.exec('DROP TABLE legacy_channel_name; PRAGMA user_version=18;');
+    old.close();
+    store = openStationStore(filename);
+    const cursor = store.snapshot().cursor;
+    const observation = { ...live, legacy_key: legacyKey };
+    store.saveChannel(observation);
+    const renamed = store
+      .snapshot()
+      .conversations.find((c) => c.conversation_id === initial.conversation_id);
+    expect(renamed).toEqual({ ...initial, name: '#field (imported)' });
+    expect(store.history(initial.conversation_id).messages).toHaveLength(1);
+    expect(store.events(cursor).events.map((e) => e.conversation_id)).toEqual([
+      initial.conversation_id,
+    ]);
+    const refreshed = store.snapshot();
+    expect(
+      refreshed.conversations
+        .filter((c) => !c.active && c.radio_id === receiver && c.channel_index === 1)
+        .map((c) => c.name),
+    ).toEqual(['channel 1 (imported)', 'channel 1 (imported)']);
+    expect(refreshed.conversations.find((c) => c.radio_id === other)?.name).toBe(
+      'channel 7 (imported)',
+    );
+    store.saveChannel(observation);
+    expect(store.events(refreshed.cursor).events).toEqual([]);
+    store.close();
+    store = openStationStore(filename);
+    add.run(3, legacyKey, 1);
+    const later = await stageLegacyProfile(donor, target);
+    expect(
+      store.applyProfile({
+        kind: 'profile.apply',
+        command_id: randomUUID(),
+        capture_id: later.capture_id,
+        digest: later.digest,
+      }),
+    ).toMatchObject({ added: 1, conflicts: 0 });
+    expect(store.snapshot().conversations.find((c) => c.channel_index === 3)?.name).toBe(
+      '#field (imported)',
+    );
+    // A collision with contradictory evidence must invalidate even previously resolved labels.
+    store.saveChannel({ ...observation, name: '#elsewhere', fingerprint: 'different' });
+    expect(
+      store.snapshot().conversations.find((c) => c.conversation_id === initial.conversation_id)
+        ?.name,
+    ).toBe('channel 7 (imported)');
+  } finally {
+    store?.close();
+    source.close();
     await rm(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 40 });
   }
 }, 30000);
