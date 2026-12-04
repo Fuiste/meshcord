@@ -4,6 +4,8 @@
 
 start with the [product requirements](prd.md). the first acceptance test is simple: send from the desktop, watch the attempt from the cli, close both clients, receive a reply, then reopen either client to the same history.
 
+to exercise the source implementation, follow [run the station preview](station-preview.md).
+
 | design question                                                        | page                                                          |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------- |
 | who is this for, what ships, and how do we accept it?                  | [product requirements and v1 scope](prd.md)                   |
