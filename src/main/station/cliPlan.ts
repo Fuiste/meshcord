@@ -6,6 +6,8 @@ import { validProfileName } from './profile';
 const options = {
   profile: { type: 'string', default: 'default' },
   window: { type: 'string' },
+  search: { type: 'string' },
+  located: { type: 'boolean' },
   radio: { type: 'string' },
   text: { type: 'string' },
   attempt: { type: 'string' },
@@ -45,6 +47,10 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord chat list                          list conversations and unread counts
   meshcord chat history <conversation>         read a page without marking it read
   meshcord chat send <conversation> --text <message>
+  meshcord contacts list [--search <name>] [--located]
+  meshcord contacts get <public-key>           inspect a contact and its conversation
+  meshcord contacts refresh                    read the selected companion's address book
+  meshcord chat open-direct <public-key>       open a direct conversation
   meshcord chat retry <message> --attempt <n>
   meshcord chat read <conversation> --through <message>
   meshcord chat watch --ndjson                 follow station changes
@@ -113,6 +119,10 @@ export function planCli(args: string[], newId: () => string) {
       'radio connect': 3,
       'radio disconnect': 2,
       'chat list': 2,
+      'contacts list': 2,
+      'contacts get': 3,
+      'contacts refresh': 2,
+      'chat open-direct': 3,
       'chat history': 3,
       'chat send': 3,
       'chat retry': 3,
@@ -130,6 +140,10 @@ export function planCli(args: string[], newId: () => string) {
       'spectrum export': ['radio', 'window', 'ndjson'],
       'chat watch': ['radio', 'after', 'ndjson'],
       'chat list': ['radio', 'limit', 'after'],
+      'contacts list': ['radio', 'limit', 'after', 'search', 'located'],
+      'contacts get': ['radio'],
+      'contacts refresh': ['radio', 'command-id'],
+      'chat open-direct': ['radio', 'command-id'],
       'chat history': ['limit', 'before'],
       'chat send': ['radio', 'text', 'command-id'],
       'chat retry': ['radio', 'attempt', 'command-id'],
@@ -163,6 +177,32 @@ export function planCli(args: string[], newId: () => string) {
       };
     }
     switch (command) {
+      case 'contacts list':
+        if (values.search) params.set('search', values.search);
+        if (values.located) params.set('located', 'true');
+        return { action: 'query', path: pathWithQuery('/v1/contacts', params) };
+      case 'contacts get':
+      case 'chat open-direct':
+        if (!/^[a-f0-9]{64}$/.test(argument))
+          throw new CliUsageError('expected the full contact public key');
+        if (command === 'contacts get')
+          return { action: 'query', path: pathWithQuery('/v1/contacts/' + argument, params) };
+        return {
+          action: 'mutate',
+          needsRadio: true,
+          command: (radio_id) => ({
+            kind: 'chat.open_direct',
+            command_id: commandId,
+            radio_id,
+            peer_key: argument,
+          }),
+        };
+      case 'contacts refresh':
+        return {
+          action: 'mutate',
+          needsRadio: true,
+          command: (radio_id) => ({ kind: 'contacts.refresh', command_id: commandId, radio_id }),
+        };
       case 'serve':
         return { action: 'serve' };
       case 'station status':

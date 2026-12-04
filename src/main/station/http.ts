@@ -4,6 +4,7 @@ import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http
 import { Effect, ManagedRuntime, Option, PubSub } from 'effect';
 
 import { decodeStationCommand, type StationFailureCode } from '../../shared/stationContract';
+import { contactQuery } from './contactHttp';
 import { StationFailure, stationIO } from './failure';
 import { instrumentQuery } from './instrumentApi';
 import { Station } from './service';
@@ -152,6 +153,10 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
   if (path === '/v1/events') return yield* events(req, res, url);
   if (path.startsWith('/v1/instruments/')) {
     json(res, 200, yield* instrumentQuery(url));
+    return;
+  }
+  if (path === '/v1/contacts' || path.startsWith('/v1/contacts/')) {
+    json(res, 200, yield* contactQuery(url));
     return;
   }
   const allowed =
