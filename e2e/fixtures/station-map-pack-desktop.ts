@@ -107,6 +107,33 @@ export async function verifyLocalMapPack(
     await page.getByRole('checkbox', { name: 'survey sheets' }).uncheck();
     await expect(images).toHaveCount(0);
     await expect(page.locator('.station-map-land').first()).toBeVisible();
+    await expect(
+      page
+        .locator('.station-map-place span')
+        .filter({ hasText: /^Seattle$/ })
+        .first(),
+    ).toBeVisible();
+    // The fixture's Juniper contact is at Seattle Center, on dry land west of Lake Washington.
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const map = document.querySelector('.station-map-canvas');
+          const pins = map?.querySelectorAll<SVGPathElement>('path[aria-label="Juniper Base"]');
+          const land = map?.querySelectorAll<SVGPathElement>('.station-map-land');
+          if (!pins?.length || !land?.length) return false;
+          return [...pins].some((pin) => {
+            const box = pin.getBoundingClientRect();
+            const point = new DOMPoint(box.x + box.width / 2, box.y + box.height / 2);
+            return [...land].some((path) => {
+              const transform = path.getScreenCTM();
+              return (
+                transform !== null && path.isPointInFill(point.matrixTransform(transform.inverse()))
+              );
+            });
+          });
+        }),
+      )
+      .toBe(true);
     await page.getByRole('button', { name: 'remove local pack' }).click();
     await expect(page.getByRole('button', { name: 'add offline map pack' })).toBeVisible();
     expect(await cli('map', 'pack')).toEqual({ pack: null });

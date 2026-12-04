@@ -1,14 +1,13 @@
 import 'leaflet/dist/leaflet.css';
 
-import type { MultiPolygon } from 'geojson';
 import L from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 
 import type { DesktopContact, MapBounds } from '../../shared/stationContacts';
+import { nearestLongitude } from './mapGeography';
 import { type PackLayer, rasterLayer } from './mapRaster';
-import coastText from './natural-earth-land.geojson?raw';
+import { offlineGeography } from './offlineGeography';
 
-const land = JSON.parse(coastText) as MultiPolygon;
 function wrap(lng: number) {
   return ((((lng + 180) % 360) + 360) % 360) - 180;
 }
@@ -73,22 +72,11 @@ export default function StationMapPlot({
     }).setView([20, 0], 1);
     map.current = m;
     m.createPane('station-raster').style.zIndex = '410';
+    m.createPane('station-place-labels').style.zIndex = '405';
     m.createPane('station-contacts').style.zIndex = '430';
     L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(m);
     const vector = L.svg({ padding: 0.1 }).addTo(m);
-    // Local public-domain geometry. Loading the map never sends a contact location to a tile host.
-    L.geoJSON(land, {
-      interactive: false,
-      style: {
-        className: 'station-map-land',
-        stroke: true,
-        color: 'var(--map-shore)',
-        weight: 1,
-        fillColor: 'var(--map-land)',
-        fillOpacity: 1,
-      },
-      renderer: vector,
-    } as L.GeoJSONOptions).addTo(m);
+    const removeGeography = offlineGeography(m, vector);
     const grid = L.layerGroup().addTo(m);
     const moved = () => {
       const bounds = m.getBounds(),
@@ -144,6 +132,7 @@ export default function StationMapPlot({
     moved();
     return () => {
       observer.disconnect();
+      removeGeography();
       m.remove();
       map.current = null;
       initial.current = false;
@@ -190,7 +179,7 @@ export default function StationMapPlot({
     for (const peer of contacts) {
       if (peer.latitude === null || peer.longitude === null) continue;
       const active = peer.public_key === selected?.public_key;
-      const lng = peer.longitude + 360 * Math.round((m.getCenter().lng - peer.longitude) / 360);
+      const lng = nearestLongitude(peer.longitude, m.getCenter().lng);
       const marker = L.circleMarker([peer.latitude, lng], {
         renderer,
         radius: active ? 9 : 6,
@@ -199,6 +188,7 @@ export default function StationMapPlot({
         fillColor: active ? 'var(--map-selected)' : 'var(--map-pin)',
         fillOpacity: 1,
       }).addTo(layer);
+      marker.getElement()?.setAttribute('aria-label', peer.name);
       const label = document.createElement('span');
       label.textContent = peer.name || peer.public_key.slice(0, 12);
       marker.bindTooltip(label, { direction: 'top', offset: [0, -6], permanent: active });

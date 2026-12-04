@@ -33,7 +33,7 @@ network lists all retained contacts for the selected radio, including stations w
 
 each map page shows up to 80 contacts. the footer advances to the next page in the same viewport. api clients can request `bbox=west,south,east,north`; a west value above east crosses the antimeridian. changing the viewport starts a new page sequence.
 
-the packaged overview draws land geometry locally with no external tile requests. its coastline comes from the public-domain natural earth 1:50m land dataset, release 5.1.2. rebuild the simplified asset with `node scripts/prepare-station-map.mjs <source.geojson>`. the original file's sha256 is `e874b27a51d146452be360cafb3cc50c86001074a67d534113e6534682f9826b`. [source geometry](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_50m_land.geojson) · [natural earth terms](https://www.naturalearthdata.com/about/terms-of-use/)
+the packaged overview draws land, lakes, and place names offline. it follows the same longitude wrap as the station pins when a network crosses the date line. the geographic data comes from natural earth 1:10m, release 5.1.2. to regenerate it, run `node scripts/prepare-station-map.mjs <geojson-directory>` with its land, lakes, north america lake supplement, and simple populated places files. [source geometry](https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson) · [public-domain terms](https://www.naturalearthdata.com/about/terms-of-use/)
 
 ## add a local map pack
 

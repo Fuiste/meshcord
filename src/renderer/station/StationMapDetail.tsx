@@ -102,7 +102,7 @@ export function StationMapDetail({ api, profile, ...plot }: Props) {
         />
       </Suspense>
       <p className="station-map-credit">
-        offline coastline · natural earth 1:50m
+        offline land, lakes and places · natural earth 1:10m
         {pack && visible
           ? ' · ' + pack.name + (pack.attribution ? ' · ' + pack.attribution : '')
           : ''}
