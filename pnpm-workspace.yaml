@@ -59,6 +59,9 @@ overrides:
   form-data: ^4.0.6
   # dbus-next → xml2js ^0.4.17 (GHSA-776f-qx25-q3cc / CVE-2023-0842). Floor ≥0.5.0.
   'dbus-next>xml2js': ^0.6.2
+  # Meshcord uses path-based D-Bus sockets. The optional abstract-socket addon
+  # brings its own legacy header downloader and is already omitted from packages.
+  'dbus-next>usocket': '-'
   # Security floors (Dependabot GHSA-52cp-r559-cp3m / GHSA-395f-4hp3-45gv /
   # GHSA-w8wr-v893-vjvp / GHSA-3jxr-9vmj-r5cp / GHSA-r28c-9q8g-f849 /
   # GHSA-p2f4-r6v6-j797 / GHSA-7g7r-gx96-252g / GHSA-mh99-v99m-4gvg /
@@ -131,7 +134,7 @@ overrides:
   postcss: ^8.5.25
   shell-quote: ^1.9.0
   smol-toml: ^1.9.0
-  tar: ^7.5.18
+  tar: ^8.1.0
   tmp: ^0.2.6
   undici@<7.30.1: ^7.30.1
   undici-types: ^7.30.0
@@ -143,6 +146,7 @@ patchedDependencies:
   debug@4.4.3: patches/debug@4.4.3.patch
   eslint-plugin-jsx-a11y@6.10.2: patches/eslint-plugin-jsx-a11y@6.10.2.patch
   mqtt-packet@9.0.2: patches/mqtt-packet@9.0.2.patch
+  node-gyp@12.4.0: patches/node-gyp@12.4.0.patch
   readable-stream@4.8.0: patches/readable-stream@4.8.0.patch
 auditConfig:
   ignoreGhsas: []
