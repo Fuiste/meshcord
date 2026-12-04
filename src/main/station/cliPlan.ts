@@ -5,6 +5,7 @@ import { validProfileName } from './profile';
 
 const options = {
   profile: { type: 'string', default: 'default' },
+  window: { type: 'string' },
   radio: { type: 'string' },
   text: { type: 'string' },
   attempt: { type: 'string' },
@@ -23,6 +24,11 @@ export class CliUsageError extends Error {}
 type CommandPlan =
   | { action: 'serve' | 'help' }
   | { action: 'query'; path: string }
+  | {
+      action: 'spectrum';
+      view: 'status' | 'history' | 'histogram' | 'watch' | 'export';
+      params: URLSearchParams;
+    }
   | { action: 'watch'; after?: string; radio?: string }
   | { action: 'mutate'; command: (radio: string) => StationCommand; needsRadio: boolean };
 
@@ -43,6 +49,12 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord chat read <conversation> --through <message>
   meshcord chat watch --ndjson                 follow station changes
   meshcord operation get <id>                  inspect send evidence
+
+  meshcord spectrum status                     inspect the receiver and freshness
+  meshcord spectrum history --window 15m        query observations (15m, 1h, 24h)
+  meshcord spectrum histogram --window 1h       count measured packet rssi by bin
+  meshcord spectrum watch --ndjson              follow the selected receiver
+  meshcord spectrum export --window 24h --ndjson
 
   --profile <name>   select a local profile (default: default)
   --radio <key>      target the verified public key of the companion
@@ -88,6 +100,11 @@ export function planCli(args: string[], newId: () => string) {
     const command = verb ? area + ' ' + verb : area;
     const arities: Record<string, number> = {
       serve: 1,
+      'spectrum status': 2,
+      'spectrum history': 2,
+      'spectrum histogram': 2,
+      'spectrum watch': 2,
+      'spectrum export': 2,
       'station status': 2,
       'radio list': 2,
       'radio ports': 2,
@@ -106,6 +123,11 @@ export function planCli(args: string[], newId: () => string) {
     if (!Object.hasOwn(arities, command) || positionals.length !== arities[command])
       throw new CliUsageError('unknown command or wrong number of arguments; see meshcord --help');
     const switches: Record<string, readonly string[]> = {
+      'spectrum status': ['radio'],
+      'spectrum history': ['radio', 'window', 'before', 'limit'],
+      'spectrum histogram': ['radio', 'window'],
+      'spectrum watch': ['radio', 'after', 'ndjson'],
+      'spectrum export': ['radio', 'window', 'ndjson'],
       'chat watch': ['radio', 'after', 'ndjson'],
       'chat list': ['radio', 'limit', 'after'],
       'chat history': ['limit', 'before'],
@@ -126,6 +148,20 @@ export function planCli(args: string[], newId: () => string) {
     for (const key of Object.keys(values))
       if (!allowed.has(key)) throw new CliUsageError('--' + key + ' is unsupported for ' + command);
     if (values.after) params.set('after', values.after);
+    if (area === 'spectrum') {
+      if (values.json && (verb === 'watch' || verb === 'export'))
+        throw new CliUsageError('use --ndjson for streaming output');
+      if (values.window && !['15m', '1h', '24h'].includes(values.window))
+        throw new CliUsageError('window must be 15m, 1h or 24h');
+      params.delete('radio');
+      if (values.window) params.set('window', values.window);
+      if (values.before) params.set('before', values.before);
+      return {
+        action: 'spectrum',
+        view: verb as 'status' | 'history' | 'histogram' | 'watch' | 'export',
+        params,
+      };
+    }
     switch (command) {
       case 'serve':
         return { action: 'serve' };

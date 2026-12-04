@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { Effect, Exit, Scope, Semaphore } from 'effect';
 
 import { asFailure, StationFailure, stationIO } from './failure';
+import { startInstrument } from './instrumentCollector';
 import { openMeshcoreSerial } from './meshcoreSerial';
 import type { MeshcoreHandlers } from './meshcoreSession';
 import {
@@ -17,6 +18,9 @@ export interface ConnectedRadio {
   readonly session: MeshcoreTcpSession;
   readonly device: StationDevice;
   readonly scope: Scope.Closeable;
+  readonly instrument: {
+    packet: (event: { observedAt: number; rssi: number; snr: number }) => void;
+  };
   readonly channels: Map<number, StationConversation>;
   observing: boolean;
 }
@@ -100,6 +104,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
         onRxLog: async (event) => {
           if (!entry || live.get(event.radioId) !== entry) return;
           entry.observing = true;
+          entry.instrument.packet(event);
           if (event.groupDigest && (await store.hearRepeat(event.radioId, event.groupDigest)))
             changed();
         },
@@ -149,6 +154,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
         session,
         device,
         scope: connection,
+        instrument: yield* startInstrument(store, session, changed),
         observing: false,
         channels: new Map(saved.map((channel) => [channel.channel_index, channel])),
       };
@@ -168,7 +174,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
       radio_id: session.radioId,
       name: session.name,
       device_id: device.device_id,
-      transport: device.transport ?? ('tcp' as const),
+      transport: device.transport ?? 'tcp',
       capabilities: { channel_chat: true, repeat_observations: observing },
     }));
   const selected = (key: string) => {

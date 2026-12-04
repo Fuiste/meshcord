@@ -5,6 +5,7 @@ import { Effect, ManagedRuntime, Option, PubSub } from 'effect';
 
 import { decodeStationCommand, type StationFailureCode } from '../../shared/stationContract';
 import { StationFailure, stationIO } from './failure';
+import { instrumentQuery } from './instrumentApi';
 import { Station } from './service';
 import type { StationEvent } from './storeTypes';
 
@@ -149,6 +150,10 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
   if (req.method !== 'GET')
     return yield* new StationFailure({ code: 'not_found', message: 'unknown station route' });
   if (path === '/v1/events') return yield* events(req, res, url);
+  if (path.startsWith('/v1/instruments/')) {
+    json(res, 200, yield* instrumentQuery(url));
+    return;
+  }
   const allowed =
     path === '/v1/conversations' || path === '/v1/snapshot'
       ? ['radio', 'after', 'limit']

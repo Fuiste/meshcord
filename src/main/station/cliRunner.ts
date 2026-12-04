@@ -9,6 +9,7 @@ import { cliHelp, CliUsageError, planCli } from './cliPlan';
 import { openStationApplication } from './http';
 import { acquireLocalStation, StationAlreadyRunningError } from './localServer';
 import { stationDirectory } from './profile';
+import { runSpectrum } from './spectrumCli';
 
 interface Snapshot {
   api_version: number;
@@ -94,6 +95,17 @@ export async function runStationCli(
           await delay(Math.min(5000, 250 * 2 ** retries), undefined, { signal: io.signal });
         }
       }
+      return 0;
+    }
+    if (plan.action === 'spectrum') {
+      let radio = plan.radio;
+      if (!radio) {
+        const state = await snap();
+        if (state.radios.length !== 1)
+          throw new CliUsageError('select the receiver with --radio <public key>');
+        radio = state.radios[0].radio_id;
+      }
+      await runSpectrum(dir, radio, plan, io.signal, (text) => line(io.out, text));
       return 0;
     }
     let result: unknown;
