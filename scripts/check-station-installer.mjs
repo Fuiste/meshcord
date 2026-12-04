@@ -10,7 +10,7 @@ import { getPath7za } from 'app-builder-lib/out/toolsets/7zip.js';
 
 const setup = process.argv[2] && resolve(process.argv[2]);
 if (!setup || extname(setup).toLowerCase() !== '.exe' || !(await stat(setup)).isFile())
-  throw new Error('pass the path to the windows preview installer');
+  throw new Error('pass the path to the windows installer');
 const directory = await mkdtemp(join(tmpdir(), 'meshcord-installer-'));
 const run = promisify(execFile);
 try {

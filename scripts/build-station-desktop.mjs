@@ -87,7 +87,7 @@ if (process.argv.includes('--win') || process.argv.includes('--dir')) {
     appId,
     productName,
     directories: {
-      output: resolve(project, 'release', 'station-preview'),
+      output: resolve(project, 'release', 'station'),
       buildResources: join(project, 'resources'),
     },
     electronVersion: require('electron/package.json').version,
@@ -105,10 +105,13 @@ if (process.argv.includes('--win') || process.argv.includes('--dir')) {
       );
     },
     win: {
-      executableName: 'meshcord',
+      executableName: 'meshcord-station',
       icon: join(project, 'resources/station/meshcord.ico'),
     },
     nsis: {
+      // Keep the v2 preview's uninstall entry and installation directory on upgrade.
+      guid: 'd2c7d544-c451-5e98-8594-5b19dbf59ede',
+      artifactName: 'meshcord-${version}-win-${arch}-setup.${ext}',
       oneClick: false,
       perMachine: false,
       allowToChangeInstallationDirectory: true,
@@ -121,8 +124,6 @@ if (process.argv.includes('--win') || process.argv.includes('--dir')) {
     targets: Platform.WINDOWS.createTarget(unpack ? 'dir' : 'nsis', Arch.x64),
     publish: 'never',
     config,
-    ...(fromUnpacked
-      ? { prepackaged: join(project, 'release', 'station-preview', 'win-unpacked') }
-      : {}),
+    ...(fromUnpacked ? { prepackaged: join(project, 'release', 'station', 'win-unpacked') } : {}),
   });
 }

@@ -1,9 +1,8 @@
-; electron-builder derives this directory from the desktop executable name.
-; The station and the original desktop both ship meshcord.exe.
-!define /redef APP_FILENAME "meshcord-station-preview"
+; Keep the installation directory separate from the original Meshcord desktop.
+!define /redef APP_FILENAME "meshcord-station"
 
 !macro customInstall
-  CreateShortCut "$SMPROGRAMS\meshcord station terminal.lnk" "$SYSDIR\cmd.exe" '/D /S /K ""$INSTDIR\resources\station\terminal.cmd""' "$INSTDIR\meshcord.exe"
+  CreateShortCut "$SMPROGRAMS\meshcord station terminal.lnk" "$SYSDIR\cmd.exe" '/D /S /K ""$INSTDIR\resources\station\terminal.cmd""' "$INSTDIR\meshcord-station.exe"
 !macroend
 
 !macro customUnInstall

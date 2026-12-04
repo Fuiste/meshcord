@@ -1,9 +1,21 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { app } from 'electron';
 
 import product from '../../../resources/station/product.json';
 import { registerStationWindow } from '../ipc/station-window';
 
 app.setName(product.productName);
+// The station profile is independent of Electron. Keep UI drafts and preferences for preview upgrades.
+const previewData = join(app.getPath('appData'), 'meshcord station preview');
+if (
+  !app.commandLine.hasSwitch('user-data-dir') &&
+  existsSync(previewData) &&
+  !existsSync(join(app.getPath('userData'), 'Partitions', 'meshcord-station'))
+) {
+  app.setPath('userData', previewData);
+}
 if (process.platform === 'win32') app.setAppUserModelId(product.appId);
 if (!app.requestSingleInstanceLock()) {
   app.quit();

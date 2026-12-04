@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { _electron as electron } from 'playwright';
 
 const exec = promisify(execFile);
-const appDirectory = resolve(process.argv[2] ?? 'release/station-preview/win-unpacked');
+const appDirectory = resolve(process.argv[2] ?? 'release/station/win-unpacked');
 const resources = join(appDirectory, 'resources');
 const runtime = join(resources, 'station');
 const home = await mkdtemp(join(tmpdir(), 'meshcord-package-'));
@@ -92,7 +92,9 @@ async function verifyTerminalStation() {
 let app;
 let opened = false;
 try {
-  assert.match(await readFile(join(runtime, 'THIRD-PARTY-NOTICES.txt'), 'utf8'), /effect 4\./);
+  const stationNotices = await readFile(join(runtime, 'THIRD-PARTY-NOTICES.txt'), 'utf8');
+  assert.match(stationNotices, /effect 4\./);
+  assert.match(stationNotices, /@noble\/ed25519/);
   const entries = await readdir(resources);
   assert.deepEqual(entries.filter((name) => name !== 'elevate.exe').sort(), [
     'app.asar',
@@ -122,7 +124,7 @@ try {
   console.log('packaged native bindings loaded');
   await verifyTerminalStation();
   app = await electron.launch({
-    executablePath: join(appDirectory, 'meshcord.exe'),
+    executablePath: join(appDirectory, 'meshcord-station.exe'),
     args: ['--user-data-dir=' + join(home, 'desktop')],
     env,
   });
@@ -140,6 +142,10 @@ try {
   );
   assert.match(rendererNotices, /react-dom/i);
   assert.match(rendererNotices, /leaflet/i);
+  const codecLicense = await page.evaluate(async () =>
+    (await fetch('./meshcord-codec/COPYING')).text(),
+  );
+  assert.match(codecLicense, /GNU LESSER GENERAL PUBLIC LICENSE/i);
   page.setDefaultTimeout(15000);
   await page.getByRole('button', { name: 'open station', exact: true }).click();
   opened = true;

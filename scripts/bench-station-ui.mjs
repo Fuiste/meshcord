@@ -25,7 +25,7 @@ import { runStationSoak } from './station-soak.mjs';
 const root = dirname(dirname(fileURLToPath(import.meta.url))),
   home = await mkdtemp(join(tmpdir(), 'meshcord-paint-'));
 const packagePath = resolve(
-  process.env.MESHCORD_BENCH_PACKAGE ?? join(root, 'release/station-preview/win-unpacked'),
+  process.env.MESHCORD_BENCH_PACKAGE ?? join(root, 'release/station/win-unpacked'),
 );
 const sampleCount = Number(process.env.MESHCORD_BENCH_SAMPLES ?? 200);
 const soakMinutes = Number(process.env.MESHCORD_BENCH_SOAK_MINUTES ?? 0);
@@ -192,7 +192,7 @@ try {
   });
   watch.stderr.resume();
   app = await electron.launch({
-    executablePath: join(pack, 'meshcord.exe'),
+    executablePath: join(pack, 'meshcord-station.exe'),
     args: ['--user-data-dir=' + join(home, 'desktop')],
     env,
   });

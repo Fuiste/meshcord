@@ -13,7 +13,7 @@ const run = promisify(execFile);
 const product = JSON.parse(
   await readFile(new URL('../resources/station/product.json', import.meta.url), 'utf8'),
 );
-const output = resolve('release/station-preview');
+const output = resolve('release/station');
 const source = join(output, 'win-unpacked/resources/station');
 const archiveName = 'meshcord-cli-' + product.version + '-win-x64.zip';
 const staging = await mkdtemp(join(output, '.cli-package-'));
