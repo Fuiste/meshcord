@@ -21,6 +21,7 @@ import {
   type MeshcoreStationMessage,
   response,
 } from './meshcoreFrames';
+import { companionIdentity } from './meshcoreIdentity';
 import { decodeRadioMedia, meshcoreMediaTransport, type RadioMediaFrame } from './meshcoreMedia';
 import { remoteLease } from './meshcoreRemoteLease';
 import { meshcoreRxGroupDigest, meshcoreSentGroupDigest } from './meshcoreRepeat';
@@ -56,6 +57,7 @@ export interface MeshcoreHandlers {
 }
 
 export interface MeshcoreSession extends ReturnType<typeof meshcoreMediaTransport> {
+  readonly identity: ReturnType<typeof companionIdentity>;
   readonly settings: ReturnType<typeof radioAdmin>;
   readonly rooms: ReturnType<typeof roomLink>;
   readonly repeaters: ReturnType<typeof repeaterLink>;
@@ -127,6 +129,7 @@ export async function connectMeshcoreTransport(
     transition?: boolean;
   }
   let session: MeshcoreSession | undefined;
+  let changingIdentity = false;
   let terminal: MeshcoreCompanionError | undefined;
   let started = false;
   let dirty = false;
@@ -152,7 +155,7 @@ export async function connectMeshcoreTransport(
   }
 
   function receive(frame: Buffer, observedAt: number): void {
-    if (terminal) return;
+    if (terminal || changingIdentity) return;
     if (rooms.accept(frame) || repeaters.accept(frame)) return;
     if (frame[0] === response.waiting) {
       requestInbox();
@@ -298,6 +301,9 @@ export async function connectMeshcoreTransport(
       }
     }
     session = {
+      identity: companionIdentity(link, radioId, () => {
+        changingIdentity = true;
+      }),
       rooms,
       repeaters,
       settings,

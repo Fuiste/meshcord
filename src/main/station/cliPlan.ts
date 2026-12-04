@@ -4,6 +4,7 @@ import type { reportDraft } from '../../shared/mecp/reportDraft';
 import type { StationCommand } from '../../shared/stationContract';
 import { boardUsage, planBoard } from './boardCli';
 import { directoryUsage, planDirectory } from './directoryCli';
+import { identityUsage, planIdentity } from './identityCli';
 import { incidentUsage, planIncident } from './incidentCli';
 import { type MediaFilePlan, mediaUsage, planMedia } from './mediaCli';
 import { validProfileName } from './profile';
@@ -52,7 +53,9 @@ const options = {
   help: { type: 'boolean', short: 'h' },
 } as const;
 
-export class CliUsageError extends Error {}
+import { CliUsageError } from './cliExit';
+
+export { CliUsageError } from './cliExit';
 
 type CommandPlan =
   | {
@@ -110,6 +113,7 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord room leave <public-key>             disconnect the room session
   meshcord room operation <id>                 inspect the room server's login or logout outcome
 ${repeaterUsage}
+${identityUsage}
 ${settingsUsage}
 ${scheduleUsage}
 ${directoryUsage}
@@ -216,6 +220,8 @@ export function planCli(args: string[], newId: () => string) {
       if (verb === 'install-pack') return { action: 'map-install-pack', file: argument };
       return { action: verb === 'pack' ? 'map-pack' : 'map-clear-pack' };
     }
+    if (area === 'incident') return planIncident(verb, positionals.slice(2), values, commandId);
+    if (area === 'identity') return planIdentity(verb, positionals.slice(2), values, commandId);
     if (area === 'media') return planMedia(verb, positionals.slice(2), values, commandId);
     if (area === 'board') return planBoard(verb, positionals.slice(2), values, commandId);
     const command = verb ? area + ' ' + verb : area;

@@ -4,6 +4,7 @@ import { MediaFetch, MediaPublish } from './meshcordMedia/station';
 import { BluetoothAddress } from './stationBluetooth';
 import { BoardCommand } from './stationBoards';
 import { DirectoryCommand } from './stationDirectory';
+import { IdentityCommand } from './stationIdentity';
 import { IncidentCommand } from './stationIncidents';
 import { ProfileApply } from './stationMigration';
 import { RepeaterCommand } from './stationRepeater';
@@ -46,6 +47,7 @@ export const StationCommand = Schema.Union([
   ScheduleCommand,
   DirectoryCommand,
   IncidentCommand,
+  IdentityCommand,
   BoardCommand,
   ProfileApply,
   StationSend,

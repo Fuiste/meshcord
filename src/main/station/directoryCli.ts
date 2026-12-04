@@ -1,5 +1,5 @@
 import type { DirectoryCommand } from '../../shared/stationDirectory';
-import { CliUsageError } from './cliPlan';
+import { CliUsageError } from './cliExit';
 
 export const directoryUsage = `  meshcord friend list [--after <peer-key>]
   meshcord friend add|remove <peer-key>
