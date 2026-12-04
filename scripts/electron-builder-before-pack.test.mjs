@@ -10,7 +10,7 @@ import {
   stagedSidecarPath,
 } from './reticulum-sidecar-staging.mjs';
 
-const projectRoot = '/repo/mesh-client';
+const projectRoot = path.resolve('/repo/mesh-client');
 
 describe('reticulum-sidecar-staging', () => {
   it('maps electron-builder Arch enum to staging keys', () => {
@@ -92,5 +92,27 @@ describe('packaged sidecar resources', () => {
         expect(filter(path.join(staged, 'RESOLVED_SHAS.txt'), file)).toBe(false);
       }
     }
+  });
+});
+
+describe('windows native addon packaging', () => {
+  it('includes native bindings and excludes local MSBuild intermediates', () => {
+    const { win } = yaml.load(readFileSync('electron-builder.yml', 'utf8'));
+    const filter = new FileMatcher(projectRoot, '/bundle', (v) => v, [
+      '**/*',
+      ...win.files,
+    ]).createFilter();
+    const matched = (relative, directory = false) =>
+      filter(path.join(projectRoot, 'node_modules/classic-level', relative), {
+        isDirectory: () => directory,
+      });
+    expect(matched('build/Release', true)).toBe(true);
+    expect(matched('build/Release/classic_level.node')).toBe(true);
+    expect(matched('prebuilds/win32-x64/classic-level.node')).toBe(true);
+    expect(matched('build/binding.sln')).toBe(false);
+    expect(matched('build/Release/leveldb.lib')).toBe(false);
+    expect(matched('build/Release/obj', true)).toBe(false);
+    expect(matched('deps/leveldb/Release', true)).toBe(false);
+    expect(matched('deps/snappy/snappy.vcxproj.filters')).toBe(false);
   });
 });
