@@ -192,7 +192,6 @@ export function planCli(args: string[], newId: () => string) {
     if (area === 'schedule') return planSchedule(verb, positionals.slice(2), values, commandId);
     if (area === 'friend' || area === 'team')
       return planDirectory(area, verb, positionals.slice(2), values, commandId);
-    if (area === 'incident') return planIncident(verb, positionals.slice(2), values, commandId);
     if ((area === 'map' && verb === 'export-point') || (area === 'incident' && verb === 'export')) {
       if (
         positionals.length !== 4 ||
@@ -207,6 +206,7 @@ export function planCli(args: string[], newId: () => string) {
         file: last,
       };
     }
+    if (area === 'incident') return planIncident(verb, positionals.slice(2), values, commandId);
     if (area === 'map' && ['pack', 'install-pack', 'clear-pack'].includes(verb)) {
       if (
         positionals.length !== (verb === 'install-pack' ? 3 : 2) ||
