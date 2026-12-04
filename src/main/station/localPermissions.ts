@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { lstat, mkdir, open } from 'node:fs/promises';
-import { win32 } from 'node:path';
+import { dirname, win32 } from 'node:path';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
@@ -20,6 +20,18 @@ const ownerCheck = [
 
 const windowsPermissions = [
   ownerCheck,
+  'function Confirm-PlainParents($dir) {',
+  "  if ($env:MESHCORD_ACL_ANCESTORS -ne 'plain') { return }",
+  '  while ($null -ne $dir) {',
+  '    try {',
+  '      $attrs = [IO.File]::GetAttributes($dir.FullName)',
+  "      if (!($attrs -band [IO.FileAttributes]::Directory) -or ($attrs -band [IO.FileAttributes]::ReparsePoint)) { throw 'linked export directory' }",
+  '    } catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] {',
+  '      # New private export directories may have missing components.',
+  '    }',
+  '    $dir = $dir.Parent',
+  '  }',
+  '}',
   "if ($env:MESHCORD_ACL_KIND -eq 'pipe') {",
   '  $rights = [IO.Pipes.PipeAccessRights]::ReadWrite -bor [IO.Pipes.PipeAccessRights]::ChangePermissions -bor [IO.Pipes.PipeAccessRights]::ReadPermissions -bor [IO.Pipes.PipeAccessRights]::TakeOwnership',
   "  $p = [IO.Pipes.NamedPipeClientStream]::new('.', $env:MESHCORD_ACL_TARGET, $rights, [IO.Pipes.PipeOptions]::Asynchronous, [Security.Principal.TokenImpersonationLevel]::Identification, [IO.HandleInheritability]::None)",
@@ -34,10 +46,12 @@ const windowsPermissions = [
   '  } finally { $p.Dispose() }',
   "} elseif ($env:MESHCORD_ACL_KIND -eq 'file') {",
   '  $record = [IO.FileInfo]::new($env:MESHCORD_ACL_TARGET)',
+  '  Confirm-PlainParents $record.Directory',
   "  if (!$record.Exists -or ($record.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'private file required' }",
   '  Confirm-OwnerOnly ($record.GetAccessControl())',
   '} else {',
   '  $dir = [IO.DirectoryInfo]::new($env:MESHCORD_ACL_TARGET)',
+  '  Confirm-PlainParents $dir',
   "  if ($env:MESHCORD_ACL_KIND -eq 'create' -and !$dir.Exists) {",
   '    $acl = [Security.AccessControl.DirectorySecurity]::new()',
   '    $acl.SetOwner($sid)',
@@ -81,6 +95,8 @@ const secureCreatedFile = [
   '} finally { $file.Dispose() }',
 ].join('\n');
 
+type Ancestors = 'plain' | 'default';
+
 function powershell() {
   const windows = process.env.SystemRoot;
   if (!windows || !win32.isAbsolute(windows))
@@ -91,12 +107,18 @@ function powershell() {
 async function checkWindowsPermissions(
   kind: 'create' | 'inspect' | 'pipe' | 'file',
   target: string,
+  ancestors: Ancestors = 'default',
 ) {
   await execFileAsync(
     powershell(),
     ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', windowsPermissions],
     {
-      env: { ...process.env, MESHCORD_ACL_KIND: kind, MESHCORD_ACL_TARGET: target },
+      env: {
+        ...process.env,
+        MESHCORD_ACL_KIND: kind,
+        MESHCORD_ACL_TARGET: target,
+        MESHCORD_ACL_ANCESTORS: ancestors,
+      },
       windowsHide: true,
       timeout: 10000,
       maxBuffer: 32 * 1024,
@@ -128,11 +150,27 @@ export async function openPrivateFile(path: string) {
   }
 }
 
-export async function privateDirectory(directory: string, create: boolean): Promise<void> {
+async function checkPlainParents(directory: string) {
+  for (let current = directory; ; current = dirname(current)) {
+    const entry = await lstat(current).catch((cause: unknown) => {
+      if (cause instanceof Error && 'code' in cause && cause.code === 'ENOENT') return null;
+      throw cause;
+    });
+    if (entry && !entry.isDirectory()) throw new Error('linked export directory');
+    if (current === dirname(current)) return;
+  }
+}
+
+export async function privateDirectory(
+  directory: string,
+  create: boolean,
+  ancestors: Ancestors = 'default',
+): Promise<void> {
   if (process.platform === 'win32') {
-    await checkWindowsPermissions(create ? 'create' : 'inspect', directory);
+    await checkWindowsPermissions(create ? 'create' : 'inspect', directory, ancestors);
     return;
   }
+  if (ancestors === 'plain') await checkPlainParents(directory);
   if (create) await mkdir(directory, { recursive: true, mode: 0o700 });
   const info = await lstat(directory);
   if (!info.isDirectory() || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0) {
@@ -144,11 +182,15 @@ export function restrictWindowsPipe(pipeName: string): Promise<void> {
   return checkWindowsPermissions('pipe', pipeName);
 }
 
-export async function checkPrivateFile(path: string): Promise<void> {
+export async function checkPrivateFile(
+  path: string,
+  ancestors: Ancestors = 'default',
+): Promise<void> {
   if (process.platform === 'win32') {
-    await checkWindowsPermissions('file', path);
+    await checkWindowsPermissions('file', path, ancestors);
     return;
   }
+  if (ancestors === 'plain') await checkPlainParents(dirname(path));
   const info = await lstat(path);
   if (!info.isFile() || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0) {
     throw new Error('Station discovery file must be owned and accessible only by the current user');
