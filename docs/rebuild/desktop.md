@@ -4,6 +4,8 @@
 
 ## the workspace
 
+the current implementation also has fixture captures. compare [station chat](assets/station-chat.png), [the spectrum instrument](assets/station-spectrum.png) and [appearance settings](assets/station-appearance.png) with the proposed studies. the captured readings were injected into a loopback companion.
+
 keep the sidebar’s channels, direct messages, rooms and boards. give the transcript more space by grouping the window into three persistent regions: destination bar, navigation list, and working view. a fourth region opens on request to inspect a station, a send attempt, or a chart reading.
 
 ![proposed meshcord chat layout with conversation navigation, a grouped transcript and inline send evidence](assets/chat-study.png)
