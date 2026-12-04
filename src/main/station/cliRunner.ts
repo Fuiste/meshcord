@@ -198,7 +198,10 @@ export async function runStationCli(
       }
       const command = decodeStationCommand(plan.command(radio ?? ''));
       if (!command) throw new CliUsageError('invalid command arguments');
-      if (command.kind === 'room.login' || command.kind === 'repeater.login') {
+      if (
+        (command.kind === 'room.login' && command.credential_mode !== 'saved') ||
+        command.kind === 'repeater.login'
+      ) {
         const password = plan.passwordStdin
           ? await readRoomPassword(io.input ?? process.stdin)
           : '';

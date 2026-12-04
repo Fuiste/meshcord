@@ -15,11 +15,15 @@ import { makeOutbox } from './outbox';
 import { makeRadioRegistry } from './radios';
 import { makeRepeaters } from './repeaterService';
 import { makeRooms } from './roomService';
+import { roomVault } from './roomVault';
 import { makeSettings } from './settingsService';
 import type { StationConversation } from './storeTypes';
 import { startStationStoreWorker, type StationStoreClient } from './storeWorker';
 
-export const makeStation = Effect.fn('Station.initialize')(function* (store: StationStoreClient) {
+export const makeStation = Effect.fn('Station.initialize')(function* (
+  store: StationStoreClient,
+  profileDirectory: string,
+) {
   // A signal wakes readers. Rows and cursors live in SQLite so a dropped wake loses no data.
   const wake = yield* PubSub.sliding<undefined>(1);
   yield* Effect.addFinalizer(() => PubSub.shutdown(wake));
@@ -31,7 +35,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
   const media = makeMediaCommands(store, radios, submit, changed);
   const board = yield* makeBoards(store, radios, changed);
   const credentials = yield* makeHostCredentials();
-  const rooms = yield* makeRooms(store, radios, changed, credentials);
+  const rooms = yield* makeRooms(store, radios, changed, credentials, roomVault(profileDirectory));
   const repeaters = yield* makeRepeaters(store, radios, changed, credentials);
   const settings = makeSettings(store, radios, changed);
   const inventory = Effect.fn('Station.inventory')(function* () {
@@ -76,6 +80,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
       case 'repeater.trace':
       case 'repeater.telemetry':
         return yield* repeaters.submit(request);
+      case 'room.forget':
       case 'room.login':
       case 'room.leave':
         return yield* rooms.submit(request);
@@ -143,6 +148,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
           if (!device)
             return yield* new StationFailure({ code: 'not_found', message: 'unknown device' });
           const id = yield* radios.connect(device);
+          yield* rooms.onConnect(id);
           return { radio_id: id, connected: true };
         });
         const result = yield* execute.pipe(
@@ -200,7 +206,7 @@ export class Station extends Context.Service<
           ),
           (db) => Effect.promise(() => db.close()),
         );
-        return yield* makeStation(store);
+        return yield* makeStation(store, profileDirectory);
       }),
     );
   }

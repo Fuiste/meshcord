@@ -8,6 +8,8 @@ import { planRepeater, repeaterUsage } from './repeaterCli';
 import { type KeyFilePlan, planSettings, settingsUsage } from './settingsCli';
 
 const options = {
+  remember: { type: 'boolean' },
+  saved: { type: 'boolean' },
   'password-stdin': { type: 'boolean' },
   expect: { type: 'string' },
   'value-file': { type: 'string' },
@@ -85,6 +87,9 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord radio disconnect --radio <key>      release a connected companion
   meshcord room list                          show cached room servers and current roles
   meshcord room login <public-key>             join as a guest or pipe a password with --password-stdin
+  meshcord room login <public-key> --remember  remember a successful login and rejoin on reconnect
+  meshcord room login <public-key> --saved     join with this Windows user's saved credential
+  meshcord room forget <public-key>            clear the saved credential for this radio and host
   meshcord room leave <public-key>             disconnect the room session
   meshcord room operation <id>                 inspect the room server's login or logout outcome
 ${repeaterUsage}
@@ -192,6 +197,7 @@ export function planCli(args: string[], newId: () => string) {
       'chat mute': 3,
       'chat unmute': 3,
       'room list': 2,
+      'room forget': 3,
       'room login': 3,
       'room leave': 3,
       'room operation': 3,
@@ -230,7 +236,8 @@ export function planCli(args: string[], newId: () => string) {
       'monitor packet': ['radio'],
       'monitor paths': ['radio'],
       'room list': ['radio', 'after'],
-      'room login': ['radio', 'password-stdin', 'command-id'],
+      'room login': ['radio', 'password-stdin', 'command-id', 'remember', 'saved'],
+      'room forget': ['radio', 'command-id'],
       'room leave': ['radio', 'command-id'],
       'chat history': ['limit', 'before'],
       'chat send': ['radio', 'text', 'command-id'],
@@ -380,15 +387,32 @@ export function planCli(args: string[], newId: () => string) {
       case 'room operation':
         return { action: 'query', path: '/v1/rooms/operations/' + encodeURIComponent(argument) };
       case 'room login':
+      case 'room forget':
       case 'room leave': {
         if (!/^[a-f0-9]{64}$/.test(argument))
           throw new CliUsageError('expected the full room public key');
-        const kind = verb === 'login' ? 'room.login' : 'room.leave';
+        if (values.saved && (values.remember || values['password-stdin']))
+          throw new CliUsageError('--saved uses a stored credential');
+        const kind =
+          verb === 'login' ? 'room.login' : verb === 'forget' ? 'room.forget' : 'room.leave';
         return {
           action: 'mutate',
           needsRadio: true,
           passwordStdin: values['password-stdin'],
-          command: (radio_id) => ({ kind, command_id: commandId, radio_id, peer_key: argument }),
+          command: (radio_id) =>
+            kind === 'room.login'
+              ? {
+                  kind,
+                  command_id: commandId,
+                  radio_id,
+                  peer_key: argument,
+                  credential_mode: values.saved
+                    ? 'saved'
+                    : values.remember
+                      ? 'remember'
+                      : undefined,
+                }
+              : { kind, command_id: commandId, radio_id, peer_key: argument },
         };
       }
       case 'chat list':

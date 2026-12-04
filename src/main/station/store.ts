@@ -915,7 +915,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       if (
         !row ||
         !Array.isArray(payload) ||
-        !['room.login', 'room.leave'].includes(String(payload[0]))
+        !['room.login', 'room.leave', 'room.forget'].includes(String(payload[0]))
       )
         throw new StationStoreError('not_found', 'unknown room operation');
       return {
