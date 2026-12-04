@@ -13,6 +13,7 @@ import {
   type MeshcoreTcpSession,
   openMeshcoreTcp,
 } from './meshcoreTcp';
+import { radioClaims } from './radioClaims';
 import type { StationConversation, StationDevice } from './storeTypes';
 import type { StationStoreClient } from './storeWorker';
 
@@ -33,8 +34,10 @@ export interface ConnectedRadio {
 export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function* (
   store: StationStoreClient,
   changed: () => void,
+  profileDirectory: string,
 ) {
   const stationScope = yield* Effect.scope;
+  const acquireClaims = radioClaims(profileDirectory);
   const admission = yield* Semaphore.make(1);
   const live = new Map<string, ConnectedRadio>();
 
@@ -136,6 +139,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     let entry: ConnectedRadio | undefined;
     let lost = false;
     const open = Effect.gen(function* () {
+      const claimIdentity = yield* acquireClaims(device);
       const handlers: MeshcoreHandlers = {
         onRotationGuard: (radio, slot, guarded) => store.rotationGuard(radio, slot, guarded),
         onUnassignedData: async (event) => {
@@ -196,6 +200,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
             ? openMeshcoreSerial(device, handlers)
             : openMeshcoreTcp(device, handlers);
       const session = yield* transport.pipe(Effect.mapError(asFailure));
+      yield* claimIdentity(session.radioId);
       if (live.has(session.radioId))
         return yield* new StationFailure({
           code: 'conflict',

@@ -30,7 +30,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
   const changed = () => {
     PubSub.publishUnsafe(wake, undefined);
   };
-  const radios = yield* makeRadioRegistry(store, changed);
+  const radios = yield* makeRadioRegistry(store, changed, profileDirectory);
   const submit = makeOutbox(store, radios, changed);
   const media = makeMediaCommands(store, radios, submit, changed);
   const board = yield* makeBoards(store, radios, changed);

@@ -39,6 +39,8 @@ keep schemas and fixtures under meshcord version control. effect's http-api impl
 
 ## radio ownership and scheduling
 
+profiles in one station home share an ownership directory. connection first claims its transport endpoint, then the full identity reported during the handshake. each claim is a sqlite write lock held for that connection’s lifetime. another station process can acquire a released claim after a normal disconnect or a crash. claim files contain no chat or radio keys. [two-process recovery fixture](../../src/main/station/radioClaims.integration.test.ts)
+
 - acquire one os/profile lock per server and an exclusive device handle per companion. after opening, verify the full radio key against the requested identity before releasing queued work. increment a connection generation after reconnect to reject stale callbacks.
 - provide server-side enumeration, stable device descriptions, pairing challenges, explicit disconnect, and cancellation. usb needs a native headless transport. the existing bluetooth helper can bridge the migration behind a narrow adapter; qualify a minimal replacement against the same hardware. opening the ui never opens a second radio handle.
 - use one writer per device. serialize commands that expect indistinguishable replies; continue dispatching asynchronous frames while a board awaits a host receipt. send media in bounded bursts with room for chat and control traffic. suspend polling around exclusive maintenance. apply queue bounds; expose saturation and mark an interrupted observation incomplete.
