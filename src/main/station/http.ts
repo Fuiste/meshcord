@@ -253,6 +253,25 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     json(res, 200, yield* stationIO(() => station.store.roomOperation(roomOp[1])));
     return;
   }
+  if (path === '/v1/schedules' && !url.searchParams.size) {
+    json(res, 200, yield* stationIO(() => station.store.scheduleList()));
+    return;
+  }
+  if (path === '/v1/schedules/targets') {
+    const p = yield* Effect.try({
+      try: () => query(url, ['radio', 'after']),
+      catch: () => bad('invalid schedule target parameters'),
+    });
+    if (!p.radio_id || (p.after && !/^(channel|room):[0-9a-f]{64}$/.test(p.after)))
+      return yield* bad('select a radio and valid target cursor');
+    json(res, 200, yield* stationIO(() => station.store.scheduleTargets(p.radio_id!, p.after)));
+    return;
+  }
+  const runs = /^\/v1\/schedules\/(1[0-2]|[1-9])\/runs$/.exec(path);
+  if (runs && !url.searchParams.size) {
+    json(res, 200, yield* stationIO(() => station.store.scheduleHistory(Number(runs[1]))));
+    return;
+  }
   const allowed =
     path === '/v1/conversations' || path === '/v1/snapshot'
       ? ['radio', 'after', 'limit']
