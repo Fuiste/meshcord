@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { expect, it } from 'vitest';
 
-import { initializeStore } from './storeSchema';
+import { bleDeviceSchema } from './bleDeviceSchema';
 
 it('preserves the pinned owners of existing USB and TCP endpoints when Bluetooth addresses are added', () => {
   const db = new DatabaseSync(':memory:');
@@ -14,7 +14,7 @@ it('preserves the pinned owners of existing USB and TCP endpoints when Bluetooth
     const insert = db.prepare('INSERT INTO device VALUES(?,?,?,?,?)');
     insert.run('old-serial', null, null, 'fixture-port', key);
     insert.run('old-tcp', 'fixture.invalid', 9000, null, null);
-    initializeStore(db, 'synthetic-generation');
+    db.exec(bleDeviceSchema);
     expect(
       db
         .prepare('SELECT device_id,host,port,path,address,radio_id FROM device ORDER BY device_id')

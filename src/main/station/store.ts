@@ -31,8 +31,10 @@ import {
 } from './storeTypes';
 
 const conversationColumns = `SELECT c.conversation_id,c.radio_id,c.kind,c.peer_key,c.channel_index,c.fingerprint,c.name,
-  c.active,c.inbound_total-c.read_total AS unread_count,m.message_id AS last_message_id,m.text AS preview
-  FROM conversation c LEFT JOIN message m ON c.last_seq=m.seq`;
+  c.active,c.muted,c.inbound_total-c.read_total AS unread_count,m.message_id AS last_message_id,m.direction AS last_message_direction,
+  m.frame_id GLOB 'migration:*' AS last_message_imported,m.text AS preview,p.type AS peer_type
+  FROM conversation c LEFT JOIN message m ON c.last_seq=m.seq
+  LEFT JOIN contact p ON p.radio_id=c.radio_id AND p.public_key=c.peer_key`;
 const messageColumns =
   'SELECT message_id,conversation_id,sender,text,timestamp,direction FROM message';
 const operationColumns =
@@ -242,7 +244,12 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
   function channel(id: string) {
     const row = sql(conversationColumns + ' WHERE c.conversation_id=?').get(id);
     if (!row) throw new StationStoreError('not_found', 'Unknown conversation');
-    return { ...row, active: row.active === 1 } as unknown as StationConversation;
+    return {
+      ...row,
+      active: row.active === 1,
+      muted: row.muted === 1,
+      last_message_imported: row.last_message_imported === 1,
+    } as unknown as StationConversation;
   }
 
   function upsertChannel(input: ChannelInput) {
@@ -444,6 +451,20 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     return Number(sql('SELECT COALESCE(MAX(seq),0) AS seq FROM change_log').get()?.seq);
   }
 
+  function mute(conversationId: string, radioId: string, muted: boolean) {
+    const current = channel(conversationId);
+    if (current.radio_id !== radioId)
+      throw new StationStoreError('conflict', 'Radio does not own conversation');
+    if (current.muted !== muted) {
+      sql('UPDATE conversation SET muted=? WHERE conversation_id=?').run(
+        Number(muted),
+        conversationId,
+      );
+      change('conversation.updated', radioId, conversationId, conversationId);
+    }
+    return { ...current, muted };
+  }
+
   function snapshot(options: { radio_id?: string; limit?: number; after?: string } = {}) {
     const limit = pageSize(options.limit);
     let position: { seq: number; id: string } | undefined;
@@ -467,9 +488,15 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       ...(position ? [position.seq, position.seq, position.id] : []),
       limit + 1,
     );
-    const conversations = rows
-      .slice(0, limit)
-      .map((row) => ({ ...row, active: row.active === 1 }) as unknown as StationConversation);
+    const conversations = rows.slice(0, limit).map(
+      (row) =>
+        ({
+          ...row,
+          active: row.active === 1,
+          muted: row.muted === 1,
+          last_message_imported: row.last_message_imported === 1,
+        }) as unknown as StationConversation,
+    );
     let next: string | null = null;
     if (rows.length > limit) {
       const last = conversations[limit - 1];
@@ -481,7 +508,16 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       ).toString('base64url');
     }
     const revision = sql("SELECT value FROM metadata WHERE key='directory-revision'").get()?.value;
+    const unread_groups = sql(
+      `SELECT c.radio_id,CASE WHEN c.kind='channel' THEN 'channels' WHEN p.type=3 THEN 'rooms' ELSE 'direct' END AS group_name,
+      SUM(c.inbound_total-c.read_total) AS unread_count FROM conversation c
+      LEFT JOIN contact p ON p.radio_id=c.radio_id AND p.public_key=c.peer_key
+      WHERE c.muted=0 AND c.inbound_total>c.read_total ` +
+        (options.radio_id ? 'AND c.radio_id=? ' : '') +
+        'GROUP BY c.radio_id,group_name',
+    ).all(...(options.radio_id ? [options.radio_id] : []));
     return {
+      unread_groups,
       cursor: cursor(highWater()),
       conversations,
       next,
@@ -816,6 +852,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       transaction,
       register: registerDevice,
       markRead,
+      mute,
       openThread: directory.openThread,
     }),
     saveChannel,

@@ -13,6 +13,7 @@ type Control = Extract<
   {
     kind:
       | 'chat.read'
+      | 'chat.mute'
       | 'chat.open_direct'
       | 'contacts.refresh'
       | 'radio.add_tcp'
@@ -41,11 +42,19 @@ interface Dependencies {
   transaction: <A>(run: () => A) => A;
   register: (input: StationDevice) => StationDevice;
   openThread: (radio: string, key: string) => StationConversation;
+  mute: (conversation: string, radio: string, muted: boolean) => StationConversation;
   markRead: (conversationId: string, messageId: string, radioId: string) => StationConversation;
 }
 
 function payload(command: Control) {
   switch (command.kind) {
+    case 'chat.mute':
+      return JSON.stringify([
+        command.kind,
+        command.radio_id,
+        command.conversation_id,
+        command.muted,
+      ]);
     case 'chat.open_direct':
       return JSON.stringify([command.kind, command.radio_id, command.peer_key]);
     case 'contacts.refresh':
@@ -117,6 +126,7 @@ export function makeControlJournal({
   transaction,
   register,
   markRead,
+  mute,
   openThread,
 }: Dependencies) {
   const reserve = (command: Control) => reserveCommand(sql, command.command_id, payload(command));
@@ -133,29 +143,33 @@ export function makeControlJournal({
     return transaction(() => finish(id, { state: 'failed', code, message }));
   }
 
+  function performLocal(command: Local, deviceId?: string) {
+    switch (command.kind) {
+      case 'chat.mute':
+        return mute(command.conversation_id, command.radio_id, command.muted);
+      case 'chat.read':
+        return markRead(command.conversation_id, command.message_id, command.radio_id);
+      case 'chat.open_direct':
+        return openThread(command.radio_id, command.peer_key);
+    }
+    if (!deviceId) throw new StationStoreError('invalid_input', 'A device id is required');
+    switch (command.kind) {
+      case 'radio.add_ble':
+        return register({ device_id: deviceId, transport: 'ble', address: command.address });
+      case 'radio.add_serial':
+        return register({ device_id: deviceId, transport: 'serial', path: command.path });
+      case 'radio.add_tcp':
+        return register({ device_id: deviceId, host: command.host, port: command.port });
+    }
+  }
+
   function applyLocalControl(command: Local, deviceId?: string) {
     return transaction(() => {
       const reservation = reserve(command);
       if (!reservation.created) return reservation;
       let entry: ControlEntry;
       try {
-        if (
-          (command.kind === 'radio.add_tcp' ||
-            command.kind === 'radio.add_serial' ||
-            command.kind === 'radio.add_ble') &&
-          !deviceId
-        )
-          throw new StationStoreError('invalid_input', 'A device id is required');
-        const result =
-          command.kind === 'chat.open_direct'
-            ? openThread(command.radio_id, command.peer_key)
-            : command.kind === 'chat.read'
-              ? markRead(command.conversation_id, command.message_id, command.radio_id)
-              : command.kind === 'radio.add_ble'
-                ? register({ device_id: deviceId!, transport: 'ble', address: command.address })
-                : command.kind === 'radio.add_serial'
-                  ? register({ device_id: deviceId!, transport: 'serial', path: command.path })
-                  : register({ device_id: deviceId!, host: command.host, port: command.port });
+        const result = performLocal(command, deviceId);
         entry = { state: 'complete', result };
       } catch (error) {
         if (!(error instanceof StationStoreError)) throw error;
@@ -165,5 +179,7 @@ export function makeControlJournal({
     });
   }
 
-  return { beginControl, completeControl, failControl, applyLocalControl };
+  const beginSettings = (id: string, hash: string) =>
+    transaction(() => reserveCommand(sql, id, 'settings:' + hash));
+  return { beginControl, completeControl, failControl, applyLocalControl, beginSettings };
 }

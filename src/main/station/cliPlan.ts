@@ -78,6 +78,7 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord profile archive [--kind messages]     browse preserved source records
   meshcord profile export <new-filename>         export a private SQLite snapshot
   meshcord chat retry <message> --attempt <n>
+  meshcord chat mute|unmute <conversation>      change shared notification eligibility
   meshcord chat read <conversation> --through <message>
   meshcord chat watch --ndjson                 follow station changes
   meshcord operation get <id>                  inspect send evidence
@@ -156,6 +157,8 @@ export function planCli(args: string[], newId: () => string) {
       'radio connect': 3,
       'radio disconnect': 2,
       'chat search': 3,
+      'chat mute': 3,
+      'chat unmute': 3,
       'chat list': 2,
       'contacts list': 2,
       'contacts get': 3,
@@ -185,6 +188,8 @@ export function planCli(args: string[], newId: () => string) {
       'chat search': ['radio', 'conversation', 'limit', 'before'],
       'profile apply': ['digest', 'command-id'],
       'profile archive': ['kind', 'limit', 'after'],
+      'chat mute': ['radio', 'command-id'],
+      'chat unmute': ['radio', 'command-id'],
       'chat history': ['limit', 'before'],
       'chat send': ['radio', 'text', 'command-id'],
       'chat retry': ['radio', 'attempt', 'command-id'],
@@ -289,6 +294,19 @@ export function planCli(args: string[], newId: () => string) {
           }),
         };
       }
+      case 'chat mute':
+      case 'chat unmute':
+        return {
+          action: 'mutate',
+          needsRadio: true,
+          command: (radio_id) => ({
+            kind: 'chat.mute',
+            command_id: commandId,
+            radio_id,
+            conversation_id: argument,
+            muted: verb === 'mute',
+          }),
+        };
       case 'chat list':
         return { action: 'query', path: pathWithQuery('/v1/conversations', params) };
       case 'chat search': {

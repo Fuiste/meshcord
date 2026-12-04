@@ -60,6 +60,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
       case 'radio.add_ble':
       case 'radio.add_tcp':
       case 'chat.open_direct':
+      case 'chat.mute':
       case 'chat.read': {
         if (request.kind === 'radio.add_tcp')
           yield* Effect.try({
