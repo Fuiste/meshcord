@@ -1,0 +1,225 @@
+.station-appearance {
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 0.8rem;
+  width: min(54rem, 95vw);
+  padding: 0;
+  max-height: 92dvh;
+  overflow: auto;
+}
+.station-appearance::backdrop {
+  background: rgb(5 13 13 / 70%);
+}
+.station-appearance form {
+  padding: 1.35rem;
+}
+.station-appearance header,
+.station-appearance footer,
+.appearance-files,
+.appearance-options,
+.appearance-colors {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.station-appearance header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 0.85rem;
+}
+.station-appearance small,
+.station-appearance legend {
+  color: var(--muted);
+}
+.appearance-body {
+  display: grid;
+  grid-template-columns: minmax(13rem, 1.2fr) minmax(12rem, 1fr);
+  gap: 1.5rem;
+  margin: 1.1rem 0;
+}
+.appearance-editor > label,
+.appearance-options label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  margin: 0.6rem 0;
+}
+.appearance-editor input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+  padding: 0.2rem;
+}
+.appearance-editor input[type='checkbox'],
+.appearance-editor input[type='radio'] {
+  accent-color: var(--accent);
+}
+.appearance-editor .appearance-check {
+  display: flex;
+  align-items: center;
+}
+.station-appearance fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 1rem;
+}
+.station-appearance legend {
+  font-size: 0.85rem;
+  padding: 0 0 0.25rem;
+}
+.appearance-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.appearance-presets label {
+  display: inline-flex;
+  gap: 0.22rem;
+  align-items: center;
+  padding: 0.35rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.3rem;
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+.appearance-presets label:has(:checked) {
+  background: var(--row);
+  border-color: var(--accent);
+}
+.appearance-options select {
+  font-size: 0.85rem;
+  padding: 0.32rem;
+}
+.appearance-colors label {
+  display: grid;
+  font-size: 0.75rem;
+  gap: 0.1rem;
+}
+.appearance-colors input {
+  width: 3.5rem;
+  height: 1.7rem;
+  padding: 0.05rem;
+}
+.appearance-preview {
+  padding: 1rem;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  align-self: start;
+}
+.appearance-preview h2 {
+  margin: 0.3rem 0 0.75rem;
+}
+.appearance-preview .station-count {
+  margin-left: 0.3rem;
+  display: inline-block;
+}
+.preview-chat {
+  padding: 0.6rem 0;
+}
+.preview-chat strong {
+  font-size: 0.86rem;
+}
+.preview-chat time {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-left: 0.6rem;
+}
+.preview-chat p {
+  line-height: 1.5;
+}
+.preview-compose {
+  padding: 0.5rem;
+  color: var(--muted);
+  border: 2px solid var(--accent);
+  border-radius: 0.35rem;
+  font-size: 0.85rem;
+}
+.preview-instrument {
+  margin: 0.85rem 0 0;
+  border-top: 1px solid var(--rule);
+  padding-top: 0.75rem;
+}
+.preview-instrument span {
+  display: block;
+  color: var(--accent);
+  font-size: 1.15rem;
+  letter-spacing: 0.12em;
+}
+.station-appearance footer {
+  border-top: 1px solid var(--rule);
+  margin-top: 1rem;
+  padding-top: 0.8rem;
+}
+.station-appearance footer span {
+  flex: 1;
+}
+.appearance-files {
+  margin: 0.4rem 0;
+}
+.station-appearance .station-error {
+  margin-top: 0.5rem;
+}
+:root[data-density='compact'] .station-row {
+  padding: 0.3rem;
+}
+.station-shell .station-toolbar nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+:root[data-density='compact'] .station-message {
+  margin-top: 0.4rem;
+}
+:root[data-density='compact'] .station-message[data-grouped='true'] {
+  margin-top: 0;
+}
+:root[data-density='compact'] .station-message p {
+  line-height: 1.28;
+}
+:root[data-motion='reduced'] .station-shell * {
+  scroll-behavior: auto;
+  animation: none;
+  transition: none;
+}
+@media (forced-colors: active) {
+  .station-shell :focus-visible,
+  .station-appearance :focus-visible {
+    outline: 2px solid Highlight;
+  }
+  .receiver-floor,
+  .receiver-packet {
+    fill: CanvasText;
+  }
+  .receiver-crosshair,
+  .receiver-gap {
+    stroke: Highlight;
+  }
+  .receiver-grid {
+    stroke: GrayText;
+  }
+}
+@media (max-width: 640px) {
+  .appearance-body {
+    grid-template-columns: 1fr;
+  }
+  .station-appearance form {
+    padding: 0.8rem;
+  }
+  .appearance-preview {
+    padding: 0.65rem;
+  }
+  .appearance-editor .appearance-presets {
+    gap: 0.2rem;
+  }
+  .appearance-preview .preview-instrument {
+    display: none;
+  }
+  .station-toolbar {
+    align-items: flex-start;
+  }
+  .station-toolbar .station-status {
+    font-size: 0.75rem;
+  }
+}

@@ -4,12 +4,20 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { Schema } from 'effect';
 
+import { StationContactPage, StationContactQuery } from '../../shared/stationContacts';
 import { decodeStationCommand } from '../../shared/stationContract';
 import {
   StationDesktopHistory,
   StationDesktopSnapshot,
   StationSerialPorts,
 } from '../../shared/stationDesktop';
+import {
+  ReceiverChanges,
+  ReceiverHistogram,
+  ReceiverHistory,
+  ReceiverStatus,
+  type WindowSpan,
+} from '../../shared/stationInstruments';
 import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
 import { stationDirectory, validProfileName } from './profile';
 
@@ -28,6 +36,12 @@ function token(value: unknown): string {
   if (typeof value !== 'string' || value.length < 1 || value.length > 1024)
     throw new Error('Invalid station cursor');
   return encodeURIComponent(value);
+}
+
+function instrumentPath(radio: string) {
+  if (typeof radio !== 'string' || !/^[a-f0-9]{64}$/.test(radio))
+    throw new Error('Invalid receiver identity');
+  return '/v1/instruments/radio/' + radio + '/';
 }
 
 export function stationLauncher(packaged: boolean) {
@@ -97,6 +111,49 @@ export function createDesktopClient(
       return result;
     },
     snapshot: getSnapshot,
+    async contacts(profile: string, radio: string, input: unknown) {
+      if (typeof radio !== 'string' || !/^[a-f0-9]{64}$/.test(radio))
+        throw new Error('Invalid directory radio');
+      const q = Schema.decodeUnknownSync(StationContactQuery)(input, { onExcessProperty: 'error' });
+      const params = new URLSearchParams({ radio, limit: '80' });
+      if (q.search) params.set('search', q.search);
+      if (q.located) params.set('located', 'true');
+      if (q.after) params.set('after', q.after);
+      if (q.bounds) params.set('bbox', q.bounds.join(','));
+      return Schema.decodeUnknownSync(StationContactPage)(
+        await stationQuery(profilePath(profile), '/v1/contacts?' + params.toString()),
+      );
+    },
+    async study(profile: string, radio: string, window: WindowSpan, before?: string) {
+      if (!['15m', '1h', '24h'].includes(window))
+        throw new Error('Invalid receiver history window');
+      const base = instrumentPath(radio),
+        directory = profilePath(profile);
+      const query = '?window=' + window;
+      const [status, history, histogram] = await Promise.all([
+        stationQuery(directory, base + 'status').then(Schema.decodeUnknownSync(ReceiverStatus)),
+        stationQuery(
+          directory,
+          base + 'history' + query + '&limit=160' + (before ? '&before=' + token(before) : ''),
+        ).then(Schema.decodeUnknownSync(ReceiverHistory)),
+        stationQuery(directory, base + 'histogram' + query).then(
+          Schema.decodeUnknownSync(ReceiverHistogram),
+        ),
+      ]);
+      return { status, history, histogram };
+    },
+    async receiverChanged(profile: string, radio: string, after: string) {
+      try {
+        const response = await stationQuery(
+          profilePath(profile),
+          instrumentPath(radio) + 'changes?limit=1&after=' + token(after),
+        );
+        return Schema.decodeUnknownSync(ReceiverChanges)(response).observations.length > 0;
+      } catch (cause) {
+        if (cause instanceof StationRemoteError && cause.code === 'resync_required') return true;
+        throw cause;
+      }
+    },
     async ports(profile: string) {
       return Schema.decodeUnknownSync(StationSerialPorts)(
         await stationQuery(profilePath(profile), '/v1/serial-ports'),

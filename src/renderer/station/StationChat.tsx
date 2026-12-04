@@ -6,8 +6,8 @@ import type {
   StationDesktopSnapshot,
 } from '../../shared/stationDesktop';
 import { describeFailure, type RunCommand } from './StationWorkspace';
+import { useClockFormat } from './useClockFormat';
 
-const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const day = new Intl.DateTimeFormat(undefined, {
   weekday: 'short',
   month: 'short',
@@ -49,6 +49,7 @@ export function StationChat({
 }) {
   const draftKey = 'meshcord.station.draft.' + profile + '.' + conversation.conversation_id;
   const direct = conversation.kind === 'direct';
+  const time = useClockFormat();
   const marker = direct ? '@' : '#';
   const [draft, setDraft] = useState(() => localStorage.getItem(draftKey) ?? '');
   const [before, setBefore] = useState<string | undefined>();

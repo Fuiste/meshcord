@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 
+import type { WindowSpan } from '../../shared/stationInstruments';
 import { createDesktopClient, stationLauncher } from '../station/desktopClient';
 import { assertIpcSender } from '../validate-ipc-sender';
 
@@ -92,6 +93,24 @@ export function registerStationWindow(mainWindow: () => BrowserWindow | null) {
     guard(event);
     return client.ports(profile);
   });
+  ipcMain.handle('station:contacts', (event, profile: string, radio: string, query: unknown) => {
+    guard(event);
+    return client.contacts(profile, radio, query);
+  });
+  ipcMain.handle(
+    'station:study',
+    (event, profile: string, radio: string, span: WindowSpan, before?: string) => {
+      guard(event);
+      return client.study(profile, radio, span, before);
+    },
+  );
+  ipcMain.handle(
+    'station:receiver-changed',
+    (event, profile: string, radio: string, after: string) => {
+      guard(event);
+      return client.receiverChanged(profile, radio, after);
+    },
+  );
   ipcMain.handle(
     'station:history',
     (event, profile: string, conversation: string, before?: string) => {

@@ -239,7 +239,7 @@ textarea::placeholder {
   min-height: 0;
   flex: 1;
   display: grid;
-  grid-template-columns: clamp(13rem, 23vw, 17.5rem) minmax(0, 1fr);
+  grid-template-columns: min(var(--station-sidebar, 248px), 36vw) minmax(0, 1fr);
 }
 .station-directory {
   background: var(--panel);

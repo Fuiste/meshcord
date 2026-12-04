@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { StationCommand } from '../../shared/stationContract';
 import type { StationDesktopApi, StationDesktopSnapshot } from '../../shared/stationDesktop';
+import { AppearanceControl } from './AppearanceControl';
+import { ReceiverStudy } from './ReceiverStudy';
 import { StationChat } from './StationChat';
 import { StationDevices } from './StationDevices';
 
 type WithoutId<T> = T extends StationCommand ? Omit<T, 'command_id'> : never;
 export type RunCommand = (input: WithoutId<StationCommand>) => Promise<boolean>;
-type Theme = 'system' | 'day' | 'night';
-const themeKey = 'meshcord.station.theme';
 const profileKey = 'meshcord.station.profile';
 
 export function describeFailure(error: unknown): string {
@@ -25,14 +25,7 @@ export function StationWorkspace({ api }: { api: StationDesktopApi }) {
   } | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
-  const [theme, setTheme] = useState<Theme>(() => {
-    const saved = localStorage.getItem(themeKey);
-    return saved === 'day' || saved === 'night' ? saved : 'system';
-  });
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem(themeKey, theme);
-  }, [theme]);
+  const appearanceProfile = session?.profile ?? (localStorage.getItem(profileKey) || 'default');
 
   return (
     <div className="station-shell">
@@ -55,19 +48,7 @@ export function StationWorkspace({ api }: { api: StationDesktopApi }) {
               switch profile
             </button>
           )}
-          <label>
-            theme{' '}
-            <select
-              value={theme}
-              onChange={(e) => {
-                setTheme(e.target.value as Theme);
-              }}
-            >
-              <option value="system">system</option>
-              <option value="day">day</option>
-              <option value="night">night</option>
-            </select>
-          </label>
+          <AppearanceControl key={appearanceProfile} profile={appearanceProfile} />
         </div>
       </header>
       {session ? (
@@ -150,7 +131,7 @@ function StationSession({
   const [selected, setSelected] = useState<string | null>(
     initial.conversations[0]?.conversation_id ?? null,
   );
-  const [page, setPage] = useState<'chat' | 'radios'>(
+  const [page, setPage] = useState<'chat' | 'radios' | 'spectrum'>(
     initial.conversations.length ? 'chat' : 'radios',
   );
   const [filter, setFilter] = useState('');
@@ -243,6 +224,14 @@ function StationSession({
           >
             radios
           </button>
+          <button
+            aria-current={page === 'spectrum' ? 'page' : undefined}
+            onClick={() => {
+              setPage('spectrum');
+            }}
+          >
+            spectrum
+          </button>
         </nav>
         <div className="station-status">
           <span data-connected={!connection} />
@@ -266,7 +255,9 @@ function StationSession({
           </button>
         </div>
       )}
-      {page === 'radios' ? (
+      {page === 'spectrum' ? (
+        <ReceiverStudy profile={profile} snapshot={snapshot} api={api} />
+      ) : page === 'radios' ? (
         <StationDevices
           snapshot={snapshot}
           disabled={busy || !!connection}

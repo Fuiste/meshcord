@@ -56,7 +56,8 @@ test('station desktop and cli share radio ownership, chat and read marks', async
     await expect(station.getByRole('button', { name: 'disconnect', exact: true })).toBeVisible();
     await station.getByRole('button', { name: 'chat', exact: true }).click();
     await station.getByRole('button', { name: 'Alpha', exact: true }).click();
-    radio.receiveChannel(1, 'Lookout: bridge is open', 123);
+    const now = Math.floor(Date.now() / 1000);
+    radio.receiveChannel(1, 'Lookout: bridge is open', now - 150);
     await expect(station.getByText('bridge is open', { exact: true }).last()).toBeVisible();
     await station.bringToFront();
     await expect(station.getByRole('button', { name: 'mark read' })).toHaveCount(0);
@@ -74,6 +75,40 @@ test('station desktop and cli share radio ownership, chat and read marks', async
         { text: 'bridge is open', direction: 'inbound' },
       ],
     });
+    radio.receiveChannel(1, 'Juniper: field team is at the south crossing.', now + 1);
+    radio.receiveChannel(2, 'Lookout: next check-in in ten minutes', now + 2);
+    await expect(station.getByRole('button', { name: 'Beta, 1 unread' })).toBeVisible();
+    await station.getByRole('textbox', { name: 'message Alpha' }).fill('meet at the trailhead');
+    const capture = async (name: string) => {
+      const path = test.info().outputPath(name + '.png');
+      await station.screenshot({ path });
+      await test.info().attach(name, { path, contentType: 'image/png' });
+    };
+    await station.getByRole('button', { name: 'appearance', exact: true }).click();
+    await station.getByRole('radio', { name: 'night', exact: true }).check();
+    await station.getByRole('button', { name: 'save appearance' }).click();
+    await expect(station.getByRole('button', { name: 'Alpha, 1 unread' })).toHaveCount(0);
+    await capture('station-chat');
+    await station.getByRole('button', { name: 'appearance', exact: true }).click();
+    await station.getByRole('radio', { name: 'daylight' }).check();
+    await capture('station-appearance');
+    await station.getByRole('button', { name: 'cancel', exact: true }).click();
+    await expect(station.locator('html')).toHaveAttribute('data-theme', 'night');
+    await expect(station.getByRole('textbox', { name: 'message Alpha' })).toHaveValue(
+      'meet at the trailhead',
+    );
+    for (const strength of [-102, -93, -101, -88, -96, -84]) {
+      radio.pushRxLog(Buffer.from([0x15, 0]), -2, strength);
+      await new Promise((resolve) => setTimeout(resolve, 65));
+    }
+    await station.getByRole('button', { name: 'spectrum', exact: true }).click();
+    await expect(station.getByText('6 captured packets', { exact: false })).toBeVisible();
+    await expect(station.locator('.receiver-packet')).toHaveCount(6);
+    await station.getByRole('slider', { name: 'selected observation' }).press('ArrowLeft');
+    await expect(station.getByRole('button', { name: 'resume live' })).toBeVisible();
+    await capture('station-spectrum');
+    await station.getByText('observations table', { exact: false }).click();
+    await expect(station.getByRole('cell', { name: 'meshcore.rx_log' })).toHaveCount(6);
     await station.close();
     await closeApp(app);
     app = undefined;

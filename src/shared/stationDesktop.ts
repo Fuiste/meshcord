@@ -1,6 +1,8 @@
 import { Schema } from 'effect';
 
+import type { StationContactPage, StationContactQuery } from './stationContacts';
 import type { StationCommand } from './stationContract';
+import type { ReceiverStudy, WindowSpan } from './stationInstruments';
 
 const nullable = Schema.NullOr(Schema.String);
 const conversation = Schema.Struct({
@@ -22,6 +24,7 @@ const radio = Schema.Struct({
 const device = Schema.Union([
   Schema.Struct({
     device_id: Schema.String,
+    radio_id: Schema.optional(nullable),
     transport: Schema.optional(Schema.Literal('tcp')),
     host: Schema.String,
     port: Schema.Int,
@@ -29,6 +32,7 @@ const device = Schema.Union([
   Schema.Struct({
     device_id: Schema.String,
     transport: Schema.Literal('serial'),
+    radio_id: Schema.optional(nullable),
     path: Schema.String,
   }),
 ]);
@@ -45,6 +49,7 @@ export const StationSerialPorts = Schema.Struct({
 });
 export type StationSerialPorts = typeof StationSerialPorts.Type;
 export const StationDesktopSnapshot = Schema.Struct({
+  directory_revision: Schema.optional(nullable),
   api_version: Schema.Literal(1),
   cursor: Schema.String,
   conversations: Schema.Array(conversation),
@@ -75,9 +80,17 @@ export const StationDesktopHistory = Schema.Struct({
 });
 export type StationDesktopHistory = typeof StationDesktopHistory.Type;
 export interface StationDesktopApi {
+  contacts(profile: string, radio: string, query: StationContactQuery): Promise<StationContactPage>;
   open(profile: string): Promise<StationDesktopSnapshot>;
   snapshot(profile: string, after?: string): Promise<StationDesktopSnapshot>;
   ports(profile: string): Promise<StationSerialPorts>;
+  study(
+    profile: string,
+    radio: string,
+    window: WindowSpan,
+    before?: string,
+  ): Promise<ReceiverStudy>;
+  receiverChanged(profile: string, radio: string, after: string): Promise<boolean>;
   history(profile: string, conversation: string, before?: string): Promise<StationDesktopHistory>;
   command(profile: string, command: StationCommand): Promise<void>;
   changed(profile: string, cursor: string): Promise<void>;
