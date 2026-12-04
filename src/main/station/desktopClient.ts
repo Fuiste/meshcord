@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { Schema } from 'effect';
+import { app } from 'electron';
 
 import { StationContactPage, StationContactQuery } from '../../shared/stationContacts';
 import { decodeStationCommand } from '../../shared/stationContract';
@@ -47,16 +48,21 @@ function instrumentPath(radio: string) {
   return '/v1/instruments/radio/' + radio + '/';
 }
 
-export function stationLauncher(packaged: boolean) {
+export function stationRuntime() {
+  const packaged = app.isPackaged;
+  const directory = packaged
+    ? join(process.resourcesPath, 'station')
+    : join(__dirname, '..', 'station');
+  const node = packaged
+    ? join(directory, process.platform === 'win32' ? 'node.exe' : 'node')
+    : 'node';
+  return { node, entry: join(directory, 'meshcord.cjs') };
+}
+export function stationLauncher() {
+  const { node, entry } = stationRuntime();
   return (profile: string) => {
     if (!validProfileName(profile)) throw new Error('invalid station profile name');
-    const directory = packaged
-      ? join(process.resourcesPath, 'station')
-      : join(__dirname, '..', 'station');
-    const node = packaged
-      ? join(directory, process.platform === 'win32' ? 'node.exe' : 'node')
-      : 'node';
-    const child = spawn(node, [join(directory, 'meshcord.cjs'), 'serve', '--profile', profile], {
+    const child = spawn(node, [entry, 'serve', '--profile', profile], {
       windowsHide: true,
       detached: true,
       stdio: 'ignore',
@@ -199,7 +205,9 @@ export function createDesktopClient(
     },
     async command(profile: string, input: unknown) {
       const command = decodeStationCommand(input);
-      if (!command) throw new Error('Invalid station command');
+      if (!command) throw new Error('invalid station command');
+      if (command.kind === 'profile.apply')
+        throw new Error('use the profile transfer panel for imports');
       await stationQuery(profilePath(profile), '/v1/commands', {
         method: 'POST',
         body: JSON.stringify(command),

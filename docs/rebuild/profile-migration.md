@@ -1,0 +1,47 @@
+# move an existing profile
+
+use a new station profile. close the donor application and select its profile folder containing `mesh-client.db`. both cascadia and the previous meshcord desktop use this layout. the desktop’s profile transfer panel previews the archive, shows counts per radio, and asks you to confirm before applying.
+
+## terminal
+
+start the station in one terminal.
+
+```powershell
+meshcord serve --profile field
+```
+
+in a second powershell window, replace the sample paths with your donor directory and a new backup filename. inspect the preview before running the apply command.
+
+```powershell
+$capture = meshcord profile preview 'c:\mesh\old-profile' --profile field --json | ConvertFrom-Json
+$capture | ConvertTo-Json -Depth 5
+```
+
+```powershell
+meshcord profile apply $capture.capture_id --digest $capture.digest --profile field --json
+meshcord profile archive --kind messages --limit 50 --profile field
+meshcord profile archive --kind outbox --profile field
+meshcord profile archive --kind conflicts --profile field
+meshcord profile export 'c:\mesh\field-backup.sqlite' --profile field --json
+```
+
+preview reads committed sqlite data, including its write-ahead log, and the supported board, draft and preference keys in chromium local storage. it opens working copies in a private staging folder. changes during a copy or an outstanding rollback journal require a new preview after the donor closes. inspect `counts`, `scopes` and `warnings` before applying. the server accepts only the capture id and digest. file paths stay on the client machine hosting the selected station.
+
+apply verifies the digest in the same transaction that records the import. repeating a command or a capture returns its receipt. a new preview from the same donor directory adds new records, counts identical ones, and archives conflicting revisions. the original archive row remains accessible. the path identifies the source, so moving the donor creates a separate source. archive pages use the returned `next` with `--after`.
+
+| data                    | where it goes                                                                                                                                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| channel history         | when a full radio key verifies the donor’s receiver id, the message appears in a read-only imported channel. each original slot and known channel fingerprint has its own conversation.                              |
+| direct and room history | a full peer key must match the historical contact id. new offline threads can show this evidence. if the station already has a live timeline for that peer, browse the older records in the archive.                 |
+| contacts and positions  | the archive retains the donor’s global contact directory. scoped direct history can establish a cached per-radio contact. reconnect refreshes the companion’s actual directory and determines eligible send targets. |
+| unread and drafts       | a watermark or draft can move into a uniquely matched conversation. ambiguous slot-only values remain in the archive.                                                                                                |
+| boards                  | scoped cc1 hosts, cached pages and original write request ids are retained. a pending write becomes unconfirmed and needs an explicit retry.                                                                         |
+| media and outbox        | supported announcement envelopes appear alongside scoped messages. the donor keeps its external cached media bytes. outbox rows and transmission evidence are passive archive records.                               |
+
+rows with unknown receiver ownership, including collisions between folded legacy ids, remain accessible in the archive. import acquires no radio, registers no endpoint, and schedules no transmissions. connect a companion separately when ready.
+
+## backup and rollback
+
+export produces one self-contained sqlite backup of the running station, checks its integrity, and returns a sha256 and byte count. choose a new filename on a local filesystem with hard-link support. existing destinations are protected. restrict access to the backup because it contains chat, coordinates, boards, cached media, and device settings.
+
+to rehearse recovery, create a separate empty station profile, stop its server, and place the verified export there as `station.sqlite`. open it with a compatible meshcord version. check sample conversations, pending operations and board caches before connecting any radio. keep the original cascadia directory for rollback to its original application.

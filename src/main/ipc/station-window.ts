@@ -6,10 +6,11 @@ import type { BoardSection } from '../../shared/stationBoardDesktop';
 import type { WindowSpan } from '../../shared/stationInstruments';
 import { createDesktopClient, stationLauncher } from '../station/desktopClient';
 import { assertIpcSender } from '../validate-ipc-sender';
+import { registerStationTransfers } from './station-profile-transfer';
 
 /** Only the isolated station window can operate this bridge. No HTTP paths or credentials cross it. */
 export function registerStationWindow(mainWindow: () => BrowserWindow | null) {
-  const client = createDesktopClient(stationLauncher(app.isPackaged));
+  const client = createDesktopClient(stationLauncher());
   let station: BrowserWindow | undefined;
   let loading: Promise<void> | undefined;
   const openWindow = () => {
@@ -119,6 +120,7 @@ export function registerStationWindow(mainWindow: () => BrowserWindow | null) {
       return client.search(profile, radio, query, before);
     },
   );
+  registerStationTransfers(guard);
   ipcMain.handle('station:open', (event, profile: string) => {
     guard(event);
     return client.open(profile);

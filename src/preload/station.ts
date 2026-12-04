@@ -11,6 +11,11 @@ contextBridge.exposeInMainWorld('station', {
     ipcRenderer.invoke('station:board-activity', profile, radio, host),
   search: (profile, radio, query, before) =>
     ipcRenderer.invoke('station:search', profile, radio, query, before),
+  chooseImport: (profile) => ipcRenderer.invoke('station:choose-import', profile),
+  applyImport: (profile, id, capture, digest) =>
+    ipcRenderer.invoke('station:apply-import', profile, id, capture, digest),
+  exportProfile: (profile) => ipcRenderer.invoke('station:export-profile', profile),
+  archive: (profile, kind, after) => ipcRenderer.invoke('station:archive', profile, kind, after),
   contacts: (profile, radio, query) =>
     ipcRenderer.invoke('station:contacts', profile, radio, query),
   open: (profile) => ipcRenderer.invoke('station:open', profile),

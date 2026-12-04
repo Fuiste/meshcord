@@ -3,6 +3,7 @@ import { Schema } from 'effect';
 import type { StationContactPage, StationContactQuery } from './stationContacts';
 import type { StationCommand } from './stationContract';
 import type { ReceiverStudy, WindowSpan } from './stationInstruments';
+import type { DesktopProfileApi } from './stationProfileDesktop';
 
 const nullable = Schema.NullOr(Schema.String);
 export const StationConversationRow = Schema.Struct({
@@ -96,7 +97,7 @@ export const StationSearchResults = Schema.Struct({
   next: Schema.NullOr(Schema.String),
 });
 export type StationSearchHit = (typeof StationSearchResults.Type.messages)[number];
-export interface StationDesktopApi extends BoardDesktopApi {
+export interface StationDesktopApi extends DesktopProfileApi, BoardDesktopApi {
   conversation(profile: string, id: string): Promise<typeof StationConversationRow.Type>;
   search(
     profile: string,

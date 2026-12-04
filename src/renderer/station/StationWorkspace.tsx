@@ -8,13 +8,14 @@ import type {
 } from '../../shared/stationDesktop';
 import { AppearanceControl } from './AppearanceControl';
 import { MessageSearch } from './MessageSearch';
+import { ProfileTransfer } from './ProfileTransfer';
 import { ReceiverStudy } from './ReceiverStudy';
 import { StationBoards } from './StationBoards';
 import { StationChat } from './StationChat';
 import { StationDevices } from './StationDevices';
 import { StationNetwork } from './StationNetwork';
 
-const destinations = ['chat', 'boards', 'network', 'map', 'spectrum', 'radios'] as const;
+const destinations = ['chat', 'boards', 'network', 'map', 'spectrum', 'radios', 'profile'] as const;
 type Destination = (typeof destinations)[number];
 
 type WithoutId<T> = T extends StationCommand ? Omit<T, 'command_id'> : never;
@@ -296,6 +297,8 @@ function StationSession({
             openConversation(id);
           }}
         />
+      ) : page === 'profile' ? (
+        <ProfileTransfer api={api} profile={profile} />
       ) : page === 'boards' ? (
         <StationBoards
           api={api}
