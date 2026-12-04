@@ -1,12 +1,10 @@
 * text=auto eol=lf
-reticulum-sidecar/patches/*.patch whitespace=-blank-at-eol
 
 *.png binary
 *.jpg binary
 *.jpeg binary
 *.gif binary
 *.ico binary
-*.icns binary
 *.woff binary
 *.woff2 binary
 *.wasm binary
