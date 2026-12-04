@@ -1,6 +1,6 @@
 # meshcord rebuild · product requirements
 
-**status:** proposed for the first client/server release. “v1” on these pages means the rebuilt product. the existing 1.1.1 preview and its [operator guide](../meshcore.md) describe the shipping desktop app.
+**status** · implementation on the rebuild branch. “v1” means the first client/server release. use the [coverage matrix](station-coverage.md) for what you can exercise today and the [release record](verification.md) for qualification. the public 1.1.1 preview has its own [operator guide](../meshcore.md).
 
 ## the product
 

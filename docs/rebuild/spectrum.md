@@ -1,6 +1,6 @@
 # spectrum and channel activity
 
-**v1 proposal.** an operator can inspect what one companion heard on its tuned frequency, see when the server was observing it, and export the same evidence from the cli. this works with the desktop closed. a meshcore chat channel is a logical address on the mesh. selecting a different conversation must never retune the receiver.
+the station lets an operator inspect what one companion heard on its tuned frequency, see when the server was observing it, and export the same evidence from the cli. this works with the desktop closed. a meshcore chat channel is a logical address on the mesh. selecting a different conversation must never retune the receiver.
 
 ## lessons from cairnos
 
@@ -8,7 +8,7 @@ the cairnos app describes a live channel display with traffic, floor, airtime an
 
 the cairn wio tracker l2 pro handheld documents a sweep across frequencies with a waterfall on the device. displaying that view on the handheld and exposing those bins through a companion protocol are separate capabilities. meshcord has yet to qualify either a sweep interface or a cairn history import. [cairn handheld guide](https://github.com/cvhviz/CAIRN/blob/main/docs/boards/wio-tracker-l2-pro.md#features)
 
-meshcord already reads local radio and packet stats serially and discards late replies from a retired connection. its existing noise-floor trend helper limits history and deduplicates by observation time. carry those properties into a server-owned sampler. keep local readings, remote repeater reports and broker observations in separate series. [current stats reader](../../src/renderer/runtime/useMeshcoreRuntime.ts) · [existing trend behavior](../../src/renderer/lib/meshcore/noiseFloorHistory.ts)
+the [station sampler](../../src/main/station/instrumentCollector.ts) gathers observations while both clients are closed. the [history store](../../src/main/station/instrumentStore.ts) keeps samples by radio and observation interval. the desktop and cli read those records through the same [receiver api](../../src/main/station/instrumentApi.ts).
 
 ## what v1 measures
 

@@ -1,5 +1,15 @@
 # meshcord
 
+this branch builds a chat-first meshcore station with two local clients. the electron app and the cli share one radio connection, message history and send receipts. close the window and the station keeps receiving.
+
+![the rebuilt meshcord chat with a conversation sidebar and per-message send evidence](docs/rebuild/assets/station-chat.png)
+
+**[start with the rebuild wiki](docs/rebuild/index.md)** · [build the windows desktop and cli](docs/rebuild/windows-package.md) · [desktop onboarding](docs/rebuild/station-desktop.md) · [terminal onboarding](docs/rebuild/station-preview.md) · [feature coverage](docs/rebuild/station-coverage.md)
+
+the [prd](docs/rebuild/prd.md), [desktop design](docs/rebuild/desktop.md) and [architecture](docs/rebuild/architecture.md) explain what belongs in each client, what runs headlessly and how to verify a change. the released 1.x preview has its own installer and instructions below.
+
+## meshcord 1.x
+
 meshcord is a desktop chat app for meshcore radios. open a channel, a direct message, or a radio board from the sidebar. switch to **network** to inspect a station or **map** to see where it last reported a position.
 
 **[download the windows x64 preview](https://github.com/Fuiste/meshcord/releases/download/meshcord-v1.1.1-preview.1/meshcord-Setup-1.1.1.exe)** · [1.1.1 release notes and checksum](https://github.com/Fuiste/meshcord/releases/tag/meshcord-v1.1.1-preview.1) · [documentation](docs/index.md)
@@ -55,7 +65,5 @@ pnpm dev
 ```
 
 the [build guide](docs/meshcord-build.md) covers the native bluetooth helper, packaging, and desktop tests. the [architecture guide](docs/meshcord-architecture.md) explains how the electron app uses effect v4.
-
-the [rebuild proposal](docs/rebuild/index.md) describes the planned headless station, electron and cli clients, refreshed themes, and spectrum instrument.
 
 meshcord builds on [mesh client cascadia](https://github.com/Fuiste/mesh-client/tree/90939173) and [mesh client](https://github.com/Colorado-Mesh/mesh-client). [credits](docs/credits.md) · [gpl-3.0-or-later license](LICENSE) · [third-party licenses](docs/third-party-licenses.md)
