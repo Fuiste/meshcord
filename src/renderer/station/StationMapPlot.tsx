@@ -2,9 +2,10 @@ import 'leaflet/dist/leaflet.css';
 
 import type { MultiPolygon } from 'geojson';
 import L from 'leaflet';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { DesktopContact, MapBounds } from '../../shared/stationContacts';
+import { type PackLayer, rasterLayer } from './mapRaster';
 import coastText from './natural-earth-land.geojson?raw';
 
 const land = JSON.parse(coastText) as MultiPolygon;
@@ -39,6 +40,8 @@ export default function StationMapPlot({
   onBounds,
   onSelect,
   fitVersion,
+  tiles,
+  packFocus,
 }: {
   contacts: readonly DesktopContact[];
   extent: MapBounds | null;
@@ -46,7 +49,10 @@ export default function StationMapPlot({
   onBounds: (bounds: MapBounds) => void;
   onSelect: (peer: DesktopContact) => void;
   fitVersion: number;
+  tiles?: PackLayer;
+  packFocus: number;
 }) {
+  const [tileError, setTileError] = useState<{ revision: string; message: string }>();
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const callbacks = useRef({ onBounds, onSelect });
@@ -59,13 +65,15 @@ export default function StationMapPlot({
     const m = L.map(host.current, {
       preferCanvas: true,
       worldCopyJump: true,
-      minZoom: 1,
-      maxZoom: 15,
+      minZoom: 0,
+      maxZoom: 22,
       attributionControl: false,
       zoomAnimation: false,
       fadeAnimation: false,
     }).setView([20, 0], 1);
     map.current = m;
+    m.createPane('station-raster').style.zIndex = '410';
+    m.createPane('station-contacts').style.zIndex = '430';
     L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(m);
     const vector = L.svg({ padding: 0.1 }).addTo(m);
     // Local public-domain geometry. Loading the map never sends a contact location to a tile host.
@@ -152,12 +160,33 @@ export default function StationMapPlot({
     if (reset.current !== fitVersion && extent && map.current) fit(map.current, extent);
     reset.current = fitVersion;
   }, [extent, fitVersion]);
+  const source = tiles?.pack;
+  const api = tiles?.api;
+  const profile = tiles?.profile;
+  useEffect(() => {
+    if (!map.current || !source || !api || !profile) return;
+    const raster = rasterLayer({ pack: source, api, profile }, (message) => {
+      setTileError({ revision: source.revision, message });
+    });
+    raster.layer.addTo(map.current);
+    return () => {
+      raster.close();
+    };
+  }, [source, api, profile]);
+  const previousFocus = useRef(0);
+  useEffect(() => {
+    if (source?.center && packFocus !== previousFocus.current)
+      map.current?.setView([source.center[1], source.center[0]], source.center[2], {
+        animate: false,
+      });
+    previousFocus.current = packFocus;
+  }, [source, packFocus]);
   useEffect(() => {
     const m = map.current;
     if (!m) return;
     const layer = L.layerGroup().addTo(m);
     // SVG picks up theme colors live without recreating the map or moving the viewport.
-    const renderer = L.svg({ padding: 0.1 }).addTo(m);
+    const renderer = L.svg({ padding: 0.1, pane: 'station-contacts' }).addTo(m);
     for (const peer of contacts) {
       if (peer.latitude === null || peer.longitude === null) continue;
       const active = peer.public_key === selected?.public_key;
@@ -183,11 +212,18 @@ export default function StationMapPlot({
     };
   }, [contacts, selected]);
   return (
-    <div
-      ref={host}
-      className="station-map-canvas"
-      role="region"
-      aria-label="offline station map, use arrow keys to pan and plus or minus to zoom"
-    />
+    <>
+      <div
+        ref={host}
+        className="station-map-canvas"
+        role="region"
+        aria-label="offline station map, use arrow keys to pan and plus or minus to zoom"
+      />
+      {tileError && tileError.revision === source?.revision && (
+        <p role="alert" className="station-error">
+          local map detail unavailable · {tileError.message}
+        </p>
+      )}
+    </>
   );
 }

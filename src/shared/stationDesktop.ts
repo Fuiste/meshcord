@@ -5,6 +5,8 @@ import type { StationContactPage, StationContactQuery } from './stationContacts'
 import type { StationCommand } from './stationContract';
 import type { DirectoryDesktop } from './stationDirectory';
 import type { ReceiverStudy, WindowSpan } from './stationInstruments';
+import type { InterchangeApi } from './stationInterchange';
+import type { MapPackApi } from './stationMapPack';
 import type { MonitorDesktopApi } from './stationPackets';
 import type { DesktopProfileApi } from './stationProfileDesktop';
 
@@ -115,6 +117,8 @@ export interface StationDesktopApi
   extends
     MonitorDesktopApi,
     DirectoryDesktop,
+    InterchangeApi,
+    MapPackApi,
     ScheduleDesktopApi,
     DesktopProfileApi,
     BoardDesktopApi,

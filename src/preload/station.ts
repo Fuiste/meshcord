@@ -3,6 +3,14 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { StationDesktopApi } from '../shared/stationDesktop';
 
 contextBridge.exposeInMainWorld('station', {
+  exportSelection: (profile, target) =>
+    ipcRenderer.invoke('station:export-selection', profile, target),
+  mapPack: (profile) => ipcRenderer.invoke('station:map-pack', profile),
+  chooseMapPack: (profile) => ipcRenderer.invoke('station:choose-map-pack', profile),
+  removeMapPack: (profile) => ipcRenderer.invoke('station:remove-map-pack', profile),
+  mapTile: (profile, revision, z, x, y) =>
+    ipcRenderer.invoke('station:map-tile', profile, revision, z, x, y),
+
   conversation: (profile, id) => ipcRenderer.invoke('station:conversation', profile, id),
   boardHosts: (profile, radio) => ipcRenderer.invoke('station:board-hosts', profile, radio),
   boardPage: (profile, radio, host, section, offset, entry) =>

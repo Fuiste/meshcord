@@ -1,3 +1,5 @@
+import './reportComposer.css';
+
 import { useEffect, useRef, useState } from 'react';
 
 import { parseEnvelope } from '../../shared/meshcordMedia/wire';
@@ -8,6 +10,7 @@ import type {
   StationSearchHit,
 } from '../../shared/stationDesktop';
 import { StationMedia } from './StationMedia';
+import { StationReportComposer } from './StationReportComposer';
 import { describeFailure, type RunCommand } from './StationWorkspace';
 import { useClockFormat } from './useClockFormat';
 
@@ -353,6 +356,17 @@ export function StationChat({
         selection={mediaSelection}
         select={setMediaSelection}
       />
+      {conversation.active && writable && (
+        <StationReportComposer
+          draft={draft}
+          direct={direct}
+          radioName={radio}
+          apply={(text) => {
+            save(text);
+            document.getElementById('station-compose')?.focus();
+          }}
+        />
+      )}
       <form
         className="station-compose"
         onSubmit={async (e) => {
