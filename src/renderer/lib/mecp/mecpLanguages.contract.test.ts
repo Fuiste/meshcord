@@ -107,7 +107,8 @@ describe('MECP language pack contract', () => {
     const files = readdirSync(LANG_DIR)
       .filter((name) => name.endsWith('.json'))
       .sort();
-    expect(files).toEqual([...loaderKeys.map((key) => `${key}.json`), 'en.json'].sort());
+    expect(files).toEqual(loaderKeys.map((key) => `${key}.json`).sort());
+    assertPackShape(join(LANG_DIR, '../../../../shared/mecp/languages/en.json'));
 
     for (const name of files) {
       assertPackShape(join(LANG_DIR, name));

@@ -125,6 +125,7 @@ export async function runStationCli(
       return 0;
     }
     let result: unknown;
+    if (plan.action === 'report-draft') result = plan.report;
     if (plan.action === 'schedule-file') {
       const definition = await readScheduleDefinition(plan.path);
       const cmd = {

@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 
+import type { reportDraft } from '../../shared/mecp/reportDraft';
 import type { StationCommand } from '../../shared/stationContract';
 import { boardUsage, planBoard } from './boardCli';
 import { directoryUsage, planDirectory } from './directoryCli';
@@ -50,6 +51,10 @@ const options = {
 export class CliUsageError extends Error {}
 
 type CommandPlan =
+  | {
+      action: 'report-draft';
+      report: ReturnType<typeof reportDraft>;
+    }
   | KeyFilePlan
   | ScheduleFilePlan
   | MediaFilePlan

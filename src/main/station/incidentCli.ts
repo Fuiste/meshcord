@@ -1,12 +1,15 @@
+import { reportDraft } from '../../shared/mecp/reportDraft';
 import type { IncidentCommand } from '../../shared/stationIncidents';
 import { CliUsageError } from './cliPlan';
 
-export const incidentUsage = `  meshcord incident list|closed [--before <sequence>]
+export const incidentUsage = `  meshcord incident compose <severity 0-3> <codes joined by commas> [--text <details>]
+  meshcord incident list|closed [--before <sequence>]
   meshcord incident show <id> [--before <event-sequence>]
   meshcord incident note <id> --text <note>
   meshcord incident resolve|reopen <id> --revision <n>
   meshcord incident ack|cancel-beacon <id>`;
 type Plan =
+  | { action: 'report-draft'; report: ReturnType<typeof reportDraft> }
   | { action: 'scoped-query'; path: (radio: string) => string }
   | { action: 'mutate'; needsRadio: true; command: (radio: string) => IncidentCommand };
 export function planIncident(
@@ -18,6 +21,21 @@ export function planIncident(
   const fail = (): never => {
     throw new CliUsageError('invalid incident arguments; use meshcord --help');
   };
+  if (verb === 'compose') {
+    if (
+      args.length !== 2 ||
+      !/^[0-3]$/.test(args[0]) ||
+      Object.keys(flags).some((key) => !['profile', 'json', 'text'].includes(key))
+    )
+      return fail();
+    const report = reportDraft(
+      Number(args[0]),
+      args[1].toUpperCase().split(','),
+      String(flags.text ?? ''),
+    );
+    if (report.error) throw new CliUsageError(report.error);
+    return { action: 'report-draft', report };
+  }
   const incident_id = args[0],
     listing = verb === 'list' || verb === 'closed',
     read = listing || verb === 'show';
