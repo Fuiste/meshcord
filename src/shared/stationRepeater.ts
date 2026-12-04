@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 
-const id = Schema.String.check(Schema.isPattern(/^[-a-zA-Z0-9_.:]{1,128}$/));
-const key = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
+const id = Schema.String.check(Schema.isPattern(/^[-a-zA-Z0-9_.:]{1,128}$/u));
+const key = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u));
 const target = { command_id: id, radio_id: key, peer_key: key };
 export const repeaterFields = [
   'name',

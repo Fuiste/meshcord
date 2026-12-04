@@ -6,12 +6,15 @@ import { Effect, ManagedRuntime, Option, PubSub, Schema } from 'effect';
 import { decodeStationCommand, type StationFailureCode } from '../../shared/stationContract';
 import { RoomCredential } from '../../shared/stationRooms';
 import { boardQuery } from './boardApi';
+import { commandHttpStatus } from './commandReplies';
 import { contactQuery } from './contactHttp';
 import { StationFailure, stationIO } from './failure';
 import { incidentQuery } from './incidentApi';
 import { instrumentQuery } from './instrumentApi';
 import { mediaQuery } from './mediaApi';
 import { monitorQuery } from './monitorApi';
+import { stationOpenApi } from './openApi';
+import { lookupRoute } from './routeCatalog';
 import { Station } from './service';
 import type { StationEvent } from './storeTypes';
 
@@ -151,6 +154,14 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
   });
   const station = yield* Station;
   const path = url.pathname;
+  const endpoint = lookupRoute(req.method, path);
+  if (!endpoint)
+    return yield* new StationFailure({ code: 'not_found', message: 'unknown station route' });
+  if (endpoint.response === 'OpenApi') {
+    if (url.search) return yield* bad('openapi takes no parameters');
+    json(res, 200, stationOpenApi());
+    return;
+  }
   if (
     req.method === 'POST' &&
     ['/v1/rooms/credentials', '/v1/repeaters/credentials'].includes(path) &&
@@ -167,7 +178,7 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     yield* Effect.try({ try: () => query(url, []), catch: () => bad('invalid command path') });
     const command = yield* stationIO(() => body(req));
     const result = yield* station.command(command);
-    json(res, command.kind === 'chat.send' || command.kind === 'chat.retry' ? 202 : 200, result);
+    json(res, commandHttpStatus(command.kind), result);
     return;
   }
   if (req.method !== 'GET')

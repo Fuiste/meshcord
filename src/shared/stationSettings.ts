@@ -6,11 +6,11 @@ import { CompanionPreferences, PreferenceChange } from './stationPreferences';
 const integer = (minimum: number, maximum: number) =>
   Schema.Int.check(Schema.isBetween({ minimum, maximum }));
 const coordinate = (limit: number) =>
-  Schema.Number.check(Schema.isBetween({ minimum: -limit, maximum: limit }));
+  Schema.Finite.check(Schema.isBetween({ minimum: -limit, maximum: limit }));
 const name = Schema.NonEmptyString.check(Schema.isMaxLength(31), Schema.isPattern(/^[^\p{Cc}]+$/u));
-const hash = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
+const hash = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u));
 const target = {
-  command_id: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/)),
+  command_id: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/u)),
   radio_id: hash,
 };
 const tuning = {
@@ -42,7 +42,7 @@ export const ChannelChange = Schema.Union([
   Schema.Struct({
     type: Schema.Literal('private'),
     name,
-    secret: Schema.String.check(Schema.isPattern(/^[a-fA-F0-9]{32}$/)),
+    secret: Schema.String.check(Schema.isPattern(/^[a-fA-F0-9]{32}$/u)),
   }),
   Schema.Struct({ type: Schema.Literal('rename'), name }),
   Schema.Struct({ type: Schema.Literal('remove') }),
@@ -86,8 +86,8 @@ export const RadioSettings = Schema.Struct({
   coding: Schema.Int,
   tx_power_dbm: Schema.Int,
   max_tx_power_dbm: Schema.Int,
-  latitude: Schema.Number,
-  longitude: Schema.Number,
+  latitude: Schema.Finite,
+  longitude: Schema.Finite,
   repeat_enabled: Schema.NullOr(Schema.Boolean),
   path_hash_bytes: Schema.NullOr(Schema.Int),
   preferences: CompanionPreferences,

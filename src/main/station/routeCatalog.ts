@@ -1,0 +1,236 @@
+import { Schema } from 'effect';
+
+import {
+  MediaArtifact,
+  MediaContent,
+  MediaPage,
+  MediaRoute,
+} from '../../shared/meshcordMedia/station';
+import { ActivityPage, StopReceipt } from '../../shared/stationActivity';
+import { ArchivePage } from '../../shared/stationArchiveWire';
+import { BluetoothScan } from '../../shared/stationBluetooth';
+import { BoardActivity, BoardCachedPage, BoardHosts } from '../../shared/stationBoardWire';
+import {
+  StationHistory,
+  StationSearchResults,
+  StationSerialPorts,
+  StationSnapshot,
+} from '../../shared/stationChatWire';
+import { StationContactPage } from '../../shared/stationContacts';
+import { StationCommand, StationErrorBody } from '../../shared/stationContract';
+import { DeviceValue } from '../../shared/stationDeviceSetting';
+import { Friends, Members } from '../../shared/stationDirectory';
+import { StationCheckpoint, StationEvent } from '../../shared/stationEvents';
+import { IdentityArchives } from '../../shared/stationIdentity';
+import { IncidentPage, IncidentTimeline } from '../../shared/stationIncidents';
+import {
+  ReceiverChanges,
+  ReceiverHistogram,
+  ReceiverHistory,
+  ReceiverStatus,
+} from '../../shared/stationInstruments';
+import {
+  PacketDetail,
+  PacketPage,
+  PathGraph,
+  StationDiagnostics,
+} from '../../shared/stationPackets';
+import { RepeaterOperation } from '../../shared/stationRepeater';
+import { RoomCredential } from '../../shared/stationRooms';
+import { RoomDirectory, RoomOperation } from '../../shared/stationRoomWire';
+import { ScheduleHistory, ScheduleList, ScheduleTargets } from '../../shared/stationSchedules';
+import { RadioSettings } from '../../shared/stationSettings';
+import { commandReplySchemas } from './commandReplies';
+
+const nullable = Schema.NullOr(Schema.String);
+const {
+  radios,
+  devices,
+  cursor,
+  conversations,
+  next,
+  unread_groups,
+  directory_revision,
+  incident_revision,
+} = StationSnapshot.fields;
+export const wireSchemas = {
+  IdentityArchives,
+  DeviceIdentity: Schema.Struct({ radio_id: Schema.String, device_id: Schema.String }),
+  Error: StationErrorBody,
+  Unauthorized: Schema.Struct({ code: Schema.Literal('unauthorized'), message: Schema.String }),
+  Command: StationCommand,
+  ...commandReplySchemas,
+  ChangeEvent: StationEvent,
+  CheckpointEvent: StationCheckpoint,
+  Snapshot: StationSnapshot,
+
+  History: StationHistory,
+  SearchResults: StationSearchResults,
+  Inventory: Schema.Struct({ radios, devices }),
+  ConversationPage: Schema.Struct({
+    cursor,
+    conversations,
+    next,
+    unread_groups,
+    directory_revision,
+    incident_revision,
+  }),
+  ContactPage: StationContactPage,
+  Contact: StationContactPage.fields.contacts.value,
+  MediaArtifact,
+  MediaContent,
+  MediaPage,
+  MediaRoute,
+  BoardActivity,
+  BoardPage: BoardCachedPage,
+  BoardHosts,
+
+  BluetoothScan,
+  SerialPorts: StationSerialPorts,
+  RadioSettings,
+  DeviceValue,
+  ReceiverChanges,
+  ReceiverHistogram,
+  ReceiverHistory,
+  ReceiverStatus,
+  IncidentPage,
+  IncidentTimeline,
+  Friends,
+  Members,
+  ScheduleList,
+  ScheduleTargets,
+  ScheduleHistory,
+  ArchivePage,
+  RoomDirectory,
+  RoomOperation,
+  RepeaterOperation,
+  Credential: RoomCredential,
+  Ready: Schema.Struct({ ready: Schema.Literal(true) }),
+  RepeaterRole: Schema.Struct({ role: nullable }),
+  RepeaterDirectory: Schema.Struct({
+    repeaters: Schema.Array(
+      Schema.Struct({ public_key: Schema.String, name: Schema.String, active: Schema.Int }),
+    ),
+    next: nullable,
+  }),
+  PacketPage,
+  PacketDetail,
+  PathGraph,
+  Diagnostics: StationDiagnostics,
+  Activity: ActivityPage,
+  StopReceipt,
+  Empty: Schema.Struct({}),
+  OpenApi: Schema.Struct({
+    openapi: Schema.String,
+    info: Schema.Json,
+    paths: Schema.Json,
+    components: Schema.Json,
+  }),
+  CommandResult: Schema.Union(Object.values(commandReplySchemas)),
+  UnassignedChannels: Schema.Struct({
+    messages: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        radio_id: Schema.String,
+        slot: Schema.Int,
+        kind: Schema.String,
+        reason: Schema.String,
+        observed_at: Schema.Number,
+        timestamp: Schema.NullOr(Schema.Number),
+        body: nullable,
+      }),
+    ),
+    next: nullable,
+  }),
+} as const;
+type WireName = keyof typeof wireSchemas;
+export interface Route {
+  method: 'get' | 'post';
+  path: string;
+  response: WireName;
+  query: readonly string[];
+  body?: WireName;
+  accepted?: WireName;
+  events?: boolean;
+}
+const get = (path: string, response: WireName, query: readonly string[] = []): Route => ({
+  method: 'get',
+  path: '/v1/' + path,
+  response,
+  query,
+});
+const post = (path: string, body: WireName, response: WireName, accepted?: WireName): Route => ({
+  method: 'post',
+  path: '/v1/' + path,
+  body,
+  response,
+  accepted,
+  query: [],
+});
+/** A leading ! marks mandatory query input. Literal siblings precede parameterized paths. */
+export const stationRoutes: readonly Route[] = [
+  get('identity-backups', 'IdentityArchives'),
+  get('devices/{device_id}/identity', 'DeviceIdentity'),
+  get('openapi.json', 'OpenApi'),
+  get('snapshot', 'Snapshot', ['radio', 'limit', 'after']),
+  get('radios', 'Inventory'),
+  get('serial-ports', 'SerialPorts'),
+  get('bluetooth', 'BluetoothScan'),
+  post('commands', 'Command', 'CommandResult', 'ChatOperation'),
+  post('stop', 'Empty', 'StopReceipt'),
+  { ...get('events', 'ChangeEvent', ['after', 'radio']), events: true },
+  get('operations/{id}', 'ChatOperation'),
+  get('conversations', 'ConversationPage', ['radio', 'limit', 'after']),
+  get('conversations/{id}', 'Conversation'),
+  get('conversations/{id}/messages', 'History', ['before', 'limit']),
+  get('search', 'SearchResults', ['!radio', '!q', 'conversation', 'before', 'limit']),
+  get('contacts', 'ContactPage', ['radio', 'after', 'search', 'located', 'limit', 'bbox']),
+  get('contacts/{peer}', 'Contact', ['radio']),
+  get('boards', 'BoardHosts', ['!radio']),
+  get('boards/operations/{id}', 'BoardOperation'),
+  get('boards/{peer}/activity', 'BoardActivity', ['!radio']),
+  get('boards/{peer}/page', 'BoardPage', ['!radio', 'section', 'entry', 'offset']),
+  get('media', 'MediaPage', ['!conversation', 'after', 'sid']),
+  get('media/route', 'MediaRoute', ['!radio']),
+  get('media/{id}', 'MediaArtifact'),
+  get('media/{id}/content', 'MediaContent'),
+  get('instruments/radio/{radio}/status', 'ReceiverStatus'),
+  get('instruments/radio/{radio}/history', 'ReceiverHistory', ['window', 'before', 'limit']),
+  get('instruments/radio/{radio}/histogram', 'ReceiverHistogram', ['window']),
+  get('instruments/radio/{radio}/changes', 'ReceiverChanges', ['after', 'limit']),
+  get('profile/archive', 'ArchivePage', ['kind', 'after', 'limit']),
+  get('friends', 'Friends', ['!radio', 'after']),
+  get('team', 'Members', ['roster', 'after']),
+  get('schedules', 'ScheduleList'),
+  get('schedules/targets', 'ScheduleTargets', ['!radio', 'after']),
+  get('schedules/{slot}/runs', 'ScheduleHistory'),
+  get('rooms', 'RoomDirectory', ['!radio', 'after']),
+  get('rooms/operations/{id}', 'RoomOperation'),
+  post('rooms/credentials', 'Credential', 'Ready'),
+  get('repeaters', 'RepeaterDirectory', ['!radio', 'after']),
+  get('repeaters/operations/{id}', 'RepeaterOperation'),
+  get('repeaters/{radio}/{peer}/role', 'RepeaterRole'),
+  post('repeaters/credentials', 'Credential', 'Ready'),
+  get('radios/{radio}/settings', 'RadioSettings'),
+  get('radios/{radio}/device-settings/{key}', 'DeviceValue'),
+  get('radios/{radio}/unassigned-channels', 'UnassignedChannels', ['before', 'limit']),
+  get('diagnostics', 'Diagnostics'),
+  get('monitor/activity', 'Activity', ['before']),
+  get('monitor/{radio}/packets', 'PacketPage', ['before', 'limit', 'kind']),
+  get('monitor/{radio}/packets/{sequence}', 'PacketDetail'),
+  get('monitor/{radio}/paths', 'PathGraph'),
+  get('incidents/{radio}', 'IncidentPage', ['closed', 'before']),
+  get('incidents/{radio}/{id}', 'IncidentTimeline', ['before']),
+];
+const patterns = stationRoutes.map((route) => ({ route, parts: route.path.split('/') }));
+export function lookupRoute(method: string | undefined, pathname: string) {
+  const parts = pathname.split('/');
+  return patterns.find(
+    ({ route, parts: model }) =>
+      route.method === method?.toLowerCase() &&
+      parts.length === model.length &&
+      model.every((segment, i) =>
+        segment.startsWith('{') ? parts[i].length > 0 : segment === parts[i],
+      ),
+  )?.route;
+}

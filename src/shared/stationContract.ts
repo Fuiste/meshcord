@@ -15,8 +15,8 @@ import { SettingsCommand } from './stationSettings';
 
 /** Executable wire contract shared by the headless station, desktop and terminal. */
 export const STATION_API_VERSION = 1;
-const identifier = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/));
-const radioKey = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
+const identifier = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/u));
+const radioKey = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u));
 const common = { command_id: identifier };
 const target = { ...common, radio_id: radioKey };
 const positiveInteger = Schema.Int.check(Schema.isGreaterThan(0));
@@ -77,7 +77,7 @@ export const StationCommand = Schema.Union([
   Schema.Struct({
     ...common,
     kind: Schema.Literal('radio.add_serial'),
-    path: Schema.NonEmptyString.check(Schema.isMaxLength(1024), Schema.isPattern(/^[^\0]+$/)),
+    path: Schema.NonEmptyString.check(Schema.isMaxLength(1024), Schema.isPattern(/^[^\0]+$/u)),
   }),
   Schema.Struct({
     ...common,
