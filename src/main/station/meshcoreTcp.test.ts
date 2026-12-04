@@ -6,10 +6,101 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { startMeshcoreRadio } from '../../../e2e/fixtures/meshcore-radio';
 import { encodeMeshcoreGroupText } from '../../shared/meshcoreGroupText';
-import { MeshcoreLink } from './meshcoreLink';
+import { MeshcoreLink } from './meshcoreByteLink';
 import { connectMeshcoreTcp, type MeshcoreTcpSession, openMeshcoreTcp } from './meshcoreTcp';
+import { meshcoreSocketTransport } from './meshcoreTransport';
 
 describe('standalone companion over TCP', () => {
+  it('decodes signed radio measurements, counters, and skips polling while a command owns the lane', async () => {
+    const fixture = await startMeshcoreRadio();
+    const stats = Buffer.alloc(14);
+    stats[0] = 24;
+    stats[1] = 1;
+    stats.writeInt16LE(-114, 2);
+    stats.writeInt8(-93, 4);
+    stats.writeInt8(-11, 5);
+    stats.writeUInt32LE(17, 6);
+    stats.writeUInt32LE(104, 10);
+    fixture.setStatsReply(1, stats);
+    const core = Buffer.alloc(11);
+    core[0] = 24;
+    core.writeUInt32LE(233, 4);
+    fixture.setStatsReply(0, core);
+    const packets = Buffer.alloc(26);
+    packets[0] = 24;
+    packets[1] = 2;
+    packets.writeUInt32LE(911, 2);
+    fixture.setStatsReply(2, packets);
+    let session: MeshcoreTcpSession | undefined;
+    try {
+      session = await connectMeshcoreTcp(
+        { host: '127.0.0.1', port: fixture.port },
+        { onMessage: vi.fn(), onDisconnect: vi.fn() },
+      );
+      const contacts = session.contacts();
+      await expect(session.pollRadioStats()).resolves.toEqual({ kind: 'busy' });
+      await contacts;
+      await expect(session.pollRadioStats()).resolves.toEqual({
+        kind: 'sample',
+        noiseFloorDbm: -114,
+        lastRssiDbm: -93,
+        lastSnrDb: -2.75,
+        txAirtimeSeconds: 17,
+        rxAirtimeSeconds: 104,
+        uptimeSeconds: 233,
+        rxPackets: 911,
+      });
+      fixture.setStatsReply(1, Buffer.from([1, 1]));
+      await expect(session.pollRadioStats()).resolves.toEqual({ kind: 'unsupported' });
+      expect((await session.contacts()).length).toBeGreaterThan(0);
+    } finally {
+      await session?.close();
+      await fixture.close();
+    }
+  });
+  it('enumerates full contacts, sends to a single matching prefix, and preserves the on-air ACK', async () => {
+    const radio = await startMeshcoreRadio();
+    const peer = radio.addChatContact(34, 'Neighbor');
+    radio.setRoomPosition('Zulu Room', 47.62, -122.3);
+    const onAck = vi.fn();
+    let session: MeshcoreTcpSession | undefined;
+    try {
+      session = await connectMeshcoreTcp(
+        { host: '127.0.0.1', port: radio.port },
+        { onMessage: vi.fn(), onDisconnect: vi.fn(), onAck },
+      );
+      const inventory = await session.contacts();
+      expect(inventory).toHaveLength(3);
+      expect(inventory).toContainEqual(
+        expect.objectContaining({ publicKey: peer, type: 1, name: 'Neighbor' }),
+      );
+      expect(inventory.find((contact) => contact.name === 'Zulu Room')).toMatchObject({
+        latitude: 47.62,
+        longitude: -122.3,
+        type: 3,
+      });
+      session.startReceiving();
+      const sent = await session.sendDirect(peer, 'copy', 123);
+      expect(sent).toEqual({ ackCode: 1, timeoutMs: 2000, flood: false });
+      radio.confirmDirect(sent.ackCode, 321);
+      await vi.waitFor(() => {
+        expect(onAck).toHaveBeenCalledOnce();
+      });
+      expect(onAck.mock.calls[0][0]).toMatchObject({
+        ackCode: 1,
+        radioId: session.radioId,
+        roundTripMs: 321,
+      });
+      radio.addChatContactKey(peer.slice(0, 12) + 'ff'.repeat(26), 'Collision');
+      await expect(session.sendDirect(peer, 'collision', 124)).rejects.toMatchObject({
+        code: 'rejected',
+      });
+      expect(radio.directSends).toEqual([{ prefix: '220000000000', text: 'copy' }]);
+    } finally {
+      await session?.close();
+      await radio.close();
+    }
+  });
   it('discovers real fixture identity and channels, buffers chat until ready and proves a repeat on the wire', async () => {
     const radio = await startMeshcoreRadio();
     const handlers = { onMessage: vi.fn(), onRxLog: vi.fn(), onDisconnect: vi.fn() };
@@ -19,6 +110,15 @@ describe('standalone companion over TCP', () => {
       const fingerprint = createHash('sha256').update(Buffer.alloc(16, 2)).digest('hex');
       expect(session.radioId).toBe('ab' + '00'.repeat(31));
       expect(session.name).toBe('Test Radio');
+      expect(session.frequencyHz).toBe(902000000);
+      expect(session.bandwidthHz).toBe(250000);
+      await expect(session.pollRadioStats()).resolves.toEqual({
+        kind: 'sample',
+        rxAirtimeSeconds: 0,
+        txAirtimeSeconds: 0,
+        rxPackets: 0,
+        uptimeSeconds: 0,
+      });
       expect(session.channels.map((ch) => ch.name)).toEqual(['Zulu', 'Alpha', 'Beta']);
       expect(session.channels[1]).toEqual({ name: 'Alpha', slot: 1, fingerprint });
       const before = Date.now();
@@ -70,10 +170,10 @@ describe('standalone companion over TCP', () => {
         code: 'rejected',
       });
       expect(radio.channelSends).toHaveLength(1);
-      session.close();
+      await session.close();
       expect(handlers.onDisconnect).not.toHaveBeenCalled();
     } finally {
-      session?.close();
+      await session?.close();
       await radio.close();
     }
   });
@@ -167,7 +267,7 @@ describe('standalone companion over TCP', () => {
       });
     } finally {
       allowPersist();
-      session?.close();
+      await session?.close();
       serverSocket?.destroy();
       await new Promise<void>((resolve) =>
         server.close(() => {
@@ -190,9 +290,13 @@ describe('standalone companion over TCP', () => {
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('Expected a TCP listener');
     const ended = vi.fn();
-    const link = new MeshcoreLink(() => {}, ended);
+    const link = new MeshcoreLink(
+      meshcoreSocketTransport('127.0.0.1', address.port),
+      () => {},
+      ended,
+    );
     try {
-      await link.connect({ host: '127.0.0.1', port: address.port });
+      await link.connect();
       const sent = link.serialize(() =>
         link.request(Buffer.from([3, 0, 0]), (code) => code === 0, true),
       );

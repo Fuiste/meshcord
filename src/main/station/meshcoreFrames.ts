@@ -18,7 +18,7 @@ export const response = {
 
 // Header lengths are u16. A 1 KiB ceiling accommodates companion extensions while
 // bounding partial-frame memory even when a peer stalls after only sending a header.
-const maxPayload = 1024;
+export const maxCompanionFrameLength = 1024;
 
 export class CompanionFrameReader {
   private readonly header = Buffer.alloc(3);
@@ -37,7 +37,7 @@ export class CompanionFrameReader {
         pos += copied;
         if (this.headerUsed !== 3) return;
         const length = this.header.readUInt16LE(1);
-        if (this.header[0] !== 0x3e || length === 0 || length > maxPayload)
+        if (this.header[0] !== 0x3e || length === 0 || length > maxCompanionFrameLength)
           throw new Error('Invalid MeshCore TCP response header');
         this.body = Buffer.alloc(length);
         this.bodyUsed = 0;
@@ -57,7 +57,7 @@ export class CompanionFrameReader {
 }
 
 export function commandFrame(payload: Buffer): Buffer {
-  if (payload.length === 0 || payload.length > maxPayload)
+  if (payload.length === 0 || payload.length > maxCompanionFrameLength)
     throw new Error('Invalid MeshCore command length');
   const header = Buffer.alloc(3);
   header[0] = 0x3c;
@@ -75,7 +75,16 @@ export function decodeSelf(frame: Buffer) {
     throw new Error('Invalid MeshCore self information');
   const key = frame.subarray(4, 36);
   if (key.every((byte) => byte === 0)) throw new Error('Empty MeshCore radio public key');
-  return { radioId: key.toString('hex'), name: readText(frame.subarray(58)) };
+  const frequencyKhz = frame.readUInt32LE(48);
+  const bandwidthHz = frame.readUInt32LE(52);
+  return {
+    radioId: key.toString('hex'),
+    name: readText(frame.subarray(58)),
+    ...(frequencyKhz >= 150000 && frequencyKhz <= 2500000
+      ? { frequencyHz: frequencyKhz * 1000 }
+      : {}),
+    ...(bandwidthHz >= 7000 && bandwidthHz <= 500000 ? { bandwidthHz } : {}),
+  };
 }
 
 export interface MeshcoreStationChannel {

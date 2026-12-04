@@ -6,7 +6,7 @@ export async function startMeshcoreRadio(selfId = 171) {
   const commands: number[] = [];
   const channelSends: { channel: number; timestamp: number; text: string }[] = [];
   const directSends: { prefix: string; text: string }[] = [];
-  const chatContacts = new Map<number, string>();
+  const chatContacts = new Map<string, string>();
   const channelCapacity = 40;
   let channels = ['Zulu', 'Alpha', 'Beta'];
   let rooms = ['Zulu Room', 'Alpha Room'];
@@ -18,6 +18,7 @@ export async function startMeshcoreRadio(selfId = 171) {
   let holdChannelSaves = false;
   const pendingSaves: (() => void)[] = [];
   const secrets = new Map<number, Buffer>();
+  const statsReplies = new Map<number, Buffer>();
   const text = (value: string, length: number) => {
     const bytes = Buffer.alloc(length);
     bytes.write(value, 0, length - 1);
@@ -37,7 +38,7 @@ export async function startMeshcoreRadio(selfId = 171) {
     Buffer.from([5, 1, 22, 22]),
     publicKey(selfId),
     Buffer.alloc(12),
-    u32(902000000),
+    u32(902000), // Companion SELF_INFO reports frequency in kHz and bandwidth in Hz.
     u32(250000),
     Buffer.from([10, 5]),
     Buffer.from('Test Radio'),
@@ -80,7 +81,7 @@ export async function startMeshcoreRadio(selfId = 171) {
             send(
               Buffer.concat([
                 Buffer.from([3]),
-                publicKey(id),
+                Buffer.from(id, 'hex'),
                 Buffer.from([1, 0, 0]),
                 Buffer.alloc(64),
                 text(name, 32),
@@ -186,10 +187,11 @@ export async function startMeshcoreRadio(selfId = 171) {
           break;
         case 56:
           send(
-            Buffer.concat([
-              Buffer.from([24, command[1]]),
-              Buffer.alloc(command[1] === 0 ? 9 : command[1] === 1 ? 12 : 24),
-            ]),
+            statsReplies.get(command[1]) ??
+              Buffer.concat([
+                Buffer.from([24, command[1]]),
+                Buffer.alloc(command[1] === 0 ? 9 : command[1] === 1 ? 12 : 24),
+              ]),
           );
           break;
         case 39:
@@ -220,11 +222,26 @@ export async function startMeshcoreRadio(selfId = 171) {
   return {
     port: address.port,
     commands,
+    setStatsReply(type: number, reply: Buffer) {
+      statsReplies.set(type, reply);
+    },
     channelSends,
     directSends,
     addChatContact(id: number, name: string) {
-      chatContacts.set(id, name);
-      return publicKey(id).toString('hex');
+      const key = publicKey(id).toString('hex');
+      chatContacts.set(key, name);
+      return key;
+    },
+    addChatContactKey(key: string, name: string) {
+      chatContacts.set(key, name);
+    },
+    confirmDirect(ackCode: number, roundTripMs: number) {
+      const frame = Buffer.concat([
+        Buffer.from([0x3e, 9, 0, 0x82]),
+        u32(ackCode),
+        u32(roundTripMs),
+      ]);
+      for (const socket of sockets) if (!socket.destroyed && socket.writable) socket.write(frame);
     },
     receiveDirect(id: number, body: string, roomAuthor?: number) {
       const payload = Buffer.concat([
