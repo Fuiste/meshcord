@@ -16,8 +16,20 @@ import {
   repoRoot,
 } from './electronApp';
 import { startMeshcoreRadio } from './fixtures/meshcore-radio';
+import { verifyStationIdentity } from './fixtures/station-identity-desktop';
+import { verifyInterchange } from './fixtures/station-interchange-desktop';
+import { verifyLocalMapPack } from './fixtures/station-map-pack-desktop';
+import { verifyStationMedia } from './fixtures/station-media-desktop';
+import { verifyNavigation } from './fixtures/station-navigation-desktop';
+import { verifyNotifications } from './fixtures/station-notification-desktop';
+import { verifyProfileTransfer } from './fixtures/station-profile-desktop';
 import { verifyStationReflow } from './fixtures/station-reflow-desktop';
+import { verifyStationRepeater } from './fixtures/station-repeater-desktop';
 import { verifyReportDraft } from './fixtures/station-report-draft';
+import { verifyRoomMembership } from './fixtures/station-room-desktop';
+import { verifyBroadcasts } from './fixtures/station-schedule-desktop';
+import { verifyChannelScope } from './fixtures/station-scope-desktop';
+import { verifyStationSettings } from './fixtures/station-settings-desktop';
 
 test('station desktop and cli share radio ownership, chat and read marks', async () => {
   test.setTimeout(120000);
@@ -33,6 +45,13 @@ test('station desktop and cli share radio ownership, chat and read marks', async
   });
   const exited = once(server, 'exit');
   const radio = await startMeshcoreRadio();
+  const juniper = radio.addChatContact(51, 'Juniper Base');
+  radio.setContactPosition(juniper, 47.62, -122.35);
+  const lookout = radio.addChatContact(52, 'West Lookout');
+  radio.setContactPosition(lookout, 47.7, -122.64);
+  radio.addChatContact(53, 'Ridge Mobile');
+  radio.addRepeater(54, 'Ridge Relay');
+  radio.setRoomPosition('Alpha Room', 47.89, -122.34);
   let app: LaunchedApp | undefined;
   const command = async (...args: string[]) => {
     const { stdout } = await promisify(execFile)(process.execPath, [cli, '--json', ...args], {
@@ -107,6 +126,19 @@ test('station desktop and cli share radio ownership, chat and read marks', async
     );
     await verifyReportDraft(station, radio, command);
     await verifyStationReflow(app.app, station);
+    await station.getByRole('button', { name: 'search messages' }).click();
+    await station.getByRole('searchbox', { name: 'search phrase' }).fill('next check-in');
+    await station.getByRole('button', { name: 'search', exact: true }).click();
+    await station
+      .locator('.station-results')
+      .getByRole('button', { name: /next check-in/ })
+      .click();
+    await expect(station.locator('[data-match]')).toContainText('next check-in');
+    radio.receiveChannel(2, 'Lookout: marker is ready', now + 3);
+    await expect(station.getByRole('button', { name: 'Beta, 2 unread' })).toBeVisible();
+    await station.getByRole('button', { name: 'newest messages' }).click();
+    await expect(station.getByRole('button', { name: 'Beta, 2 unread' })).toHaveCount(0);
+    await station.getByRole('button', { name: 'Alpha', exact: true }).click();
     for (const strength of [-102, -93, -101, -88, -96, -84]) {
       radio.pushRxLog(Buffer.from([0x15, 0]), -2, strength);
       await new Promise((resolve) => setTimeout(resolve, 65));
@@ -117,8 +149,76 @@ test('station desktop and cli share radio ownership, chat and read marks', async
     await station.getByRole('slider', { name: 'selected observation' }).press('ArrowLeft');
     await expect(station.getByRole('button', { name: 'resume live' })).toBeVisible();
     await capture('station-spectrum');
+    await station.getByRole('button', { name: 'network', exact: true }).click();
+    await expect(station.getByRole('button', { name: 'Ridge Mobile', exact: true })).toBeVisible();
+    await station.getByRole('button', { name: 'Juniper Base', exact: true }).click();
+    await expect(station.getByRole('region', { name: 'selected station' })).toContainText(juniper);
+    await capture('station-network');
+    const remoteTiles: string[] = [];
+    const countRequests = (req: { url(): string }) => {
+      if (/^https?:/.test(req.url()) && !/localhost|127\.0\.0\.1/.test(req.url()))
+        remoteTiles.push(req.url());
+    };
+    station.on('request', countRequests);
+    await station.getByRole('button', { name: 'map', exact: true }).click();
+    await expect(
+      station.getByRole('region', { name: 'offline station map', exact: false }),
+    ).toBeVisible();
+    await expect(station.getByRole('button', { name: 'West Lookout', exact: true })).toBeVisible();
+    await expect(station.getByRole('button', { name: 'Ridge Mobile', exact: true })).toHaveCount(0);
+    await station.getByRole('button', { name: 'Juniper Base', exact: true }).click();
+    await expect(station.locator('.leaflet-tooltip')).toContainText('Juniper Base');
+    await capture('station-map');
+    expect(remoteTiles).toHaveLength(0);
+    station.off('request', countRequests);
+    await station.getByRole('button', { name: 'boards', exact: true }).click();
+    await expect(station.locator('main')).toContainText('board contact');
+    await station.getByRole('combobox', { name: /board contact/ }).selectOption(juniper);
+    await station.getByRole('button', { name: 'save board host' }).click();
+    const replyAsHost = async (count: number, payload: unknown[]) => {
+      await expect.poll(() => radio.directSends.length).toBe(count);
+      const outgoing = radio.directSends[count - 1].text;
+      const rid = /^!cc1 ([0-9a-f]{12}) /.exec(outgoing)?.[1];
+      if (!rid) throw new Error('missing board request id');
+      radio.receiveDirect(
+        51,
+        'cc1 ' + rid + ' 1/1 ' + Buffer.from(JSON.stringify(payload)).toString('base64url'),
+      );
+    };
+    const baseline = radio.directSends.length;
+    const stamp = '2026-12-03 16:42:00';
+    await station.getByRole('button', { name: 'fetch index from host' }).click();
+    await replyAsHost(baseline + 1, ['list', null, [['bridge', 'trail conditions', 1, stamp]]]);
+    await station.getByRole('button', { name: /trail conditions/ }).click();
+    expect(radio.directSends.length).toBe(baseline + 1);
+    await station.getByRole('button', { name: 'fetch thread from host' }).click();
+    await replyAsHost(baseline + 2, [
+      'read',
+      null,
+      [['Juniper', stamp, 'the south crossing is open.']],
+    ]);
+    await expect(station.getByText('the south crossing is open.', { exact: true })).toBeVisible();
+    await station.getByRole('button', { name: 'reply', exact: true }).click();
+    await station.getByLabel('post text').fill('copy, team arriving shortly');
+    await station.getByRole('button', { name: 'send reply' }).click();
+    await replyAsHost(baseline + 3, ['saved', 'd', 'bridge', 'Test Radio', stamp, 2]);
+    await expect(station.getByText(/saved by host · attempt 1/)).toBeVisible();
+    await capture('station-boards');
+    await station.getByRole('button', { name: 'spectrum', exact: true }).click();
     await station.getByText('observations table', { exact: false }).click();
     await expect(station.getByRole('cell', { name: 'meshcore.rx_log' })).toHaveCount(6);
+    await verifyStationMedia(station, radio);
+    await verifyStationSettings(station, command);
+    await verifyStationRepeater(station);
+    await verifyBroadcasts(station, radio, command, capture);
+    await verifyRoomMembership(station, capture);
+    await verifyNotifications(app.app, station, radio, command);
+    await verifyNavigation(app.app, station, radio, command, capture);
+    await verifyInterchange(app.app, station, root, command);
+    await verifyLocalMapPack(app.app, station, root, radio, command, capture);
+    await verifyChannelScope(station, radio, command, alpha!.conversation_id);
+    await verifyStationIdentity(station, command);
+    await verifyProfileTransfer(app.app, station, root, capture);
     await station.close();
     await closeApp(app);
     app = undefined;
