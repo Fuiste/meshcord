@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import type { StationCommand } from '../../shared/stationContract';
 import { boardUsage, planBoard } from './boardCli';
 import { directoryUsage, planDirectory } from './directoryCli';
+import { firmwareUsage } from './firmwareCli';
 import { identityUsage, planIdentity } from './identityCli';
 import { incidentUsage, planIncident } from './incidentCli';
 import { type MediaFilePlan, mediaUsage, planMedia } from './mediaCli';
@@ -56,6 +57,7 @@ export class CliUsageError extends Error {}
 
 type CommandPlan =
   | { action: 'device-list' }
+  | { action: 'inspect-firmware'; file: string; bootloader: boolean }
   | KeyFilePlan
   | ScheduleFilePlan
   | MediaFilePlan
@@ -102,6 +104,7 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord room leave <public-key>             disconnect the room session
   meshcord room operation <id>                 inspect the room server's login or logout outcome
 ${repeaterUsage}
+${firmwareUsage}
 ${identityUsage}
 ${settingsUsage}
 ${scheduleUsage}
@@ -181,6 +184,18 @@ export function planCli(args: string[], newId: () => string) {
     if (area === 'friend' || area === 'team')
       return planDirectory(area, verb, positionals.slice(2), values, commandId);
     if (area === 'incident') return planIncident(verb, positionals.slice(2), values, commandId);
+    if (area === 'firmware') {
+      if (
+        (verb !== 'inspect' && verb !== 'bootloader') ||
+        !argument ||
+        positionals.length !== 3 ||
+        Object.keys(values).some((k) => !['profile', 'json', 'help'].includes(k))
+      )
+        throw new CliUsageError(
+          'expected firmware inspect <release-file> or firmware bootloader <INFO_UF2.TXT>',
+        );
+      return { action: 'inspect-firmware', file: argument, bootloader: verb === 'bootloader' };
+    }
     if (area === 'identity') return planIdentity(verb, positionals.slice(2), values, commandId);
     if (area === 'media') return planMedia(verb, positionals.slice(2), values, commandId);
     if (area === 'board') return planBoard(verb, positionals.slice(2), values, commandId);

@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { decodeStationCommand, STATION_API_VERSION } from '../../shared/stationContract';
 import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
 import { cliHelp, CliUsageError, planCli } from './cliPlan';
+import { inspectFirmwareFile } from './firmwareCli';
 import { openStationApplication } from './http';
 import { acquireLocalStation, StationAlreadyRunningError } from './localServer';
 import { exportMedia, publishFile } from './mediaCli';
@@ -66,6 +67,16 @@ export async function runStationCli(
     return value;
   };
   try {
+    if (plan.action === 'inspect-firmware') {
+      const inspection = await inspectFirmwareFile(plan.file, plan.bootloader).catch(
+        (cause: unknown) => {
+          if (cause instanceof Error && !('code' in cause)) throw new CliUsageError(cause.message);
+          throw new CliUsageError('could not read the selected firmware file');
+        },
+      );
+      await line(io.out, printable(inspection));
+      return 0;
+    }
     if (plan.action === 'serve') {
       const shutdown = new AbortController();
       const exitSignal = AbortSignal.any([io.signal, shutdown.signal]);
