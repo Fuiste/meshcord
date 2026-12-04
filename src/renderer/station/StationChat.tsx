@@ -15,8 +15,10 @@ import type {
   StationDesktopSnapshot,
   StationSearchHit,
 } from '../../shared/stationDesktop';
+import { chatterIdentity } from './chatterContour';
 import { conversationLabel } from './conversationLabel';
 import { ConversationMute } from './ConversationMute';
+import { StationAvatar } from './StationAvatar';
 import { StationIcon } from './StationIcon';
 import { StationMedia } from './StationMedia';
 import { StationMessageActions } from './StationMessageActions';
@@ -403,20 +405,7 @@ export function StationChat({
                   )}
                   {newDay && <div className="station-date">{date}</div>}
                   <div className="station-msg-layout">
-                    {!grouped && (
-                      <span
-                        aria-hidden="true"
-                        data-color={
-                          m.direction === 'outbound' ? 0 : (author.codePointAt(0) ?? 0) % 4
-                        }
-                        className="station-avatar"
-                      >
-                        {Array.from(authorOf(m) || '?')
-                          .slice(0, 2)
-                          .join('')
-                          .toLowerCase()}
-                      </span>
-                    )}
+                    {!grouped && <StationAvatar identity={chatterIdentity(m, conversation)} />}
                     <div className="station-msg-body">
                       <StationMessageActions
                         message={m}

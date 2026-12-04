@@ -161,24 +161,28 @@
   width: 2.25rem;
   height: 2.25rem;
   border-radius: 0.62rem;
-  display: grid;
-  place-items: center;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 17%, var(--panel));
-  font-size: 0.82rem;
-  font-weight: 650;
+  color: var(--contour-ink, light-dark(#254e41, #bce3ce));
+  background: var(--contour-paper, light-dark(#c7e8d6, #304d40));
 }
-.station-avatar[data-color='1'] {
-  color: var(--ink);
-  background: color-mix(in srgb, #6398bf 28%, var(--panel));
+.station-avatar[data-tone='1'] {
+  --contour-ink: light-dark(#67401a, #efd7aa);
+  --contour-paper: light-dark(#fae2b4, #554630);
 }
-.station-avatar[data-color='2'] {
-  color: var(--ink);
-  background: color-mix(in srgb, #b582ac 26%, var(--panel));
+.station-avatar[data-tone='2'] {
+  --contour-ink: light-dark(#45416d, #dad8f0);
+  --contour-paper: light-dark(#d8d9f1, #444358);
 }
-.station-avatar[data-color='3'] {
-  color: var(--ink);
-  background: color-mix(in srgb, #bd9958 27%, var(--panel));
+.station-avatar[data-tone='3'] {
+  --contour-ink: light-dark(#284b58, #c4e3eb);
+  --contour-paper: light-dark(#c8e2e9, #354b52);
+}
+.station-avatar[data-tone='4'] {
+  --contour-ink: light-dark(#633e3e, #eacdcc);
+  --contour-paper: light-dark(#edd1cd, #533f42);
+}
+.station-avatar[data-tone='5'] {
+  --contour-ink: light-dark(#454e2e, #dce4b9);
+  --contour-paper: light-dark(#dbddae, #434c35);
 }
 .station-message-details {
   flex: 0 0 clamp(13.5rem, 19vw, 20rem);
@@ -259,6 +263,5 @@
   .station-avatar {
     width: 1.7rem;
     height: 1.7rem;
-    font-size: 0.72rem;
   }
 }
