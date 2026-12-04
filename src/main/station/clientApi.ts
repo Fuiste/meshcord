@@ -3,12 +3,12 @@ import type { IncomingMessage } from 'node:http';
 import { Option, Schema } from 'effect';
 
 import { StationErrorBody, type StationFailureCode } from '../../shared/stationContract';
+import { StationCheckpoint, StationEvent } from '../../shared/stationEvents';
 import {
   type LocalRequestOptions,
   requestLocalStation,
   UnconfirmedStationCommand,
 } from './localClient';
-import type { StationEvent } from './storeTypes';
 
 export class StationRemoteError extends Error {
   constructor(
@@ -66,38 +66,19 @@ export async function stationQuery<T = unknown>(
 }
 
 export type StationChange = StationEvent | { kind: 'checkpoint'; cursor: string };
-const eventKinds = {
-  'board.updated': true,
-  'media.updated': true,
-  'contacts.updated': true,
-  'conversation.updated': true,
-  'message.created': true,
-  'operation.updated': true,
-  'directory.updated': true,
-  'incident.updated': true,
-  'station.updated': true,
-  'direct.unresolved': true,
-} satisfies Record<StationEvent['kind'], boolean>;
-
-function decodeEvent(data: string, event: string, id: string): StationChange {
+const change = Schema.decodeUnknownSync(StationEvent);
+const checkpoint = Schema.decodeUnknownSync(StationCheckpoint);
+export function decodeEvent(data: string, event: string, id: string): StationChange {
   const value: unknown = JSON.parse(data);
-  if (!value || typeof value !== 'object' || !('cursor' in value) || value.cursor !== id || !id)
-    throw new Error('invalid station event cursor');
-  if (event === 'checkpoint') return { kind: 'checkpoint', cursor: id };
-  if (
-    event !== 'change' ||
-    !('kind' in value) ||
-    typeof value.kind !== 'string' ||
-    !Object.hasOwn(eventKinds, value.kind) ||
-    !('entity_id' in value) ||
-    typeof value.entity_id !== 'string' ||
-    !('radio_id' in value) ||
-    (value.radio_id !== null && typeof value.radio_id !== 'string') ||
-    !('conversation_id' in value) ||
-    (value.conversation_id !== null && typeof value.conversation_id !== 'string')
-  )
-    throw new Error('invalid station event');
-  return value as StationEvent;
+  const row =
+    event === 'change'
+      ? change(value)
+      : event === 'checkpoint'
+        ? { ...checkpoint(value), kind: 'checkpoint' as const }
+        : undefined;
+  if (!row || !id || row.cursor !== id)
+    throw new Error('invalid station event cursor or event name');
+  return row;
 }
 
 /** Bound the unconsumed frame. The consumer controls flow by pulling its next item. */

@@ -271,7 +271,17 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
         if (c.kind !== 'direct' || peers.length !== 1 || peers[0].public_key !== c.peer_key) return;
       }
       if (fetch && item.origin === 'self' && item.serve_until > now()) {
+        // A completed media command means the announcement was queued. Only a radio
+        // receipt for its actual outbox handoff makes the payload eligible for serving.
+        const sent =
+          sql(`SELECT 1 FROM operation WHERE command_id=? AND radio_id=? AND conversation_id=?
+          AND state IN ('listening','quiet','heard','incomplete','awaiting_ack','acknowledged','ack_timeout')`).get(
+            'media-' + item.artifact_id,
+            radioId,
+            c.conversation_id,
+          );
         if (
+          !sent ||
           !item.announcement_command ||
           sql('SELECT state FROM control WHERE command_id=?').get(item.announcement_command)
             ?.state !== 'complete'

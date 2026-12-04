@@ -24,6 +24,7 @@ import {
 import { decodeRadioMedia, meshcoreMediaTransport, type RadioMediaFrame } from './meshcoreMedia';
 import { remoteLease } from './meshcoreRemoteLease';
 import { meshcoreRxGroupDigest, meshcoreSentGroupDigest } from './meshcoreRepeat';
+import { repeaterLink } from './meshcoreRepeater';
 import { roomLink } from './meshcoreRooms';
 import { channelRotation, nextInboxFrame, queuedSlot } from './meshcoreRotation';
 import { radioAdmin, selfQuery } from './meshcoreSettings';
@@ -57,6 +58,7 @@ export interface MeshcoreHandlers {
 export interface MeshcoreSession extends ReturnType<typeof meshcoreMediaTransport> {
   readonly settings: ReturnType<typeof radioAdmin>;
   readonly rooms: ReturnType<typeof roomLink>;
+  readonly repeaters: ReturnType<typeof repeaterLink>;
   contacts(): Promise<readonly MeshcoreStationContact[]>;
   sendDirect(
     publicKey: string,
@@ -151,7 +153,7 @@ export async function connectMeshcoreTransport(
 
   function receive(frame: Buffer, observedAt: number): void {
     if (terminal) return;
-    if (rooms.accept(frame)) return;
+    if (rooms.accept(frame) || repeaters.accept(frame)) return;
     if (frame[0] === response.waiting) {
       requestInbox();
     } else if (
@@ -194,12 +196,19 @@ export async function connectMeshcoreTransport(
   const link = new MeshcoreLink(transport, receive, (error) => {
     terminal = error;
     rooms.close();
+    repeaters.close();
     if (session && !closing)
       void delivered.then(() => {
         if (!closing) handlers.onDisconnect(error);
       });
   });
-  const rooms = roomLink(link, remoteLease());
+  const exclusive = remoteLease();
+  const rooms = roomLink(link, exclusive);
+  const mayPostToRoom = (key: string) => {
+    const role = rooms.role(key);
+    return role === 'readwrite' || role === 'admin';
+  };
+  const repeaters = repeaterLink(link, exclusive, (key) => rooms.role(key, 2));
   let ownerId = '';
   const rotation = channelRotation(
     link,
@@ -252,8 +261,11 @@ export async function connectMeshcoreTransport(
         return media ? handlers.onMedia?.(media) : undefined;
       }
       if (frame[0] === 0x82) return handlers.onAck?.(decodeMeshcoreAck(frame, radioId, observedAt));
-      if (frame[0] !== response.rxLog)
-        return handlers.onMessage(decodeMessage(frame, radioId, channels, observedAt, transition));
+      if (frame[0] !== response.rxLog) {
+        const message = decodeMessage(frame, radioId, channels, observedAt, transition);
+        if (!repeaters.text(message)) return handlers.onMessage(message);
+        return;
+      }
       if (frame.length < 4) throw new Error('Truncated MeshCore RX log');
       if (handlers.onRxLog) {
         const raw = frame.subarray(3);
@@ -287,6 +299,7 @@ export async function connectMeshcoreTransport(
     }
     session = {
       rooms,
+      repeaters,
       settings,
       radioId,
       get name() {
@@ -298,14 +311,11 @@ export async function connectMeshcoreTransport(
       get bandwidthHz() {
         return self.bandwidthHz;
       },
-      ...meshcoreMediaTransport(link, firmwareVersion, radioId),
+      ...meshcoreMediaTransport(link, firmwareVersion, radioId, mayPostToRoom),
       pollRadioStats: () => pollMeshcoreStats(link, firmwareVersion),
       contacts: () => link.serialize(() => readMeshcoreContacts(link)),
       sendDirect: (publicKey, text, timestampSeconds) =>
-        sendMeshcoreDirect(link, publicKey, text, timestampSeconds, (key) => {
-          const role = rooms.role(key);
-          return role === 'readwrite' || role === 'admin';
-        }),
+        sendMeshcoreDirect(link, publicKey, text, timestampSeconds, mayPostToRoom),
       get channels() {
         return Array.from(channels.values());
       },
