@@ -85,7 +85,7 @@ open **broadcasts** to edit recurring messages or send one saved slot now. [sche
 
 use **search** or `ctrl+k` (`cmd+k` on macos) to search a radio’s retained messages. opening a match shows the message in context. **newest** returns to the live timeline. unread badges clear when the focused conversation reaches its latest message. after an outbound channel message hears no repeats, its delivery controls let you explicitly resend.
 
-select **+** beside a radio’s **channels** heading to join a hashtag or private channel. open a channel and choose **remove channel from radio** in its header to review and confirm removal. the radio frees the slot and meshcord keeps the conversation as read-only history. the public slot is protected.
+select **+** beside a radio’s **channels** heading to join a hashtag or private channel. to remove one, hover or keyboard-focus its sidebar row and choose the trash can beside the bell. the selected channel also shows the trash can in its row and header. check the channel and radio names in the confirmation. removing the channel frees its radio slot and keeps its messages as read-only history. the public slot and archived conversations have no trash can. [channel controls](assets/station-channel-sidebar.png)
 
 use the paperclip beside the composer to open attachments. **check media radio** checks the route before you choose a photo or voice clip. closing the drawer preserves your message draft. [open attachment drawer](assets/station-chat-attachments.png)
 
