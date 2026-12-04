@@ -4,6 +4,7 @@ import type { StationDesktopSnapshot } from '../../shared/stationDesktop';
 import { conversationLabel } from './conversationLabel';
 import { ConversationMute } from './ConversationMute';
 import { radioChoices } from './radioChoices';
+import { RemoveChannelButton } from './RemoveChannelButton';
 import { StationIcon } from './StationIcon';
 import type { RunCommand } from './StationWorkspace';
 
@@ -24,7 +25,7 @@ export function ConversationDirectory({
   run,
   openRadios,
   openBoards,
-  addChannel,
+  manageChannel,
 }: {
   profile: string;
   snapshot: StationDesktopSnapshot;
@@ -36,7 +37,7 @@ export function ConversationDirectory({
   run: RunCommand;
   openRadios: () => void;
   openBoards: () => void;
-  addChannel: (radio: string) => void;
+  manageChannel: (radio: string, remove?: Row) => void;
 }) {
   const [filter, setFilter] = useState('');
   const key = 'meshcord.station.directory.' + profile;
@@ -147,7 +148,7 @@ export function ConversationDirectory({
                             disabled={busy || !connected.has(radio)}
                             onClick={() => {
                               if (folded) toggle(id);
-                              addChannel(radio);
+                              manageChannel(radio);
                             }}
                           >
                             <StationIcon name="add" />
@@ -203,6 +204,15 @@ export function ConversationDirectory({
                               disabled={busy}
                               run={run}
                               directory
+                            />
+                            <RemoveChannelButton
+                              channel={row}
+                              connected={connected.has(radio)}
+                              busy={busy}
+                              directory
+                              onClick={() => {
+                                manageChannel(radio, row);
+                              }}
                             />
                           </div>
                         ))}

@@ -20,6 +20,7 @@ import { chatterIdentity } from './chatterContour';
 import { conversationLabel } from './conversationLabel';
 import { ConversationMute } from './ConversationMute';
 import { mentionMatcher, presentMessage } from './messageAttention';
+import { RemoveChannelButton } from './RemoveChannelButton';
 import { StationAvatar } from './StationAvatar';
 import { StationIcon } from './StationIcon';
 import { StationMedia } from './StationMedia';
@@ -324,23 +325,12 @@ export function StationChat({
           </button>
         )}
         <ConversationMute conversation={conversation} disabled={disabled} run={run} />
-        {!direct &&
-          conversation.active &&
-          (conversation.channel_index ?? 0) > 0 &&
-          conversation.fingerprint && (
-            <button
-              type="button"
-              className="station-icon-button"
-              aria-label="remove channel from radio"
-              title={
-                radio ? 'remove channel from radio' : 'connect this radio to remove the channel'
-              }
-              disabled={disabled || !radio}
-              onClick={removeChannel}
-            >
-              <StationIcon name="leave" />
-            </button>
-          )}
+        <RemoveChannelButton
+          channel={conversation}
+          connected={!!radio}
+          busy={disabled}
+          onClick={removeChannel}
+        />
         <button
           type="button"
           aria-label="toggle message details"

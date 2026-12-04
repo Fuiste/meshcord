@@ -208,34 +208,46 @@
   font-weight: 430;
 }
 .station-directory-entry {
-  position: relative;
+  --row-action-size: 1.8rem;
+  display: flex;
+  align-items: center;
+  border-radius: 0.33rem;
 }
-.station-directory-mute {
-  position: absolute;
-  inset-inline-end: 0.2rem;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 1.8rem;
-  height: 1.8rem;
-  opacity: 0;
+.station-directory-entry:is(:hover, :focus-within, :has(.station-row[aria-current])) {
+  background: var(--row);
 }
-.station-directory-entry:is(:hover, :focus-within, [data-muted]) .station-directory-mute {
-  opacity: 1;
+.station-directory-entry .station-row {
+  flex: 1;
+  min-width: 0;
 }
-.station-directory-entry:is(:hover, :focus-within, [data-muted]) .station-row {
-  padding-inline-end: 2.15rem;
+.station-directory-entry .station-count,
+.station-directory-entry > .station-icon-button {
+  flex-shrink: 0;
+}
+.station-directory-entry > .station-icon-button {
+  width: var(--row-action-size);
+  height: var(--row-action-size);
 }
 .station-directory-entry[data-muted] .station-hash,
 .station-directory-entry[data-muted] .station-directory-mute {
   color: var(--muted);
 }
-@media (hover: none) {
-  .station-directory-mute {
-    opacity: 1;
+@media (hover: hover) and (not (any-pointer: coarse)) {
+  .station-directory-entry:not(:hover, :focus-within, :has(.station-row[aria-current]))
+    > .station-icon-button:not([aria-pressed='true']) {
+    width: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
   }
-  .station-directory-entry .station-row {
-    padding-inline-end: 2.15rem;
+}
+@media (any-pointer: coarse) {
+  .station-directory-entry {
+    --row-action-size: 2.75rem;
   }
+}
+.station-remove-channel-button:is(:hover, :focus-visible):enabled {
+  color: var(--alert);
 }
 .station-row[aria-current] {
   color: var(--ink);

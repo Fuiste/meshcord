@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 import type { RadioSettings } from '../../src/shared/stationSettings';
 import { openStationTool } from './station-tool';
@@ -106,19 +106,74 @@ export async function verifyStationSettings(
   await addDialog.getByRole('button', { name: 'add channel' }).click();
   await expect(addDialog).toHaveCount(0);
   if ((await folder.getAttribute('aria-expanded')) === 'false') await folder.click();
-  await station.getByRole('button', { name: '#summit-check', exact: true }).click();
+  const directory = station.getByRole('complementary', { name: 'conversations' });
+  const publicSlot = directory.getByRole('button', { name: 'Zulu', exact: true });
+  const summit = directory.getByRole('button', { name: '#summit-check', exact: true });
+  const rowRemove = directory.getByRole('button', { name: 'remove #summit-check from radio' });
+  const rowMute = directory.getByRole('button', { name: 'mute #summit-check', exact: true });
+  const removeDialog = station.getByRole('dialog', { name: 'remove channel' });
+  const removeIsPainted = () =>
+    rowRemove.evaluate((button) =>
+      button.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+    );
+  const trashFitsRow = () =>
+    rowRemove.evaluate((button) => {
+      const trash = button.getBoundingClientRect();
+      const row = button.closest('.station-directory-entry')!.getBoundingClientRect();
+      return (
+        trash.left >= row.left &&
+        trash.right <= row.right &&
+        trash.top >= row.top &&
+        trash.bottom <= row.bottom
+      );
+    });
+  await publicSlot.click();
+  await publicSlot.hover();
+  await expect(directory.getByRole('button', { name: 'remove Zulu from radio' })).toHaveCount(0);
+  await summit.hover();
+  await expect.poll(removeIsPainted).toBe(true);
+  await expect(rowMute).toBeVisible();
+  const trashBox = (await rowRemove.boundingBox())!;
+  const bellBox = (await rowMute.boundingBox())!;
+  const directoryBox = (await directory.boundingBox())!;
+  expect(trashBox.x).toBeGreaterThanOrEqual(bellBox.x + bellBox.width - 1);
+  expect(trashBox.x + trashBox.width).toBeLessThanOrEqual(directoryBox.x + directoryBox.width);
+  await capture('station-channel-controls');
+  const sidebarCapture = test.info().outputPath('station-channel-sidebar.png');
+  await directory.screenshot({ path: sidebarCapture });
+  await test
+    .info()
+    .attach('station-channel-sidebar', { path: sidebarCapture, contentType: 'image/png' });
+  await rowRemove.click();
+  await expect(removeDialog.getByText('#summit-check', { exact: true })).toBeVisible();
+  await removeDialog.getByRole('button', { name: 'cancel' }).click();
+  await expect(rowRemove).toBeFocused();
+  await expect(publicSlot).toHaveAttribute('aria-current', 'true');
+  await summit.click();
   const settings = (await command('channel', 'list')) as RadioSettings;
   const slot = settings.channels.find((entry) => entry.name === '#summit-check')!;
   receiveChannel(slot.slot, 'Juniper: summit archive check');
   const history = station.getByRole('region', { name: 'message history' });
   await expect(history.getByText('summit archive check', { exact: true })).toBeVisible();
+  await station.mouse.move(0, 0);
+  await history.focus();
+  await expect(history).toBeFocused();
+  await expect.poll(removeIsPainted).toBe(true);
+  await expect.poll(trashFitsRow).toBe(true);
   const remove = station.getByRole('button', { name: 'remove channel from radio' });
   await remove.click();
-  const removeDialog = station.getByRole('dialog', { name: 'remove channel' });
   await expect(removeDialog.getByText('#summit-check', { exact: true })).toBeVisible();
   await removeDialog.getByRole('button', { name: 'cancel' }).click();
   await expect(remove).toBeFocused();
-  await remove.click();
+  await station.mouse.move(0, 0);
+  await summit.focus();
+  await station.keyboard.press('Tab');
+  await expect(rowMute).toBeFocused();
+  await station.keyboard.press('Tab');
+  await expect(rowRemove).toBeFocused();
+  await expect.poll(removeIsPainted).toBe(true);
+  await station.keyboard.press('Enter');
+  await expect(removeDialog.getByText('#summit-check', { exact: true })).toBeVisible();
   await removeDialog.getByRole('button', { name: 'remove channel' }).click();
   await expect(removeDialog).toHaveCount(0);
   await expect(
@@ -126,6 +181,8 @@ export async function verifyStationSettings(
   ).toBeVisible();
   await expect(history.getByText('summit archive check', { exact: true })).toBeVisible();
   await expect(remove).toHaveCount(0);
+  await summit.hover();
+  await expect(rowRemove).toHaveCount(0);
   expect(
     ((await command('channel', 'list')) as RadioSettings).channels.some(
       (c) => c.slot === slot.slot,

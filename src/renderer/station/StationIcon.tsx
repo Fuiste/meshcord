@@ -45,7 +45,7 @@ const marks = {
   ),
   hash: <path d="M5 8h16M3 16h16M10 2 6 22M18 2l-4 20" />,
   add: <path d="M12 4v16M4 12h16" />,
-  leave: <path d="M10 3H4v18h6M9 12h12m-5-5 5 5-5 5" />,
+  trash: <path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" />,
   direct: (
     <>
       <circle cx="12" cy="12" r="4" />

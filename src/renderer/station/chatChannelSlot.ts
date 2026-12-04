@@ -10,6 +10,15 @@ export interface ChatChannelTarget {
   >;
 }
 
+export function canRemoveChannel(channel: NonNullable<ChatChannelTarget['remove']>) {
+  return (
+    channel.kind !== 'direct' &&
+    channel.active &&
+    (channel.channel_index ?? 0) > 0 &&
+    !!channel.fingerprint
+  );
+}
+
 export function writableChannelSlot(
   settings: Pick<RadioSettings, 'radio_id' | 'channel_capacity' | 'channels'>,
   target: ChatChannelTarget,
@@ -17,16 +26,9 @@ export function writableChannelSlot(
   if (settings.radio_id !== target.radio) return;
   const channel = target.remove;
   if (channel) {
-    if (
-      !channel.active ||
-      channel.radio_id !== target.radio ||
-      channel.kind === 'direct' ||
-      !channel.fingerprint
-    )
-      return;
+    if (channel.radio_id !== target.radio || !canRemoveChannel(channel)) return;
     return settings.channels.find(
       (entry) =>
-        entry.slot > 0 &&
         entry.slot === channel.channel_index &&
         entry.fingerprint === channel.fingerprint &&
         entry.name === channel.name,

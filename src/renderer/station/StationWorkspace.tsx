@@ -573,7 +573,7 @@ function StationSession({
       <div role="main" className="station-workspace" data-detail={detail} hidden={page !== 'chat'}>
         <ConversationDirectory
           profile={profile}
-          addChannel={manageChannel}
+          manageChannel={manageChannel}
           snapshot={snapshot}
           rows={all}
           openRadios={() => {
