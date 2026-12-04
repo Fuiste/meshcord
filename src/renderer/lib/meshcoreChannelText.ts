@@ -1,4 +1,9 @@
 import { LAST_HEARD_MS_THRESHOLD } from '../../shared/lastHeardUnits';
+import {
+  formatMeshcoreWireReplyPrefix,
+  formatMeshcoreWireTapbackPrefix,
+  parseMeshcoreBracketPrefix,
+} from '../../shared/meshcoreReplyWire';
 import { compareChatReceiveOrder } from './chatReceiveOrder';
 import { normalizeMeshcoreGifOutboundWire } from './meshcoreGifWire';
 import { orderMeshcoreDmsWithinSecond } from './meshcoreMessageOrder';
@@ -25,38 +30,7 @@ export interface MeshcoreNormalizedText {
   hadBracketReplyPrefix?: boolean;
 }
 
-/** Leading reply/tapback marker; name inside brackets may be empty on the wire (`@[] body`). */
-const BRACKET_PREFIX = /^@\[([^\]]*)\]\s*(.*)$/su;
-/** Optional mesh-client parent key suffix inside brackets: `@[Display Name#1780235760]`. */
-/** Inbound keys may be firmware seconds or ms-scale; outbound text replies are keyless. */
-const BRACKET_REPLY_KEY_SUFFIX = /#(\d{10,})$/;
-const UNSAFE_WIRE_NAME = /\]|#\d{10,}$/u;
-
-/** Normalize a MeshCore reply target, returning empty for names the bracket wire cannot encode. */
-export function sanitizeMeshcoreWireName(name: string): string {
-  const normalized = name.replace(/\s+/g, ' ').trim();
-  return UNSAFE_WIRE_NAME.test(normalized) ? '' : normalized;
-}
-
-/** Build `@[Name#replyKey]` prefix (keyed wire; used by some inbound clients, not mesh-client outbound). */
-export function formatMeshcoreWireReplyPrefix(displayName: string, replyKey: number): string {
-  const clean = sanitizeMeshcoreWireName(displayName);
-  const name = clean.length > 0 ? clean : 'Unknown';
-  const key = Math.trunc(replyKey);
-  if (!Number.isFinite(key) || key <= 0) return `@[${name}]`;
-  return `@[${name}#${key}]`;
-}
-
-/** Keyless tapback prefix: `@[Display Name]` (official companion tapback wire). */
-export function formatMeshcoreWireTapbackPrefix(displayName: string): string {
-  const clean = sanitizeMeshcoreWireName(displayName);
-  return `@[${clean.length > 0 ? clean : 'Unknown'}]`;
-}
-
-/** Outbound tapback wire: keyless `@[Display Name] emoji` (official companion shape). */
-export function buildMeshcoreOutboundTapbackWire(displayName: string, glyph: string): string {
-  return `${formatMeshcoreWireTapbackPrefix(displayName)} ${glyph}`;
-}
+export * from '../../shared/meshcoreReplyWire';
 
 /**
  * Classify a resolved reply as a tapback when the body is a single emoji (companion tapback wire).
@@ -73,44 +47,6 @@ export function meshcorePromoteEmojiOnlyReplyToTapback(msg: ChatMessage): ChatMe
     emoji,
     replyPreviewText: undefined,
     replyPreviewSender: undefined,
-  };
-}
-
-function parseMeshcoreBracketTarget(rawTarget: string): {
-  targetName?: string;
-  wireReplyKey?: number;
-} {
-  const trimmed = rawTarget.trim();
-  if (!trimmed) return {};
-  const keyMatch = BRACKET_REPLY_KEY_SUFFIX.exec(trimmed);
-  if (!keyMatch) return { targetName: trimmed };
-  const targetName = trimmed.slice(0, keyMatch.index).trim();
-  const wireReplyKey = Number(keyMatch[1]);
-  return {
-    ...(targetName.length > 0 ? { targetName } : {}),
-    ...(Number.isFinite(wireReplyKey) && wireReplyKey > 0 ? { wireReplyKey } : {}),
-  };
-}
-
-/**
- * Parse a leading `@[Name] rest` segment (name may be empty — firmware sometimes sends `@[] body`).
- */
-export function parseMeshcoreBracketPrefix(rawText: string): {
-  hadBracketPrefix: boolean;
-  targetName?: string;
-  wireReplyKey?: number;
-  body: string;
-} {
-  const t = rawText.trim();
-  if (!t) return { hadBracketPrefix: false, body: '' };
-  const m = BRACKET_PREFIX.exec(t);
-  if (!m) return { hadBracketPrefix: false, body: t };
-  const { targetName, wireReplyKey } = parseMeshcoreBracketTarget(m[1]);
-  return {
-    hadBracketPrefix: true,
-    ...(targetName ? { targetName } : {}),
-    ...(wireReplyKey != null ? { wireReplyKey } : {}),
-    body: m[2].trim(),
   };
 }
 

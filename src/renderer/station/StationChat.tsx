@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { getByteLength } from '../../shared/mecp/engine';
 import { chatPacketBudget } from '../../shared/mecp/reportDraft';
 import { parseEnvelope } from '../../shared/meshcordMedia/wire';
+import { parseMeshcoreOpenReactionWire } from '../../shared/meshcoreOpenReactionWire';
+import { parseMeshcoreBracketPrefix } from '../../shared/meshcoreReplyWire';
 import { isChannelScope } from '../../shared/stationChannelScope';
 import type {
   StationDesktopApi,
@@ -12,8 +14,6 @@ import type {
   StationDesktopSnapshot,
   StationSearchHit,
 } from '../../shared/stationDesktop';
-import { parseMeshcoreBracketPrefix } from '../lib/meshcoreChannelText';
-import { parseMeshcoreOpenReactionWire } from '../lib/meshcoreOpenReaction';
 import { conversationLabel } from './conversationLabel';
 import { StationIcon } from './StationIcon';
 import { StationMedia } from './StationMedia';

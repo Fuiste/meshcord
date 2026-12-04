@@ -1,15 +1,15 @@
-import type { StationDesktopHistory } from '../../shared/stationDesktop';
-import { formatChatSignalReport } from '../lib/chatSignalReport';
-import {
-  buildMeshcoreOutboundTapbackWire,
-  formatMeshcoreWireReplyPrefix,
-} from '../lib/meshcoreChannelText';
 import {
   computeMeshcoreOpenReactionHash,
   formatMeshcoreOpenReactionWire,
   meshcoreOpenEmojiToIndex,
   parseMeshcoreOpenReactionWire,
-} from '../lib/meshcoreOpenReaction';
+} from '../../shared/meshcoreOpenReactionWire';
+import {
+  buildMeshcoreOutboundTapbackWire,
+  formatMeshcoreWireReplyPrefix,
+} from '../../shared/meshcoreReplyWire';
+import { formatChatSignalReport } from '../../shared/meshcoreSignalReport';
+import type { StationDesktopHistory } from '../../shared/stationDesktop';
 
 export type ChatRow = StationDesktopHistory['messages'][number];
 

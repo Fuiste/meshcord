@@ -3,7 +3,7 @@ import './messageActions.css';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { MESHCORE_OPEN_REACTION_EMOJIS } from '../lib/meshcoreOpenReaction';
+import { MESHCORE_OPEN_REACTION_EMOJIS } from '../../shared/meshcoreOpenReactionWire';
 import { StationIcon } from './StationIcon';
 import type { ChatRow } from './stationMessageWire';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseMeshcoreOpenReactionWire } from '../lib/meshcoreOpenReaction';
+import { parseMeshcoreOpenReactionWire } from '../../shared/meshcoreOpenReactionWire';
 import {
   type ChatRow,
   reactionHash,

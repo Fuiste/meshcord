@@ -1,18 +1,16 @@
 import { decodeMeshcoreGroupText } from '@/shared/meshcoreGroupText';
 import { parseMeshCoreRfPacket } from '@/shared/meshcoreRfPacketParse';
+import {
+  isRadioReceptionTransport,
+  type MessageReceptionStats,
+} from '@/shared/meshcoreSignalReport';
 
-import { countMessageWireBytes } from './chatComposerLimits';
 import type { RxPacketEntry } from './meshcore/meshcoreHookTypes';
 import { normalizeMeshcoreIncomingText } from './meshcoreChannelText';
 import type { MeshcoreChatChannelSource } from './meshcoreConfiguredChatChannels';
 import type { ChatMessage } from './types';
 
-export interface MessageReceptionStats {
-  snr?: number;
-  rssi?: number;
-  hops?: number;
-  path?: string[];
-}
+export { formatChatSignalReport, type MessageReceptionStats } from '@/shared/meshcoreSignalReport';
 
 /** Reticulum's display transport can come from its peer route; require frame evidence. */
 export function radioMessageReceptionTransport(
@@ -24,9 +22,7 @@ export function radioMessageReceptionTransport(
   if (message.rxRadioTransport) return message.rxRadioTransport;
   if (message.reticulum_message_hash || message.reticulum_sender_hash) return undefined;
   const via = message.receivedVia;
-  return via === 'both' || via?.split('+').some((atom) => atom === 'rf' || atom === 'ble')
-    ? via
-    : undefined;
+  return isRadioReceptionTransport(via) ? via : undefined;
 }
 
 export function hasRfMessageReception(
@@ -82,32 +78,4 @@ export function meshcoreMessageReceptionStats(
     return { snr: packet.snr, rssi: packet.rssi, hops: parsed.hopCount, path };
   }
   return undefined;
-}
-
-/** Fixed wire copy keeps signal reports readable by other clients, regardless of UI language. */
-export function formatChatSignalReport(
-  stats: MessageReceptionStats,
-  byteBudget: number,
-  receivedVia?: ChatMessage['receivedVia'],
-): string | null {
-  const parts: string[] = [];
-  if (stats.snr != null && Number.isFinite(stats.snr)) parts.push(`SNR ${stats.snr.toFixed(1)} dB`);
-  if (stats.rssi != null && Number.isFinite(stats.rssi))
-    parts.push(`RSSI ${Math.round(stats.rssi)} dBm`);
-  if (stats.hops != null && Number.isInteger(stats.hops) && stats.hops >= 0)
-    parts.push(`${stats.hops} ${stats.hops === 1 ? 'hop' : 'hops'}`);
-  if (parts.length === 0) {
-    if (!hasRfMessageReception({ receivedVia })) return null;
-    parts.push(`received via ${receivedVia === 'both' ? 'RF' : receivedVia?.toUpperCase()}`);
-  }
-  const body = `ack: ${parts.join(', ')}`;
-  if (countMessageWireBytes(body) > byteBudget) return null;
-  if (
-    stats.path?.length &&
-    stats.path.every((hash) => [2, 4, 6].includes(hash.length) && /^[0-9A-Fa-f]+$/.test(hash))
-  ) {
-    const withPath = `${body} via ${stats.path.join(', ')}`;
-    if (countMessageWireBytes(withPath) <= byteBudget) return withPath;
-  }
-  return body;
 }
