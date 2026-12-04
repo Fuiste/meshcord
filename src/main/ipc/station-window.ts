@@ -167,6 +167,21 @@ export function registerStationWindow() {
       return client.history(profile, conversation, before);
     },
   );
+  ipcMain.handle('station:broadcasts', (event, profile: string) => {
+    guard(event);
+    return client.schedules(profile);
+  });
+  ipcMain.handle(
+    'station:broadcast-targets',
+    (event, profile: string, radio: string, after?: string) => {
+      guard(event);
+      return client.scheduleTargets(profile, radio, after);
+    },
+  );
+  ipcMain.handle('station:broadcast-history', (event, profile: string, slot: number) => {
+    guard(event);
+    return client.scheduleHistory(profile, slot);
+  });
   ipcMain.handle('station:command', (event, profile: string, command: unknown) => {
     guard(event);
     return client.command(profile, command);

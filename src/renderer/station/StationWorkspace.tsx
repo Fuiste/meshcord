@@ -14,8 +14,18 @@ import { StationBoards } from './StationBoards';
 import { StationChat } from './StationChat';
 import { StationDevices } from './StationDevices';
 import { StationNetwork } from './StationNetwork';
+import { StationSchedules } from './StationSchedules';
 
-const destinations = ['chat', 'boards', 'network', 'map', 'spectrum', 'radios', 'profile'] as const;
+const destinations = [
+  'chat',
+  'boards',
+  'network',
+  'map',
+  'spectrum',
+  'radios',
+  'profile',
+  'broadcasts',
+] as const;
 type Destination = (typeof destinations)[number];
 
 type WithoutId<T> = T extends StationCommand ? Omit<T, 'command_id'> : never;
@@ -299,6 +309,14 @@ function StationSession({
         />
       ) : page === 'profile' ? (
         <ProfileTransfer api={api} profile={profile} />
+      ) : page === 'broadcasts' ? (
+        <StationSchedules
+          api={api}
+          profile={profile}
+          snapshot={snapshot}
+          run={run}
+          disabled={busy || !!connection}
+        />
       ) : page === 'boards' ? (
         <StationBoards
           api={api}

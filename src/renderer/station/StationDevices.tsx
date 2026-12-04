@@ -29,11 +29,13 @@ export function StationDevices({
         return (
           <div key={d.device_id} className="station-device-row">
             <div>
-              <h2>{radio?.name || (d.transport === 'serial' ? d.path : d.host)}</h2>
+              <h2>{radio?.name || deviceName(d)}</h2>
               <p>
                 {d.transport === 'serial'
                   ? 'usb serial · ' + d.path
-                  : d.host + ' · port ' + String(d.port)}{' '}
+                  : d.transport === 'ble'
+                    ? 'bluetooth · ' + d.address
+                    : d.host + ' · port ' + String(d.port)}{' '}
                 · {radio ? 'connected' : 'disconnected'}
               </p>
               {radio && <code>{radio.radio_id}</code>}
@@ -149,3 +151,4 @@ export function StationDevices({
     </main>
   );
 }
+import { deviceName } from './radioChoices';

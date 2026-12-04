@@ -24,6 +24,7 @@ import {
 } from '../../shared/stationInstruments';
 import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
 import { desktopBoards } from './desktopBoards';
+import { desktopSchedules } from './desktopSchedules';
 import { stationDirectory, validProfileName } from './profile';
 
 const snapshotDecoder = Schema.decodeUnknownSync(StationDesktopSnapshot);
@@ -121,6 +122,7 @@ export function createDesktopClient(
       return result;
     },
     ...desktopBoards(profilePath),
+    ...desktopSchedules(profilePath),
     snapshot: getSnapshot,
     async conversation(profile: string, id: string) {
       if (typeof id !== 'string' || !/^[\w.:-]{1,128}$/.test(id))

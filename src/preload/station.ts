@@ -22,6 +22,11 @@ contextBridge.exposeInMainWorld('station', {
   mediaRoute: (profile, radio) => ipcRenderer.invoke('station:media-route', profile, radio),
   contacts: (profile, radio, query) =>
     ipcRenderer.invoke('station:contacts', profile, radio, query),
+  schedules: (profile) => ipcRenderer.invoke('station:broadcasts', profile),
+  scheduleTargets: (profile, radio, after) =>
+    ipcRenderer.invoke('station:broadcast-targets', profile, radio, after),
+  scheduleHistory: (profile, slot) =>
+    ipcRenderer.invoke('station:broadcast-history', profile, slot),
   open: (profile) => ipcRenderer.invoke('station:open', profile),
   ports: (profile) => ipcRenderer.invoke('station:ports', profile),
   study: (profile, radio, span, before) =>

@@ -27,8 +27,7 @@ export function ReceiverStudy({
 }) {
   const candidates = new Map<string, string>();
   for (const c of snapshot.conversations) candidates.set(c.radio_id, c.radio_id.slice(0, 12));
-  for (const d of snapshot.devices)
-    if (d.radio_id) candidates.set(d.radio_id, d.transport === 'serial' ? d.path : d.host);
+  for (const d of snapshot.devices) if (d.radio_id) candidates.set(d.radio_id, deviceName(d));
   for (const r of snapshot.radios) candidates.set(r.radio_id, r.name);
   const [selectedRadio, setRadio] = useState('');
   const radio = candidates.has(selectedRadio) ? selectedRadio : [...candidates.keys()][0];
@@ -298,3 +297,4 @@ export function ReceiverStudy({
     </main>
   );
 }
+import { deviceName } from './radioChoices';

@@ -29,6 +29,12 @@ const device = Schema.Union([
   Schema.Struct({
     device_id: Schema.String,
     radio_id: Schema.optional(nullable),
+    transport: Schema.Literal('ble'),
+    address: Schema.String,
+  }),
+  Schema.Struct({
+    device_id: Schema.String,
+    radio_id: Schema.optional(nullable),
     transport: Schema.optional(Schema.Literal('tcp')),
     host: Schema.String,
     port: Schema.Int,
@@ -101,7 +107,10 @@ export const StationSearchResults = Schema.Struct({
   next: Schema.NullOr(Schema.String),
 });
 export type StationSearchHit = (typeof StationSearchResults.Type.messages)[number];
-export interface StationDesktopApi extends DesktopProfileApi, BoardDesktopApi, MediaDesktopApi {
+import type { ScheduleDesktopApi } from './stationSchedules';
+
+export interface StationDesktopApi
+  extends ScheduleDesktopApi, DesktopProfileApi, BoardDesktopApi, MediaDesktopApi {
   conversation(profile: string, id: string): Promise<typeof StationConversationRow.Type>;
   search(
     profile: string,

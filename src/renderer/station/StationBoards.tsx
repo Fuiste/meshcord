@@ -51,8 +51,7 @@ export function StationBoards({
   disabled: boolean;
 }) {
   const choices = new Map(snapshot.conversations.map((c) => [c.radio_id, c.radio_id.slice(0, 12)]));
-  for (const d of snapshot.devices)
-    if (d.radio_id) choices.set(d.radio_id, d.transport === 'serial' ? d.path : d.host);
+  for (const d of snapshot.devices) if (d.radio_id) choices.set(d.radio_id, deviceName(d));
   for (const r of snapshot.radios) choices.set(r.radio_id, r.name);
   const [choice, setChoice] = useState('');
   const radio = [choice, radioId, ...choices.keys()].find((id) => id && choices.has(id));
@@ -448,3 +447,4 @@ function BoardPaging({
     </div>
   );
 }
+import { deviceName } from './radioChoices';

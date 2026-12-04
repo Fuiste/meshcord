@@ -21,8 +21,7 @@ export function MessageSearch({
   choose: (hit: StationSearchHit) => void;
 }) {
   const radios = new Map(snapshot.conversations.map((c) => [c.radio_id, c.radio_id.slice(0, 12)]));
-  for (const d of snapshot.devices)
-    if (d.radio_id) radios.set(d.radio_id, d.transport === 'serial' ? d.path : d.host);
+  for (const d of snapshot.devices) if (d.radio_id) radios.set(d.radio_id, deviceName(d));
   for (const r of snapshot.radios) radios.set(r.radio_id, r.name);
   const [chosenRadio, setRadio] = useState('');
   const radio = [chosenRadio, selectedRadio, ...radios.keys()].find((id) => id && radios.has(id));
@@ -201,3 +200,4 @@ export function MessageSearch({
     </>
   );
 }
+import { deviceName } from './radioChoices';
