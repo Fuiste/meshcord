@@ -1,0 +1,354 @@
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import type { Writable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
+
+import { Schema } from 'effect';
+
+import { StationNegotiation } from '../../shared/stationChatWire';
+import { decodeStationCommand } from '../../shared/stationContract';
+import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
+import { IncompatibleStation, stationExitStatus } from './cliExit';
+import { cliHelp, CliUsageError, planCli } from './cliPlan';
+import { inspectFirmwareFile } from './firmwareCli';
+import { openStationApplication } from './http';
+import { selectionFile, writeSelection } from './interchange';
+import { UnconfirmedStationCommand } from './localClient';
+import { acquireLocalStation, StationAlreadyRunningError } from './localServer';
+import { clearMapPack, currentMapPack, installMapPack } from './mapPack';
+import { exportMedia, publishFile } from './mediaCli';
+import { stationDirectory } from './profile';
+import { stageLegacyProfile } from './profileCapture';
+import { exportStationProfile } from './profileExport';
+import { readRoomPassword } from './roomCli';
+import { readScheduleDefinition } from './scheduleCli';
+import { deviceSettingNames, readChannelKey, readDeviceSecretFile } from './settingsCli';
+import { runSpectrum } from './spectrumCli';
+import { requestWifi } from './wifiClient';
+import { exportWifi } from './wifiExport';
+
+const compatible = Schema.is(StationNegotiation);
+
+async function line(stream: Writable, text: string) {
+  if (!stream.write(text + '\n')) await once(stream, 'drain');
+}
+
+function printable(value: unknown): string {
+  // JSON escapes terminal controls carried by radio names or message bodies.
+  return JSON.stringify(value, null, 2);
+}
+
+export async function runStationCli(
+  args: string[],
+  io: {
+    input?: NodeJS.ReadStream;
+    out: Writable;
+    err: Writable;
+    signal: AbortSignal;
+    workerPath: string;
+  },
+): Promise<number> {
+  let plan: ReturnType<typeof planCli>;
+  try {
+    plan = planCli(args, randomUUID);
+  } catch (error) {
+    // catch-no-log-ok the cli writes its usage error to the caller's stderr.
+    await line(io.err, error instanceof Error ? error.message : 'invalid arguments');
+    return 2;
+  }
+  const dir = stationDirectory(plan.profile);
+  if (plan.action === 'help') {
+    await line(io.out, cliHelp);
+    return 0;
+  }
+  const snapshot = async () => {
+    const value = await stationQuery(dir, '/v1/snapshot?limit=1', { signal: io.signal });
+    if (!compatible(value)) throw new IncompatibleStation('incompatible station api version');
+    return value;
+  };
+  let checked: Promise<StationNegotiation> | undefined;
+  const snap = () => (checked ??= snapshot());
+  try {
+    if (plan.action === 'inspect-firmware') {
+      const inspection = await inspectFirmwareFile(plan.file, plan.bootloader).catch(
+        (cause: unknown) => {
+          if (cause instanceof Error && !('code' in cause)) throw new CliUsageError(cause.message);
+          throw new CliUsageError('could not read the selected firmware file');
+        },
+      );
+      await line(io.out, printable(inspection));
+      return 0;
+    }
+    if (plan.action === 'serve') {
+      const shutdown = new AbortController();
+      const exitSignal = AbortSignal.any([io.signal, shutdown.signal]);
+      const station = await acquireLocalStation(dir, () =>
+        openStationApplication(dir, io.workerPath, () => {
+          shutdown.abort();
+        }),
+      ).catch(async (error: unknown) => {
+        if (!(error instanceof StationAlreadyRunningError)) throw error;
+        const existing = await snap();
+        await line(
+          io.err,
+          'station already running · profile ' +
+            plan.profile +
+            ' · api v' +
+            String(existing.api_version),
+        );
+        return null;
+      });
+      if (!station) return 0;
+      try {
+        await line(io.err, 'station ready · profile ' + plan.profile);
+        if (!exitSignal.aborted)
+          await new Promise<void>((done) => {
+            exitSignal.addEventListener(
+              'abort',
+              () => {
+                done();
+              },
+              { once: true },
+            );
+          });
+      } finally {
+        await station.close();
+      }
+      return 0;
+    }
+    // Local file operations and report drafts work before a station is started.
+    if (
+      ![
+        'device-list',
+        'report-draft',
+        'profile-preview',
+        'profile-export',
+        'map-pack',
+        'map-install-pack',
+        'map-clear-pack',
+      ].includes(plan.action)
+    )
+      await snap();
+    if (plan.action === 'watch') {
+      const snapshot = await snap();
+      let cursor = plan.after ?? snapshot.cursor;
+      if (!plan.after) await line(io.out, JSON.stringify({ kind: 'checkpoint', cursor }));
+      let retries = 0;
+      while (!io.signal.aborted) {
+        try {
+          for await (const item of stationWatch(dir, cursor, io.signal, plan.radio)) {
+            await line(io.out, JSON.stringify(item));
+            cursor = item.cursor;
+            retries = 0;
+          }
+        } catch (error) {
+          if (io.signal.aborted) break;
+          if (error instanceof StationRemoteError || retries >= 5) throw error;
+          retries++;
+          await line(io.err, 'station stream interrupted · resuming from last cursor');
+          await delay(Math.min(5000, 250 * 2 ** retries), undefined, { signal: io.signal });
+        }
+      }
+      return io.signal.aborted ? 130 : 0;
+    }
+    if (plan.action === 'spectrum') {
+      let radio = plan.radio;
+      if (!radio) {
+        const state = await snap();
+        if (state.radios.length !== 1)
+          throw new CliUsageError('select the receiver with --radio <public key>');
+        radio = state.radios[0].radio_id;
+      }
+      await runSpectrum(dir, radio, plan, io.signal, (text) => line(io.out, text));
+      return io.signal.aborted && plan.view === 'watch' ? 130 : 0;
+    }
+    let result: unknown;
+    if (plan.action === 'map-pack') result = { pack: await currentMapPack(dir) };
+    if (plan.action === 'map-install-pack') result = { pack: await installMapPack(dir, plan.file) };
+    if (plan.action === 'map-clear-pack') {
+      await clearMapPack(dir);
+      result = { pack: null };
+    }
+    if (plan.action === 'export-selection')
+      result = await writeSelection(
+        plan.file,
+        await selectionFile(dir, { kind: plan.kind, radio: plan.radio!, id: plan.id }),
+      );
+    if (plan.action === 'report-draft') result = plan.report;
+    if (plan.action === 'export-wifi') {
+      const selected = plan.targetRadio;
+      try {
+        result = await exportWifi(plan.file, () => requestWifi(dir, selected, io.signal));
+      } catch (cause) {
+        // catch-no-log-ok Filesystem and decoder failures are intentionally credential-free.
+        if (cause instanceof StationRemoteError) throw cause;
+        throw new CliUsageError(
+          'could not export wi-fi credential to a new file in an owner-only directory',
+        );
+      }
+    }
+    if (plan.action === 'device-list') result = deviceSettingNames();
+    if (plan.action === 'schedule-file') {
+      const definition = await readScheduleDefinition(plan.path);
+      const cmd = {
+        kind: 'schedule.save',
+        command_id: plan.commandId,
+        slot: plan.slot,
+        expect: plan.expect,
+        definition,
+      };
+      await line(io.err, 'command id ' + JSON.stringify(plan.commandId));
+      result = await stationQuery(dir, '/v1/commands', {
+        method: 'POST',
+        body: JSON.stringify(cmd),
+        signal: io.signal,
+      });
+    }
+    if (plan.action === 'channel-key-file') {
+      const selected = plan.radio ?? (await snap()).radios;
+      const radio =
+        typeof selected === 'string'
+          ? selected
+          : selected.length === 1
+            ? selected[0].radio_id
+            : null;
+      if (!radio) throw new CliUsageError('select a radio with --radio <public key>');
+      const command = decodeStationCommand(
+        plan.command(
+          radio,
+          plan.deviceSecret
+            ? await readDeviceSecretFile(plan.file)
+            : await readChannelKey(plan.file),
+        ),
+      );
+      if (!command) throw new CliUsageError('invalid channel configuration');
+      await line(io.err, 'command id ' + JSON.stringify(plan.commandId));
+      result = await stationQuery(dir, '/v1/commands', {
+        method: 'POST',
+        body: JSON.stringify(command),
+        signal: io.signal,
+      });
+    }
+    if (plan.action === 'stop')
+      result = await stationQuery(dir, '/v1/stop', {
+        method: 'POST',
+        body: '{}',
+        signal: io.signal,
+      });
+    if (plan.action === 'profile-preview') result = await stageLegacyProfile(plan.path, dir);
+    if (plan.action === 'profile-export') result = await exportStationProfile(dir, plan.path);
+    if (plan.action === 'media-export')
+      result = await exportMedia(dir, plan.id, plan.file, io.signal);
+    if (plan.action === 'media-publish') {
+      let radio = plan.radio;
+      if (!radio) {
+        const state = await snap();
+        if (state.radios.length !== 1)
+          throw new CliUsageError('select a radio with --radio <public key>');
+        radio = state.radios[0].radio_id;
+      }
+      const command = await publishFile(plan, radio, plan.commandId);
+      await line(io.err, 'command id ' + JSON.stringify(plan.commandId));
+      result = await stationQuery(dir, '/v1/commands', {
+        method: 'POST',
+        body: JSON.stringify(command),
+        signal: io.signal,
+      });
+    }
+    if (plan.action === 'scoped-query') {
+      let radio = plan.radio;
+      if (!radio) {
+        const state = await snap();
+        if (state.radios.length !== 1)
+          throw new CliUsageError('select a radio with --radio <public key>');
+        radio = state.radios[0].radio_id;
+      }
+      result = await stationQuery(dir, plan.path(radio), { signal: io.signal });
+    }
+    if (plan.action === 'query') result = await stationQuery(dir, plan.path, { signal: io.signal });
+    if (plan.action === 'mutate') {
+      await line(io.err, 'command id ' + JSON.stringify(plan.commandId));
+      let radio = plan.radio;
+      if (plan.needsRadio && !radio) {
+        const state = await snap();
+        if (state.radios.length !== 1)
+          throw new CliUsageError('select a radio with --radio <public key> (see radio list)');
+        radio = state.radios[0].radio_id;
+      }
+      const command = decodeStationCommand(plan.command(radio ?? ''));
+      if (!command) throw new CliUsageError('invalid command arguments');
+      if (
+        (command.kind === 'room.login' && command.credential_mode !== 'saved') ||
+        command.kind === 'repeater.login'
+      ) {
+        const password = plan.passwordStdin
+          ? await readRoomPassword(io.input ?? process.stdin)
+          : '';
+        await stationQuery(
+          dir,
+          command.kind === 'room.login' ? '/v1/rooms/credentials' : '/v1/repeaters/credentials',
+          {
+            method: 'POST',
+            signal: io.signal,
+            body: JSON.stringify({
+              command_id: command.command_id,
+              radio_id: command.radio_id,
+              peer_key: command.peer_key,
+              password,
+            }),
+          },
+        );
+      }
+      result = await stationQuery(dir, '/v1/commands', {
+        method: 'POST',
+        body: JSON.stringify(command),
+        signal: io.signal,
+      });
+    }
+    await line(io.out, plan.format === 'json' ? JSON.stringify(result) : printable(result));
+    return 0;
+  } catch (error) {
+    // catch-no-log-ok each failure is reported on stderr with a scriptable exit status.
+    if (error instanceof UnconfirmedStationCommand) {
+      await line(io.err, error.message);
+      return 6;
+    }
+    if (io.signal.aborted)
+      return plan.action === 'watch' || (plan.action === 'spectrum' && plan.view === 'watch')
+        ? 130
+        : 0;
+    if (error instanceof IncompatibleStation) {
+      await line(io.err, error.message);
+      return 7;
+    }
+    if (error instanceof StationRemoteError) {
+      await line(io.err, JSON.stringify({ error: { code: error.code, message: error.message } }));
+      return stationExitStatus(error.code);
+    }
+    if (error instanceof CliUsageError) {
+      await line(io.err, error.message);
+      return 2;
+    }
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      (error.code === 'EACCES' || error.code === 'EPERM')
+    ) {
+      await line(io.err, 'access to the station profile was denied');
+      return 3;
+    }
+    const missing =
+      error instanceof Error &&
+      'code' in error &&
+      ['ENOENT', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE'].includes(String(error.code));
+    await line(
+      io.err,
+      missing
+        ? 'station unavailable · start meshcord serve --profile ' + plan.profile
+        : error instanceof Error
+          ? JSON.stringify(error.message)
+          : 'station unavailable',
+    );
+    return missing ? 4 : 1;
+  }
+}

@@ -1,8 +1,0 @@
-[Desktop Entry]
-Name=meshcord
-Comment=MeshCore conversations, boards and maps
-Exec=mesh-client %U
-Icon=com.fuiste.meshcord
-Type=Application
-Categories=Utility;Network;HamRadio;
-StartupWMClass=meshcord

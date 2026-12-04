@@ -1,30 +1,7 @@
-# Security Policy
+# reporting a security issue
 
-We take the security of our project seriously and appreciate your efforts to help us keep it safe.
+report sensitive findings to the [meshcord repository maintainers](https://github.com/Fuiste/meshcord/security) using **report a vulnerability** when available. if private reporting is unavailable, open an issue requesting a private contact channel and keep the finding’s details out of the public issue. include the meshcord version, operating system, affected component and observed impact when you can share privately.
 
-## Reporting a Vulnerability
+profile exports may contain messages, contact locations, cached media and device settings. redact them from public reports. keep radio identity exports and their recovery material private.
 
-If you believe you have found a security vulnerability, please **do not report it via a public GitHub issue**. Instead, please
-
-- send an email to: **nv0n@coloradomesh.org** or,
-- DM nv0n on our Discord
-
-To help us investigate and triage the issue as quickly as possible, please include:
-
-- **Type of issue** (e.g., buffer overflow, SQL injection, cross-site scripting).
-- **Full paths of source files** related to the manifestation of the issue.
-- **Step-by-step instructions** to reproduce the vulnerability.
-- **Proof-of-concept or exploit code** (if possible).
-- **Impact of the issue**, including how an attacker might exploit it.
-
-## Response Timeline
-
-We strive to respond to all reports within **48 hours**. Once we confirm a vulnerability, we will work to address it and keep you updated on the expected timeline for a patch.
-
-## Supported Versions
-
-We currently provide security updates only for the code in `main` and the latest release.
-
-## Disclosure Policy
-
-We encourage responsible disclosure. Please do not make any security vulnerability public until we have had sufficient time to evaluate, patch, and deploy a fix.
+[public issue tracker](https://github.com/Fuiste/meshcord/issues) · [profile backup guide](docs/rebuild/profile-migration.md)

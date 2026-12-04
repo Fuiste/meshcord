@@ -1,0 +1,70 @@
+.station-people {
+  color: var(--ink);
+  min-width: 0;
+  padding: 1rem;
+}
+.station-people h2,
+.station-people h3,
+.station-people h4 {
+  margin: 0.6rem 0;
+}
+.station-people form,
+.station-people header,
+.station-people li,
+.people-pages,
+.network-sections {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.station-people header,
+.station-people li {
+  justify-content: space-between;
+}
+.station-people input,
+.station-people button,
+.network-sections button {
+  background: var(--row);
+  border: 1px solid var(--rule);
+  border-radius: 0.4rem;
+  color: inherit;
+  padding: 0.4rem 0.65rem;
+}
+.station-people label {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  font-size: 0.875rem;
+}
+.station-people ul {
+  padding: 0;
+  list-style: none;
+}
+.station-people li,
+.member-edit {
+  border-top: 1px solid var(--rule);
+  padding: 0.65rem 0;
+}
+.station-people li div,
+.person-row {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.station-people small {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.station-people .person-row {
+  border: 0;
+  background: transparent;
+}
+.network-sections {
+  padding: 0.4rem 1rem;
+}
+.network-sections button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}

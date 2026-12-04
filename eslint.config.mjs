@@ -20,15 +20,11 @@ export default tseslint.config(
       '.cache/**',
       '**/.build/**',
       'native/**',
-      'reticulum-sidecar/target/**',
-      'src/renderer/lib/nomad/vendor/**',
-      'src/main/translation/vendor/*.js',
       'src/renderer/public/meshcord-codec/c2*.js',
       'eslint.config.mjs',
       '**/*.d.ts',
       'eslint.config.*',
       'vitest.config.mts',
-      'vite.config.mts',
       '*.config.{ts,js,mjs,cjs}',
       'dist-electron/**',
       'release/**',
@@ -98,7 +94,7 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-member-access': 'error',
       '@typescript-eslint/no-unsafe-return': 'error',
       '@typescript-eslint/no-unsafe-enum-comparison': 'error',
-      // Off: Electron / Meshtastic SDK factory returns (BrowserWindow.getFocusedWindow,
+      // Off: Electron factory returns (BrowserWindow.getFocusedWindow,
       // Menu.buildFromTemplate, fromWebContents, EventSystem) are real class instances that
       // this typescript-eslint 8.73 strictTypeChecked rule cannot prove. Keep off until the
       // rule can treat known factories as constructed, or call sites are reshaped.
@@ -184,7 +180,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/**/*.mjs'],
+    files: ['scripts/**/*.mjs', 'web/build.mjs'],
     languageOptions: {
       ...tseslint.configs.disableTypeChecked.languageOptions,
       ecmaVersion: 'latest',
@@ -202,6 +198,22 @@ export default tseslint.config(
       'prettier/prettier': 'off',
       'simple-import-sort/imports': 'off',
       'no-redeclare': 'off',
+    },
+  },
+  {
+    files: ['web/*.{js,mjs}'],
+    ignores: ['web/build.mjs'],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: {
+      sourceType: 'module',
+      globals: {
+        document: 'readonly',
+        window: 'readonly',
+        location: 'readonly',
+        Option: 'readonly',
+        ResizeObserver: 'readonly',
+        devicePixelRatio: 'readonly',
+      },
     },
   },
   // Renderer: React (jsx-runtime) + eslint-plugin-react-hooks flat recommended + jsxA11y
@@ -265,7 +277,6 @@ export default tseslint.config(
           // Increase tolerance to reduce false positives on function names
           tolerance: 4.5,
           // Ignore common patterns that are not secrets
-          ignoreIdentifiers: ['MESHTASTIC_SKIP_ELECTRON_REBUILD'],
           ignoreContent: [
             // Environment variable names
             '^[A-Z_]+$',

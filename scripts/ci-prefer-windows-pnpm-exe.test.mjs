@@ -16,7 +16,6 @@ import {
   resolvePnpmSpawnCommand,
   verifyPnpmVersion,
 } from './ci-verify-pnpm.mjs';
-import { assertWinSetupInstallers } from './assert-win-setup-installers.mjs';
 
 /** @type {string[]} */
 const tempDirs = [];
@@ -294,7 +293,7 @@ describe('ci-verify-pnpm', () => {
   it('prefers a version-valid self-update exe over a stale bootstrap sibling', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mesh-pnpm-stale-'));
     tempDirs.push(root);
-    // PNPM_HOME = …/node_modules/.bin → bootstrap sibling is …/node_modules/pnpm/pnpm.exe
+    // PNPM_HOME = â€¦/node_modules/.bin â†’ bootstrap sibling is â€¦/node_modules/pnpm/pnpm.exe
     const nodeModules = path.join(root, 'node_modules');
     const pnpmHome = path.join(nodeModules, '.bin');
     const bootstrap = path.join(nodeModules, 'pnpm', 'pnpm.exe');
@@ -458,28 +457,5 @@ describe('ci-verify-pnpm', () => {
         log: () => {},
       }),
     ).toThrow(/major mismatch/);
-  });
-});
-
-describe('assert-win-setup-installers', () => {
-  it('accepts stamped split installers and rejects README-only release dirs', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mesh-assert-win-'));
-    tempDirs.push(root);
-    const packageJsonPath = path.join(root, 'package.json');
-    fs.writeFileSync(packageJsonPath, JSON.stringify({ version: '5.35.0' }));
-    const releaseDir = path.join(root, 'release');
-    fs.mkdirSync(releaseDir);
-    fs.writeFileSync(path.join(releaseDir, 'READ-ME-FIRST-test-build.md'), 'x');
-
-    expect(() => assertWinSetupInstallers({ rootDir: releaseDir, packageJsonPath })).toThrow(
-      /Expected exactly one x64 NSIS installer/,
-    );
-
-    fs.writeFileSync(path.join(releaseDir, 'Mesh-client Setup 5.35.0-run281.exe'), '');
-    fs.writeFileSync(path.join(releaseDir, 'Mesh-client Setup 5.35.0-run281-arm64.exe'), '');
-    expect(assertWinSetupInstallers({ rootDir: releaseDir, packageJsonPath })).toEqual({
-      x64: 'Mesh-client Setup 5.35.0-run281.exe',
-      arm64: 'Mesh-client Setup 5.35.0-run281-arm64.exe',
-    });
   });
 });

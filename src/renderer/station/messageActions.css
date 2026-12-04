@@ -1,0 +1,298 @@
+.station-message {
+  position: relative;
+}
+.station-text-link {
+  color: var(--accent);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+.station-preview-anchor {
+  display: block;
+  min-height: 1px;
+}
+.station-url-card {
+  display: grid;
+  gap: 0.25rem;
+  max-width: min(100%, 28rem);
+  overflow: hidden;
+  padding: 0.55rem;
+  text-align: left;
+  white-space: normal;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 0.45rem;
+}
+.station-url-card img {
+  max-width: 100%;
+  max-height: 14rem;
+  object-fit: contain;
+}
+.station-url-card span {
+  color: var(--muted);
+}
+.station-message-actions {
+  position: absolute;
+  z-index: 2;
+  right: 0.65rem;
+  top: 0;
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--rule);
+  border-radius: 0.4rem;
+  background: var(--panel);
+  opacity: 0;
+  pointer-events: none;
+}
+.station-message:hover .station-message-actions,
+.station-message:focus-within .station-message-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.station-message-actions button {
+  display: inline-grid;
+  place-items: center;
+  width: 1.85rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.station-message-actions button:hover:enabled,
+.station-message-actions button:focus-visible {
+  color: var(--accent);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.station-message-actions button:disabled {
+  opacity: 0.35;
+}
+.station-reactions-dialog {
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 0.65rem;
+  padding: 1rem;
+  width: min(26rem, 90vw);
+  max-height: 65vh;
+}
+.station-reactions-dialog::backdrop {
+  background: #0008;
+}
+.station-reactions-dialog header,
+.station-reply-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  justify-content: space-between;
+}
+.station-reactions-dialog header button {
+  width: auto;
+  padding-inline: 0.55rem;
+}
+.station-reactions-dialog > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(2.3rem, 1fr));
+  gap: 0.2rem;
+  margin-top: 0.75rem;
+}
+.station-reactions-dialog > div button {
+  width: 100%;
+  height: 2.15rem;
+  font-size: 1.2rem;
+}
+.station-reply-preview,
+.station-wire-context {
+  border-inline-start: 2px solid var(--accent);
+  padding-inline-start: 0.6rem;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.station-reply-preview {
+  margin: 0.35rem 1rem;
+  min-width: 0;
+}
+.station-reply-preview span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.station-wire-context {
+  display: block;
+  margin: 0.15em 0;
+}
+@media (hover: none) {
+  .station-message-actions {
+    position: static;
+    display: inline-flex;
+    opacity: 1;
+    pointer-events: auto;
+    margin-top: 0.2rem;
+  }
+}
+
+.station-chat-split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.station-chat-content {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.station-msg-layout {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  gap: 0.8rem;
+  position: relative;
+}
+.station-msg-body {
+  grid-column: 2;
+  min-width: 0;
+}
+.station-avatar {
+  grid-column: 1;
+  grid-row: 1;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.62rem;
+  color: var(--contour-ink, light-dark(#254e41, #bce3ce));
+  background: var(--contour-paper, light-dark(#c7e8d6, #304d40));
+}
+.station-avatar[data-tone='1'] {
+  --contour-ink: light-dark(#67401a, #efd7aa);
+  --contour-paper: light-dark(#fae2b4, #554630);
+}
+.station-avatar[data-tone='2'] {
+  --contour-ink: light-dark(#45416d, #dad8f0);
+  --contour-paper: light-dark(#d8d9f1, #444358);
+}
+.station-avatar[data-tone='3'] {
+  --contour-ink: light-dark(#284b58, #c4e3eb);
+  --contour-paper: light-dark(#c8e2e9, #354b52);
+}
+.station-avatar[data-tone='4'] {
+  --contour-ink: light-dark(#633e3e, #eacdcc);
+  --contour-paper: light-dark(#edd1cd, #533f42);
+}
+.station-avatar[data-tone='5'] {
+  --contour-ink: light-dark(#454e2e, #dce4b9);
+  --contour-paper: light-dark(#dbddae, #434c35);
+}
+.station-message-details {
+  flex: 0 0 clamp(13.5rem, 19vw, 20rem);
+  min-width: 0;
+  overflow: auto;
+  padding: 1.25rem;
+  border-inline-start: 1px solid var(--rule);
+  background: var(--panel);
+}
+.station-message-details header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.station-message-details header button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.station-message-details h2 {
+  font-size: 1.04rem;
+}
+.station-message-details h3 {
+  font-size: 0.95rem;
+}
+.station-message-details p {
+  color: var(--muted);
+  margin-top: 0.45rem;
+  line-height: 1.55;
+}
+.station-message-details section {
+  padding-block: 1.1rem;
+  border-bottom: 1px solid var(--rule);
+}
+.station-message-details dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.7rem;
+  margin: 1.25rem 0;
+  font-size: 0.85rem;
+}
+.station-message-details dt {
+  color: var(--muted);
+}
+.station-message-details dd {
+  text-align: right;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.station-heard-relays h4 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.station-heard-relays ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.station-heard-relays li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding-block: 0.2rem;
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+.station-heard-relays li > :last-child,
+.station-heard-relays code {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.station-heard-relays li > :last-child {
+  flex: none;
+  white-space: nowrap;
+}
+.station-heard-relays code {
+  margin-inline-start: 0.35rem;
+}
+.station-evidence .station-delivery-state {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0.15rem 0;
+  font: inherit;
+}
+.station-date:before {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: var(--rule);
+}
+@media (max-width: 850px) {
+  .station-message-details {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(20rem, 85%);
+    z-index: 4;
+    box-shadow: -6px 0 25px #0003;
+  }
+}
+@media (max-width: 550px) {
+  .station-msg-layout {
+    grid-template-columns: 1.7rem minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .station-avatar {
+    width: 1.7rem;
+    height: 1.7rem;
+  }
+}

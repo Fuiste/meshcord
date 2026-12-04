@@ -1,0 +1,55 @@
+.station-tools {
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: 85vh;
+  overflow: auto;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 0.65rem;
+  padding: 1.1rem;
+}
+.station-tools::backdrop {
+  background: #0009;
+}
+.station-tools header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.station-tools h2 {
+  font-size: 1.35rem;
+  margin: 0.25rem 0;
+}
+.station-tools form {
+  display: grid;
+  gap: 0.35rem;
+  margin: 1rem 0;
+}
+.station-tools ul {
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.2rem;
+  list-style: none;
+}
+.station-tools li button {
+  width: 100%;
+  text-align: left;
+}
+.station-tools details {
+  border-top: 1px solid var(--rule);
+  margin-top: 1rem;
+  padding-top: 0.7rem;
+}
+.station-tools fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  border: 0;
+}
+.station-tools fieldset label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}

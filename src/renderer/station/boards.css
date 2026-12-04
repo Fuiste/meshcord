@@ -1,0 +1,138 @@
+.station-boards {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(1rem, 2.8vw, 2.3rem);
+}
+.board-heading,
+.board-hosts,
+.board-toolbar,
+.board-toolbar nav,
+.board-actions,
+.board-activity article,
+.board-editor > div {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.board-heading,
+.board-toolbar,
+.board-activity article {
+  justify-content: space-between;
+}
+.board-heading h1 {
+  font-size: 2rem;
+}
+.station-boards p,
+.station-boards time,
+.station-boards small,
+.station-boards label {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+.station-boards label {
+  display: grid;
+  gap: 0.22rem;
+}
+.board-hosts {
+  align-items: flex-end;
+  margin: 0.8rem 0;
+}
+.board-toolbar {
+  border-block: 1px solid var(--rule);
+  padding: 0.5rem 0;
+}
+.board-toolbar button[aria-current],
+.board-entry[aria-current] {
+  background: var(--row);
+  color: var(--accent);
+}
+.board-layout {
+  display: grid;
+  grid-template-columns: minmax(12rem, 32%) minmax(0, 1fr);
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  margin: 1rem 0;
+}
+.board-index {
+  background: var(--panel);
+  border-right: 1px solid var(--rule);
+}
+.board-index,
+.board-thread {
+  padding: 0.9rem;
+}
+.board-index > p,
+.board-thread > p {
+  margin: 0.25rem 0 0.55rem;
+}
+.board-entry {
+  display: block;
+  width: 100%;
+  margin: 0.6rem 0;
+  text-align: left;
+  border-color: transparent;
+}
+.board-entry strong,
+.board-entry small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.board-thread article {
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.board-thread article p {
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+}
+.board-editor,
+.board-enroll {
+  display: grid;
+  gap: 0.55rem;
+  max-width: 38rem;
+}
+.board-enroll {
+  background: var(--panel);
+  padding: 1rem;
+  border-radius: 0.45rem;
+  margin: 0.7rem 0;
+}
+.board-editor h3 {
+  margin: 0;
+}
+.board-editor textarea {
+  resize: vertical;
+}
+.board-activity article {
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.board-note,
+.board-placeholder p {
+  margin: 0.55rem 0;
+}
+.board-actions button {
+  margin-top: 0.35rem;
+}
+.station-boards select,
+.station-boards input {
+  max-width: 100%;
+  min-width: 0;
+}
+.board-activity small {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 640px) {
+  .board-layout {
+    grid-template-columns: 1fr;
+  }
+  .board-index {
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "command": {
+    "kind": "chat.send",
+    "command_id": "cmd-42",
+    "radio_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "conversation_id": "c-one",
+    "text": "fixture trailhead"
+  },
+  "acceptance": {
+    "operation_id": "op-93",
+    "command_id": "cmd-42",
+    "radio_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "conversation_id": "c-one",
+    "message_id": "m-one",
+    "attempt": 1,
+    "state": "accepted",
+    "updated_at": 1700000000000
+  },
+  "error": {
+    "error": {
+      "code": "not_found",
+      "message": "unknown conversation"
+    }
+  },
+  "unauthorized": {
+    "code": "unauthorized",
+    "message": "Local station authorization required"
+  },
+  "snapshot": {
+    "api_version": 1,
+    "cursor": "00000000-0000-4000-8000-000000000001:7",
+    "conversations": [],
+    "next": null,
+    "radios": [],
+    "devices": []
+  },
+  "events": [
+    {
+      "event": "change",
+      "id": "00000000-0000-4000-8000-000000000001:7",
+      "data": "{\"cursor\":\"00000000-0000-4000-8000-000000000001:7\",\"kind\":\"message.created\",\"radio_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"conversation_id\":\"c-one\",\"entity_id\":\"m-one\"}"
+    },
+    {
+      "event": "checkpoint",
+      "id": "00000000-0000-4000-8000-000000000001:7",
+      "data": "{\"cursor\":\"00000000-0000-4000-8000-000000000001:7\"}"
+    }
+  ]
+}

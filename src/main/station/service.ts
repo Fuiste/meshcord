@@ -1,0 +1,256 @@
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+
+import { Context, Effect, Layer, PubSub } from 'effect';
+
+import { STATION_API_VERSION, type StationCommand } from '../../shared/stationContract';
+import { makeBoards } from './boardService';
+import { asFailure, StationFailure, stationIO } from './failure';
+import { makeHostCredentials } from './hostCredentials';
+import { makeIdentities } from './identityService';
+import { makeMediaCommands } from './mediaService';
+import { pairBluetooth, scanBluetooth } from './meshcoreBluetooth';
+import { validateMeshcoreTcpTarget } from './meshcoreLink';
+import { listMeshcoreSerialPorts } from './meshcoreSerial';
+import { makeOutbox } from './outbox';
+import { makeRadioAccess } from './radioAccessService';
+import { makeRadioRegistry } from './radios';
+import { makeRepeaters } from './repeaterService';
+import { makeRooms } from './roomService';
+import { roomVault } from './roomVault';
+import { makeScheduledBroadcasts } from './scheduleService';
+import { makeSettings } from './settingsService';
+import type { StationConversation } from './storeTypes';
+import { startStationStoreWorker, type StationStoreClient } from './storeWorker';
+
+export const makeStation = Effect.fn('Station.initialize')(function* (
+  store: StationStoreClient,
+  profileDirectory: string,
+) {
+  // A signal wakes readers. Rows and cursors live in SQLite so a dropped wake loses no data.
+  const wake = yield* PubSub.sliding<undefined>(1);
+  yield* Effect.addFinalizer(() => PubSub.shutdown(wake));
+  const changed = () => {
+    PubSub.publishUnsafe(wake, undefined);
+  };
+  const radios = yield* makeRadioRegistry(store, changed, profileDirectory);
+  const submit = makeOutbox(store, radios, changed);
+  const media = makeMediaCommands(store, radios, submit, changed);
+  const board = yield* makeBoards(store, radios, changed);
+  const credentials = yield* makeHostCredentials();
+  const radioAccess = makeRadioAccess(store, radios, changed);
+  const identities = makeIdentities(store, radios, profileDirectory);
+  const rooms = yield* makeRooms(store, radios, changed, credentials, roomVault(profileDirectory));
+  const repeaters = yield* makeRepeaters(store, radios, changed, credentials);
+  const settings = makeSettings(store, radios, changed);
+  const schedules = yield* makeScheduledBroadcasts(store, radios, submit, changed);
+  const inventory = Effect.fn('Station.inventory')(function* () {
+    const devices = yield* stationIO(() => store.devices());
+    return { devices, radios: radios.list() };
+  });
+  const membership = (thread: StationConversation) =>
+    thread.kind === 'direct' && thread.peer_type === 3
+      ? { ...thread, room_role: radios.roomRole(thread.radio_id, thread.peer_key) }
+      : thread;
+  const conversation = (id: string) =>
+    stationIO(() => store.getConversation(id)).pipe(Effect.map(membership));
+  const conversations = Effect.fn('Station.conversations')(function* (
+    options: { radio_id?: string; limit?: number; after?: string } = {},
+  ) {
+    const state = yield* stationIO(() => store.snapshot(options));
+    return { ...state, conversations: state.conversations.map(membership) };
+  });
+  const snapshot = Effect.fn('Station.snapshot')(function* (
+    options: { radio_id?: string; limit?: number; after?: string } = {},
+  ) {
+    return {
+      ...(yield* conversations(options)),
+      ...(yield* inventory()),
+      api_version: STATION_API_VERSION,
+    };
+  });
+  const command = Effect.fn('Station.command')(function* (
+    request: StationCommand,
+  ): Effect.fn.Return<unknown, StationFailure> {
+    const kind = request.kind;
+    switch (kind) {
+      case 'incident.note':
+      case 'incident.state':
+      case 'incident.respond': {
+        const result = yield* stationIO(() => store.incidentAction(request));
+        changed();
+        if ('kind' in result) return yield* submit(result, Effect.void, request.incident_id);
+        return result;
+      }
+      case 'friend.set':
+      case 'team.save':
+      case 'team.link':
+      case 'team.unlink':
+      case 'team.remove': {
+        const result = yield* stationIO(() => store.directoryCommand(request));
+        changed();
+        return result;
+      }
+      case 'schedule.master':
+      case 'schedule.save':
+      case 'schedule.clear':
+      case 'schedule.run_now':
+        return yield* schedules.command(request);
+      case 'device.configure':
+      case 'radio.configure':
+      case 'channel.configure':
+        return yield* settings.apply(request);
+      case 'repeater.login':
+      case 'repeater.logout':
+      case 'repeater.get':
+      case 'repeater.set':
+      case 'repeater.regions':
+      case 'repeater.status':
+      case 'repeater.discover':
+      case 'repeater.trace':
+      case 'repeater.telemetry':
+        return yield* repeaters.submit(request);
+      case 'contact.permission':
+      case 'device.wifi_clear':
+        return yield* radioAccess(request);
+      case 'identity.backup':
+      case 'identity.restore':
+        return yield* identities.command(request);
+      case 'room.forget':
+      case 'room.login':
+      case 'room.leave':
+        return yield* rooms.submit(request);
+      case 'board.enroll':
+      case 'board.fetch':
+      case 'board.create':
+      case 'board.reply':
+      case 'board.retry':
+        return yield* board(request);
+      case 'media.publish':
+      case 'media.fetch':
+        return yield* media(request);
+      case 'profile.apply': {
+        const result = yield* stationIO(() => store.applyProfile(request));
+        changed();
+        return result;
+      }
+      case 'chat.send':
+      case 'chat.retry':
+        return yield* submit(request);
+      case 'radio.add_serial':
+      case 'radio.add_ble':
+      case 'radio.add_tcp':
+      case 'chat.open_direct':
+      case 'chat.mute':
+      case 'chat.read': {
+        if (request.kind === 'radio.add_tcp')
+          yield* Effect.try({
+            try: () => {
+              validateMeshcoreTcpTarget(request);
+            },
+            catch: asFailure,
+          });
+        const { entry } = yield* stationIO(() => store.applyLocalControl(request, randomUUID()));
+        if (entry.state === 'failed')
+          return yield* new StationFailure({
+            code: entry.code ?? 'internal',
+            message: entry.message ?? 'command failed',
+          });
+        changed();
+        return entry.result;
+      }
+      case 'radio.pair_ble':
+      case 'radio.connect':
+      case 'contacts.refresh':
+      case 'radio.disconnect': {
+        const reserved = yield* stationIO(() => store.beginControl(request));
+        if (!reserved.created) {
+          if (reserved.entry.state === 'complete') return reserved.entry.result;
+          return yield* new StationFailure({
+            code: reserved.entry.code ?? 'busy',
+            message: reserved.entry.message ?? 'command in progress',
+          });
+        }
+        const execute = Effect.gen(function* () {
+          if (request.kind === 'radio.pair_ble')
+            return yield* stationIO((signal) => pairBluetooth(request.address, signal));
+          if (request.kind === 'contacts.refresh') return yield* radios.refresh(request.radio_id);
+          if (request.kind === 'radio.disconnect') {
+            yield* radios.disconnect(request.radio_id);
+            return { radio_id: request.radio_id, connected: false };
+          }
+          const devices = yield* stationIO(() => store.devices());
+          const device = devices.find((item) => item.device_id === request.device_id);
+          if (!device)
+            return yield* new StationFailure({ code: 'not_found', message: 'unknown device' });
+          const id = yield* radios.connect(device);
+          yield* rooms.onConnect(id);
+          return { radio_id: id, connected: true };
+        });
+        const result = yield* execute.pipe(
+          Effect.tapError((error) =>
+            stationIO(() => store.failControl(request.command_id, error.code, error.message)),
+          ),
+        );
+        yield* stationIO(() => store.completeControl(request.command_id, result));
+        return result;
+      }
+      default:
+        return yield* new StationFailure({
+          code: 'invalid_input',
+          message: 'unknown station command ' + String(kind satisfies never),
+        });
+    }
+  }, Effect.uninterruptible);
+  const serialPorts = Effect.fn('Station.serialPorts')(function* () {
+    return { ports: yield* stationIO(listMeshcoreSerialPorts) };
+  });
+  const mediaRoute = Effect.fn('Station.mediaRoute')(function* (radio: string) {
+    const entry = yield* radios.selected(radio);
+    return {
+      radio_id: radio,
+      ready: yield* stationIO(() => entry.session.mediaRoute()),
+      direct_confidentiality: 'unencrypted' as const,
+    };
+  });
+  const bluetooth = Effect.fn('Station.bluetooth')(function* () {
+    return yield* stationIO((signal) => scanBluetooth(signal));
+  });
+  return {
+    store,
+    wake,
+    inventory,
+    snapshot,
+    conversations,
+    conversation,
+    command,
+    serialPorts,
+    mediaRoute,
+    bluetooth,
+    repeaters,
+    identities,
+    inspectIdentity: radios.inspectIdentity,
+    rooms,
+    settings,
+  };
+});
+
+export class Station extends Context.Service<
+  Station,
+  Effect.Success<ReturnType<typeof makeStation>>
+>()('meshcord/Station') {
+  static layer(profileDirectory: string, workerPath: string) {
+    return Layer.effect(
+      Station,
+      Effect.gen(function* () {
+        const store = yield* Effect.acquireRelease(
+          stationIO(() =>
+            startStationStoreWorker(join(profileDirectory, 'station.sqlite'), workerPath),
+          ),
+          (db) => Effect.promise(() => db.close()),
+        );
+        return yield* makeStation(store, profileDirectory);
+      }),
+    );
+  }
+}

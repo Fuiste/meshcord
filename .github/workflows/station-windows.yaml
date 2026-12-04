@@ -1,0 +1,104 @@
+name: Meshcord for Windows
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: station-windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the release version and main commit
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./resources/station/product.json').version")
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          [[ "$version" == "$(node -p "require('./package.json').version")" ]]
+          [[ "$(git rev-parse "$GITHUB_REF^{commit}")" == "$(git rev-parse HEAD)" ]]
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          test -s ".github/releases/$GITHUB_REF_NAME.md"
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: '24.23.0'
+      - name: Verify station ownership and release safety
+        run: >-
+          pnpm exec vitest run --testTimeout=30000
+          src/main/station/localPermissions.test.ts
+          src/main/station/localServer.test.ts
+          src/main/station/wifiExport.test.ts
+          src/main/station/mapPack.test.ts
+          scripts/publish-station-release.test.mjs
+      - name: Build the desktop and station
+        run: node scripts/build-station-desktop.mjs --dir
+      - name: Verify packaged desktop workflows and lifecycle
+        env:
+          MESHCORD_E2E_PACKAGED_EXE: ${{ github.workspace }}/release/station/win-unpacked/meshcord-station.exe
+        run: pnpm exec playwright test --config=playwright.station.config.ts
+      - name: Exercise the unpacked app and cli
+        run: node scripts/check-station-package.mjs
+      - name: Verify the portable cli
+        run: node scripts/package-station-cli.mjs
+      - name: Build the installer from the verified app
+        run: node scripts/build-station-desktop.mjs --win --from-unpacked
+      - name: Exercise the extracted installer and record checksums
+        shell: pwsh
+        run: |
+          $version = (Get-Content resources/station/product.json -Raw | ConvertFrom-Json).version
+          $setup = Get-Item -LiteralPath "release/station/meshcord-$version-win-x64-setup.exe"
+          $cli = Get-Item -LiteralPath "release/station/meshcord-cli-$version-win-x64.zip"
+          node scripts/check-station-installer.mjs $setup.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          @($setup, $cli) | ForEach-Object {
+            $digest = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$digest  $($_.Name)"
+          } | Set-Content -LiteralPath release/station/SHA256SUMS -Encoding ascii
+      - name: Verify fresh and preview upgrade install paths
+        shell: pwsh
+        run: ./scripts/check-station-windows-install.ps1
+      - name: Attach the verified installer and cli
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: meshcord-windows-x64-${{ github.sha }}
+          path: |
+            release/station/meshcord-*-win-x64-setup.exe
+            release/station/meshcord-cli-*-win-x64.zip
+            release/station/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: meshcord-windows-x64-${{ github.sha }}
+          path: release/station
+      - name: Publish verified assets to the tagged release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/publish-station-release.mjs

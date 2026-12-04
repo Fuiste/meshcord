@@ -24,9 +24,7 @@
     "src/preload/**/*",
     "src/shared/**/*",
     "src/architecture/**/*",
-    "src/main/types/**/*",
-    "vitest.harness.mts",
-    "vitest.harness.test.ts"
+    "vitest.config.mts"
   ],
   "exclude": ["node_modules", "dist"]
 }

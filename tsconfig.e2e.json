@@ -8,6 +8,6 @@
     "sourceMap": false,
     "outDir": "dist-e2e-ts"
   },
-  "include": ["e2e/**/*.ts", "playwright.config.ts"],
+  "include": ["e2e/**/*.ts", "playwright*.config.ts", "src/renderer/globals.d.ts"],
   "exclude": ["node_modules", "dist", "dist-electron"]
 }
