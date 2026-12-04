@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -28,6 +28,7 @@ const cli = async (...args) =>
 let app;
 let opened = false;
 try {
+  assert.match(await readFile(join(runtime, 'THIRD-PARTY-NOTICES.txt'), 'utf8'), /effect 4\./);
   const entries = await readdir(resources);
   assert.deepEqual(entries.filter((name) => name !== 'elevate.exe').sort(), [
     'app.asar',
@@ -54,6 +55,11 @@ try {
     env,
   });
   const page = await app.firstWindow({ timeout: 15000 });
+  const rendererNotices = await page.evaluate(async () =>
+    (await fetch('./THIRD-PARTY-NOTICES.md')).text(),
+  );
+  assert.match(rendererNotices, /react-dom/i);
+  assert.match(rendererNotices, /leaflet/i);
   page.setDefaultTimeout(15000);
   await page.getByRole('button', { name: 'open station', exact: true }).click();
   opened = true;

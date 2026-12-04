@@ -1,3 +1,4 @@
+import { bundleNotices } from './stage-station-serial.mjs';
 import { build as bundle } from 'esbuild';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -38,7 +39,8 @@ if (!fromUnpacked) {
       2,
     ) + '\n',
   );
-  await bundle({
+  const { metafile } = await bundle({
+    metafile: true,
     entryPoints: {
       'main/station': 'src/main/station/desktopMain.ts',
       'preload/station': 'src/preload/station.ts',
@@ -52,6 +54,7 @@ if (!fromUnpacked) {
     minify: true,
     external: ['electron', 'classic-level'],
   });
+  await bundleNotices(join(root, 'dist-electron', 'main'), metafile);
   await render({
     configFile: false,
     root: join(project, 'src', 'renderer'),
@@ -60,6 +63,7 @@ if (!fromUnpacked) {
     publicDir: false,
     resolve: { alias: { '@': join(project, 'src') } },
     build: {
+      license: { fileName: 'THIRD-PARTY-NOTICES.md' },
       outDir: join(root, 'dist', 'renderer'),
       emptyOutDir: true,
       rollupOptions: { input: join(project, 'src', 'renderer', 'station.html') },
