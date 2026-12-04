@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 
-export const BluetoothAddress = Schema.String.check(Schema.isPattern(/^[0-9a-f]{12}$/));
+export const BluetoothAddress = Schema.String.check(Schema.isPattern(/^[0-9a-f]{12}$/u));
 export const BluetoothDevice = Schema.Struct({
   address: BluetoothAddress,
   name: Schema.String.check(Schema.isMaxLength(120)),

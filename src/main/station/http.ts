@@ -5,13 +5,17 @@ import { Effect, ManagedRuntime, Option, PubSub, Schema } from 'effect';
 
 import { decodeStationCommand, type StationFailureCode } from '../../shared/stationContract';
 import { RoomCredential } from '../../shared/stationRooms';
+import { WifiRevealRequest } from '../../shared/stationWifi';
 import { boardQuery } from './boardApi';
+import { commandHttpStatus } from './commandReplies';
 import { contactQuery } from './contactHttp';
 import { StationFailure, stationIO } from './failure';
 import { incidentQuery } from './incidentApi';
 import { instrumentQuery } from './instrumentApi';
 import { mediaQuery } from './mediaApi';
 import { monitorQuery } from './monitorApi';
+import { stationOpenApi } from './openApi';
+import { lookupRoute } from './routeCatalog';
 import { Station } from './service';
 import type { StationEvent } from './storeTypes';
 
@@ -151,6 +155,14 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
   });
   const station = yield* Station;
   const path = url.pathname;
+  const endpoint = lookupRoute(req.method, path);
+  if (!endpoint)
+    return yield* new StationFailure({ code: 'not_found', message: 'unknown station route' });
+  if (endpoint.response === 'OpenApi') {
+    if (url.search) return yield* bad('openapi takes no parameters');
+    json(res, 200, stationOpenApi());
+    return;
+  }
   if (
     req.method === 'POST' &&
     ['/v1/rooms/credentials', '/v1/repeaters/credentials'].includes(path) &&
@@ -167,7 +179,25 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     yield* Effect.try({ try: () => query(url, []), catch: () => bad('invalid command path') });
     const command = yield* stationIO(() => body(req));
     const result = yield* station.command(command);
-    json(res, command.kind === 'chat.send' || command.kind === 'chat.retry' ? 202 : 200, result);
+    json(res, commandHttpStatus(command.kind), result);
+    return;
+  }
+  const wifi = /^\/v1\/radios\/([0-9a-f]{64})\/wifi-credential$/.exec(path);
+  if (req.method === 'POST' && wifi) {
+    if (req.socket.remoteAddress !== undefined)
+      return yield* new StationFailure({
+        code: 'denied',
+        message: 'requires the current user’s local station socket',
+      });
+    if (url.search) return yield* bad('wi-fi credential requests take no query parameters');
+    const { input } = yield* stationIO(() => jsonBody(req, 64));
+    if (
+      Option.isNone(
+        Schema.decodeUnknownOption(WifiRevealRequest)(input, { onExcessProperty: 'error' }),
+      )
+    )
+      return yield* bad('explicit confirmation is required');
+    json(res, 200, yield* station.settings.revealWifi(wifi[1]));
     return;
   }
   if (req.method !== 'GET')

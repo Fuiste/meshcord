@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 
-const id = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/));
-const radio = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
+const id = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/u));
+const radio = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u));
 const common = { command_id: id, radio_id: radio, incident_id: id };
 const note = Schema.NonEmptyString.check(Schema.isMaxLength(1000));
 export const IncidentCommand = Schema.Union([
@@ -33,10 +33,10 @@ export const IncidentRow = Schema.Struct({
   drill: Schema.Boolean,
   beacon: Schema.Boolean,
   status: Schema.Literals(['open', 'resolved']),
-  latitude: Schema.NullOr(Schema.Number),
-  longitude: Schema.NullOr(Schema.Number),
-  first_seen: Schema.Number,
-  last_seen: Schema.Number,
+  latitude: Schema.NullOr(Schema.Finite),
+  longitude: Schema.NullOr(Schema.Finite),
+  first_seen: Schema.Finite,
+  last_seen: Schema.Finite,
   revision: Schema.Int,
   reports: Schema.Int,
   heard_acks: Schema.Int,
@@ -51,7 +51,7 @@ export const IncidentTimeline = Schema.Struct({
   events: Schema.Array(
     Schema.Struct({
       seq: Schema.Int,
-      at: Schema.Number,
+      at: Schema.Finite,
       kind: Schema.String,
       detail: Schema.String,
       message_id: Schema.NullOr(Schema.String),

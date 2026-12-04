@@ -5,10 +5,12 @@ import { isChannelScope } from '../../shared/stationChannelScope';
 import type { StationCommand } from '../../shared/stationContract';
 import { boardUsage, planBoard } from './boardCli';
 import { directoryUsage, planDirectory } from './directoryCli';
+import { firmwareUsage } from './firmwareCli';
 import { identityUsage, planIdentity } from './identityCli';
 import { incidentUsage, planIncident } from './incidentCli';
 import { type MediaFilePlan, mediaUsage, planMedia } from './mediaCli';
 import { validProfileName } from './profile';
+import { planRadioAccess, radioAccessUsage } from './radioAccessCli';
 import { planRepeater, repeaterUsage } from './repeaterCli';
 import { planSchedule, type ScheduleFilePlan, scheduleUsage } from './scheduleCli';
 import { type KeyFilePlan, planSettings, settingsUsage } from './settingsCli';
@@ -65,6 +67,8 @@ type CommandPlan =
       report: ReturnType<typeof reportDraft>;
     }
   | { action: 'device-list' }
+  | { action: 'inspect-firmware'; file: string; bootloader: boolean }
+  | { action: 'export-wifi'; targetRadio: string; file: string }
   | KeyFilePlan
   | ScheduleFilePlan
   | { action: 'export-selection'; kind: 'waypoint' | 'incident'; id: string; file: string }
@@ -115,6 +119,9 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord room leave <public-key>             disconnect the room session
   meshcord room operation <id>                 inspect the room server's login or logout outcome
 ${repeaterUsage}
+${firmwareUsage}
+  meshcord settings export-wifi <new-private-file> --radio <full-key>
+${radioAccessUsage}
 ${identityUsage}
 ${settingsUsage}
 ${scheduleUsage}
@@ -191,7 +198,23 @@ export function planCli(args: string[], newId: () => string) {
   if (values.limit) params.set('limit', String(natural(values.limit, '--limit', 200)));
   const commandId = values['command-id'] ?? newId();
   const action = (): CommandPlan => {
+    if (area === 'settings' && verb === 'export-wifi') {
+      if (
+        positionals.length !== 3 ||
+        !positionals[2] ||
+        typeof values.radio !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(values.radio) ||
+        Object.keys(values).some((k) => !['radio', 'profile', 'json'].includes(k))
+      )
+        throw new CliUsageError('choose a new file in a private directory and one explicit radio');
+      return { action: 'export-wifi', targetRadio: values.radio, file: positionals[2] };
+    }
     if (!area || values.help || area === 'help') return { action: 'help' };
+    if (
+      (area === 'contacts' && verb === 'permission') ||
+      (area === 'settings' && verb === 'clear-wifi')
+    )
+      return planRadioAccess(positionals, values, commandId);
     if (area === 'settings' || area === 'channel')
       return planSettings(area, verb, positionals.slice(2), values, commandId);
     if (area === 'repeater') return planRepeater(verb, positionals.slice(2), values, commandId);
@@ -223,6 +246,18 @@ export function planCli(args: string[], newId: () => string) {
       return { action: verb === 'pack' ? 'map-pack' : 'map-clear-pack' };
     }
     if (area === 'incident') return planIncident(verb, positionals.slice(2), values, commandId);
+    if (area === 'firmware') {
+      if (
+        (verb !== 'inspect' && verb !== 'bootloader') ||
+        !argument ||
+        positionals.length !== 3 ||
+        Object.keys(values).some((k) => !['profile', 'json', 'help'].includes(k))
+      )
+        throw new CliUsageError(
+          'expected firmware inspect <release-file> or firmware bootloader <INFO_UF2.TXT>',
+        );
+      return { action: 'inspect-firmware', file: argument, bootloader: verb === 'bootloader' };
+    }
     if (area === 'identity') return planIdentity(verb, positionals.slice(2), values, commandId);
     if (area === 'media') return planMedia(verb, positionals.slice(2), values, commandId);
     if (area === 'board') return planBoard(verb, positionals.slice(2), values, commandId);

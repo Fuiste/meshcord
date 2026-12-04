@@ -23,10 +23,10 @@ export interface ProfileExport {
 }
 export const ProfileApply = Schema.Struct({
   kind: Schema.Literal('profile.apply'),
-  command_id: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/)),
+  command_id: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/u)),
   capture_id: Schema.String.check(
-    Schema.isPattern(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/),
+    Schema.isPattern(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u),
   ),
-  digest: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+  digest: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)),
 });
 export type ProfileApply = typeof ProfileApply.Type;
