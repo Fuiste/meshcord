@@ -227,11 +227,16 @@ export function createDesktopClient(
         await stationQuery(profilePath(profile), '/v1/serial-ports'),
       );
     },
-    async mediaList(profile: string, conversation: string, after?: string) {
+    async mediaList(profile: string, conversation: string, after?: string, sid?: number) {
+      if (sid !== undefined && (!Number.isInteger(sid) || sid < 0 || sid > 0xffffffff))
+        throw new Error('Invalid attachment session id');
       return Schema.decodeUnknownSync(MediaPage)(
         await stationQuery(
           profilePath(profile),
-          '/v1/media?conversation=' + token(conversation) + (after ? '&after=' + token(after) : ''),
+          '/v1/media?conversation=' +
+            token(conversation) +
+            (after ? '&after=' + token(after) : '') +
+            (sid === undefined ? '' : '&sid=' + String(sid)),
         ),
       );
     },
