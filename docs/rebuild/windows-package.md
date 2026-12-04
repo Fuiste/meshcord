@@ -4,6 +4,8 @@ the preview installs the electron desktop, the local station and its cli togethe
 
 ## build from this checkout
 
+the [windows packaging workflow](../../.github/workflows/station-windows.yaml) runs these checks on a clean runner. open a successful run for your commit and download its `meshcord-windows-x64` artifact. inside are the installer, the portable cli and `SHA256SUMS`. compare a downloaded file with its listed digest using `Get-FileHash -Algorithm SHA256`.
+
 use windows x64, node 24, the pnpm version in `package.json`, and a windows 10 or 11 sdk. the sdk compiles the included bluetooth adapter. the first package build downloads the pinned node runtime and verifies its sha256 against the release manifest.
 
 ```powershell
