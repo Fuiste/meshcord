@@ -26,17 +26,12 @@ export async function verifyStationMedia(
   radio.receiveChannel(
     1,
     'Lookout: ' +
-      envelopeText({
-        kind: 'voice',
-        sid: 104,
-        mode: 0,
-        packets: 1,
-        measure: 2,
-        caption: 'another clip',
-      }),
+      envelopeText({ kind: 'voice', sid: 104, mode: 0, packets: 1, measure: 2, caption: '' }),
     Math.floor(Date.now() / 1000),
   );
-  await expect(station.getByRole('button', { name: /another clip/ })).toBeVisible();
+  await expect(
+    station.getByRole('button', { name: 'voice clip · 2 s', exact: true }),
+  ).toBeVisible();
   await station.getByRole('button', { name: 'voice clip · 1 s' }).click();
   const panel = station.getByRole('region', { name: 'mediamesh attachments' });
   await expect(panel.getByRole('button', { name: 'fetch', exact: true })).toHaveCount(1);
