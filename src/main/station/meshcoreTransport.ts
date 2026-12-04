@@ -6,6 +6,9 @@ import { maxCompanionFrameLength } from './meshcoreFrames';
 export interface MeshcoreByteTransport {
   readonly stream: Duplex;
   readonly serial?: boolean;
+  /** GATT delivers one complete companion frame per notification. */
+  readonly packet?: boolean;
+  readonly openTimeoutMs?: number;
   open(onOpen: (error: Error | null) => void): void;
   close(): Promise<void>;
 }

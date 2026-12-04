@@ -1,7 +1,10 @@
+import { existsSync } from 'node:fs';
 import { copyFile, lstat, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import os from 'node:os';
+import { join } from 'node:path';
 
-import { ClassicLevel } from 'classic-level';
+import type * as LevelModule from 'classic-level';
 import { Effect } from 'effect';
 
 import { isMeshcordProfileStorageKey } from '../shared/meshcordProfile';
@@ -29,13 +32,21 @@ function decodeDomString(bytes: Buffer) {
   return null;
 }
 
-async function readSnapshot(source: string, scratch: string) {
+async function readSnapshot(source: string, scratch: string, acceptKey: (key: string) => boolean) {
   const before = await manifest(source);
   for (const [name] of before)
     await copyFile(joinUnderRoot(source, name), joinUnderRoot(scratch, name));
   if (JSON.stringify(before) !== JSON.stringify(await manifest(source))) {
     throw new Error('close mesh client cascadia before importing its profile');
   }
+  const resources = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  const staged = resources
+    ? join(resources, 'station', 'node_modules', 'classic-level')
+    : undefined;
+  const { ClassicLevel } =
+    staged && existsSync(join(staged, 'package.json'))
+      ? (createRequire(join(staged, 'package.json'))(staged) as typeof LevelModule)
+      : await import('classic-level');
   const database = new ClassicLevel<Buffer, Buffer>(scratch, {
     keyEncoding: 'buffer',
     valueEncoding: 'buffer',
@@ -49,7 +60,7 @@ async function readSnapshot(source: string, scratch: string) {
       const limit = Buffer.from('_' + origin + '\x01');
       for await (const [key, value] of database.iterator({ gte: prefix, lt: limit })) {
         const name = decodeDomString(key.subarray(prefix.length));
-        if (!name || !isMeshcordProfileStorageKey(name)) continue;
+        if (!name || !acceptKey(name)) continue;
         const decoded = decodeDomString(value);
         if (decoded === null) throw new Error('unreadable cascadia board or draft value');
         selected.set(name, decoded);
@@ -63,6 +74,8 @@ async function readSnapshot(source: string, scratch: string) {
 
 export const readMeshcordProfileStorage = Effect.fn('Profile.readLocalStorage')(function* (
   profile: string,
+  acceptKey: (key: string) => boolean = isMeshcordProfileStorageKey,
+  scratchRoot: string = os.tmpdir(),
 ) {
   const directory = joinUnderRoot(profile, 'Local Storage', 'leveldb');
   const present = yield* Effect.tryPromise(() =>
@@ -78,10 +91,10 @@ export const readMeshcordProfileStorage = Effect.fn('Profile.readLocalStorage')(
   if (!present.isDirectory())
     return yield* Effect.fail(new Error('invalid local storage directory'));
   return yield* Effect.acquireUseRelease(
-    Effect.tryPromise(() => mkdtemp(joinUnderRoot(os.tmpdir(), 'meshcord-profile-'))),
+    Effect.tryPromise(() => mkdtemp(joinUnderRoot(scratchRoot, 'meshcord-profile-'))),
     (scratch) =>
       Effect.tryPromise({
-        try: () => readSnapshot(directory, scratch),
+        try: () => readSnapshot(directory, scratch, acceptKey),
         catch: (cause) =>
           cause instanceof Error ? cause : new Error('unable to read cascadia local storage'),
       }),

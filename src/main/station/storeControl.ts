@@ -17,11 +17,16 @@ type Control = Extract<
       | 'contacts.refresh'
       | 'radio.add_tcp'
       | 'radio.add_serial'
+      | 'radio.add_ble'
+      | 'radio.pair_ble'
       | 'radio.connect'
       | 'radio.disconnect';
   }
 >;
-type Remote = Extract<Control, { kind: 'radio.connect' | 'radio.disconnect' | 'contacts.refresh' }>;
+type Remote = Extract<
+  Control,
+  { kind: 'radio.connect' | 'radio.disconnect' | 'radio.pair_ble' | 'contacts.refresh' }
+>;
 type Local = Exclude<Control, Remote>;
 
 export interface ControlEntry {
@@ -49,6 +54,9 @@ function payload(command: Control) {
       return JSON.stringify([command.kind, command.host, command.port]);
     case 'radio.add_serial':
       return JSON.stringify([command.kind, command.path]);
+    case 'radio.add_ble':
+    case 'radio.pair_ble':
+      return JSON.stringify([command.kind, command.address]);
     case 'radio.connect':
       return JSON.stringify([command.kind, command.device_id]);
     case 'radio.disconnect':
@@ -131,16 +139,23 @@ export function makeControlJournal({
       if (!reservation.created) return reservation;
       let entry: ControlEntry;
       try {
-        if ((command.kind === 'radio.add_tcp' || command.kind === 'radio.add_serial') && !deviceId)
+        if (
+          (command.kind === 'radio.add_tcp' ||
+            command.kind === 'radio.add_serial' ||
+            command.kind === 'radio.add_ble') &&
+          !deviceId
+        )
           throw new StationStoreError('invalid_input', 'A device id is required');
         const result =
           command.kind === 'chat.open_direct'
             ? openThread(command.radio_id, command.peer_key)
             : command.kind === 'chat.read'
               ? markRead(command.conversation_id, command.message_id, command.radio_id)
-              : command.kind === 'radio.add_serial'
-                ? register({ device_id: deviceId!, transport: 'serial', path: command.path })
-                : register({ device_id: deviceId!, host: command.host, port: command.port });
+              : command.kind === 'radio.add_ble'
+                ? register({ device_id: deviceId!, transport: 'ble', address: command.address })
+                : command.kind === 'radio.add_serial'
+                  ? register({ device_id: deviceId!, transport: 'serial', path: command.path })
+                  : register({ device_id: deviceId!, host: command.host, port: command.port });
         entry = { state: 'complete', result };
       } catch (error) {
         if (!(error instanceof StationStoreError)) throw error;

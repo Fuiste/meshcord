@@ -7,6 +7,7 @@ import { STATION_API_VERSION, type StationCommand } from '../../shared/stationCo
 import { makeBoards } from './boardService';
 import { asFailure, StationFailure, stationIO } from './failure';
 import { makeMediaCommands } from './mediaService';
+import { pairBluetooth, scanBluetooth } from './meshcoreBluetooth';
 import { validateMeshcoreTcpTarget } from './meshcoreLink';
 import { listMeshcoreSerialPorts } from './meshcoreSerial';
 import { makeOutbox } from './outbox';
@@ -47,10 +48,16 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
       case 'media.publish':
       case 'media.fetch':
         return yield* media(request);
+      case 'profile.apply': {
+        const result = yield* stationIO(() => store.applyProfile(request));
+        changed();
+        return result;
+      }
       case 'chat.send':
       case 'chat.retry':
         return yield* submit(request);
       case 'radio.add_serial':
+      case 'radio.add_ble':
       case 'radio.add_tcp':
       case 'chat.open_direct':
       case 'chat.read': {
@@ -70,6 +77,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
         changed();
         return entry.result;
       }
+      case 'radio.pair_ble':
       case 'radio.connect':
       case 'contacts.refresh':
       case 'radio.disconnect': {
@@ -82,6 +90,8 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
           });
         }
         const execute = Effect.gen(function* () {
+          if (request.kind === 'radio.pair_ble')
+            return yield* stationIO((signal) => pairBluetooth(request.address, signal));
           if (request.kind === 'contacts.refresh') return yield* radios.refresh(request.radio_id);
           if (request.kind === 'radio.disconnect') {
             yield* radios.disconnect(request.radio_id);
@@ -115,7 +125,10 @@ export const makeStation = Effect.fn('Station.initialize')(function* (store: Sta
       direct_confidentiality: 'unencrypted' as const,
     };
   });
-  return { store, wake, inventory, snapshot, command, serialPorts, mediaRoute };
+  const bluetooth = Effect.fn('Station.bluetooth')(function* () {
+    return yield* stationIO((signal) => scanBluetooth(signal));
+  });
+  return { store, wake, inventory, snapshot, command, serialPorts, mediaRoute, bluetooth };
 });
 
 export class Station extends Context.Service<

@@ -1,7 +1,9 @@
 import { Option, Schema } from 'effect';
 
 import { MediaFetch, MediaPublish } from './meshcordMedia/station';
+import { BluetoothAddress } from './stationBluetooth';
 import { BoardCommand } from './stationBoards';
+import { ProfileApply } from './stationMigration';
 
 /** Executable wire contract shared by the headless station, desktop and terminal. */
 export const STATION_API_VERSION = 1;
@@ -30,7 +32,10 @@ export type StationRetryCommand = typeof StationRetry.Type;
 export const StationCommand = Schema.Union([
   MediaPublish,
   MediaFetch,
+  Schema.Struct({ ...common, kind: Schema.Literal('radio.add_ble'), address: BluetoothAddress }),
+  Schema.Struct({ ...common, kind: Schema.Literal('radio.pair_ble'), address: BluetoothAddress }),
   BoardCommand,
+  ProfileApply,
   StationSend,
   StationRetry,
   Schema.Struct({ ...target, kind: Schema.Literal('chat.open_direct'), peer_key: radioKey }),

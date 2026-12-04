@@ -30,5 +30,5 @@ export function asFailure(cause: unknown): StationFailure {
   return new StationFailure({ code: 'internal', message: 'station operation failed' });
 }
 
-export const stationIO = <A>(work: () => Promise<A>) =>
+export const stationIO = <A>(work: (signal: AbortSignal) => Promise<A>) =>
   Effect.tryPromise({ try: work, catch: asFailure });
