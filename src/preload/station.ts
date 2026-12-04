@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('station', {
     ipcRenderer.invoke('station:broadcast-targets', profile, radio, after),
   scheduleHistory: (profile, slot) =>
     ipcRenderer.invoke('station:broadcast-history', profile, slot),
+  friends: (profile, radio, after) => ipcRenderer.invoke('station:friends', profile, radio, after),
+  team: (profile, roster, after) => ipcRenderer.invoke('station:team', profile, roster, after),
   open: (profile) => ipcRenderer.invoke('station:open', profile),
   ports: (profile) => ipcRenderer.invoke('station:ports', profile),
   study: (profile, radio, span, before) =>

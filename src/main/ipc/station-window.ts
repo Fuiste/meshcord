@@ -182,6 +182,14 @@ export function registerStationWindow() {
     guard(event);
     return client.scheduleHistory(profile, slot);
   });
+  ipcMain.handle('station:friends', (event, profile: string, radio: string, after?: string) => {
+    guard(event);
+    return client.friends(profile, radio, after);
+  });
+  ipcMain.handle('station:team', (event, profile: string, roster: boolean, after?: number) => {
+    guard(event);
+    return client.team(profile, roster, after);
+  });
   ipcMain.handle('station:command', (event, profile: string, command: unknown) => {
     guard(event);
     return client.command(profile, command);

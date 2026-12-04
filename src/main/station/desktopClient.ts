@@ -24,6 +24,7 @@ import {
 } from '../../shared/stationInstruments';
 import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
 import { desktopBoards } from './desktopBoards';
+import { desktopDirectory } from './desktopDirectory';
 import { desktopSchedules } from './desktopSchedules';
 import { stationDirectory, validProfileName } from './profile';
 
@@ -122,6 +123,7 @@ export function createDesktopClient(
       return result;
     },
     ...desktopBoards(profilePath),
+    ...desktopDirectory(profilePath),
     ...desktopSchedules(profilePath),
     snapshot: getSnapshot,
     async conversation(profile: string, id: string) {
