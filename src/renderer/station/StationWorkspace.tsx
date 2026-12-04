@@ -16,6 +16,7 @@ import { StationDevices } from './StationDevices';
 import { StationIncidents } from './StationIncidents';
 import { StationMonitor } from './StationMonitor';
 import { StationNetwork } from './StationNetwork';
+import { StationRooms } from './StationRooms';
 import { StationSchedules } from './StationSchedules';
 
 const destinations = [
@@ -28,6 +29,7 @@ const destinations = [
   'profile',
   'broadcasts',
   'monitor',
+  'rooms',
   'incidents',
 ] as const;
 type Destination = (typeof destinations)[number];
@@ -329,6 +331,14 @@ function StationSession({
           run={run}
           disabled={busy || !!connection}
           openChat={openConversation}
+        />
+      ) : page === 'rooms' ? (
+        <StationRooms
+          api={api}
+          profile={profile}
+          snapshot={snapshot}
+          radioId={chosen?.radio_id}
+          openThread={openConversation}
         />
       ) : page === 'monitor' ? (
         <StationMonitor api={api} profile={profile} snapshot={snapshot} />

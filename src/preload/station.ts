@@ -3,6 +3,11 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { StationDesktopApi } from '../shared/stationDesktop';
 
 contextBridge.exposeInMainWorld('station', {
+  roomHosts: (profile, radio, after) => ipcRenderer.invoke('station:rooms', profile, radio, after),
+  roomOperation: (profile, id) => ipcRenderer.invoke('station:room-operation', profile, id),
+  roomAction: (profile, command, password) =>
+    ipcRenderer.invoke('station:room-action', profile, command, password),
+
   incidents: (profile, radio, closed, before) =>
     ipcRenderer.invoke('station:incidents', profile, radio, closed, before),
   incident: (profile, radio, id, before) =>

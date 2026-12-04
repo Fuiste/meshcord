@@ -10,6 +10,7 @@ import type { InterchangeApi } from './stationInterchange';
 import type { MapPackApi } from './stationMapPack';
 import type { MonitorDesktopApi } from './stationPackets';
 import type { DesktopProfileApi } from './stationProfileDesktop';
+import type { RoomDesktopApi } from './stationRoomDesktop';
 
 const nullable = Schema.NullOr(Schema.String);
 export const StationConversationRow = Schema.Struct({
@@ -119,6 +120,7 @@ export interface StationDesktopApi
   extends
     MonitorDesktopApi,
     DirectoryDesktop,
+    RoomDesktopApi,
     IncidentDesktopApi,
     InterchangeApi,
     MapPackApi,
