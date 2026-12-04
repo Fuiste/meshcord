@@ -1,8 +1,41 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
-import type { StationDesktopApi } from '../shared/stationDesktop';
+import type { StationDesktopApi, StationSearchHit } from '../shared/stationDesktop';
 
 contextBridge.exposeInMainWorld('station', {
+  notify: (profile, conversation, message, contents) =>
+    ipcRenderer.invoke('station:notify', profile, conversation, message, contents),
+  clearNotifications: (profile, conversation) =>
+    ipcRenderer.invoke('station:clear-notifications', profile, conversation),
+  onNotificationOpen: (handler) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      profile: string,
+      hit: StationSearchHit,
+    ) => {
+      handler(profile, hit);
+    };
+    ipcRenderer.on('station:notification-target', listener);
+    return () => {
+      ipcRenderer.off('station:notification-target', listener);
+    };
+  },
+
+  roomHosts: (profile, radio, after) => ipcRenderer.invoke('station:rooms', profile, radio, after),
+  roomOperation: (profile, id) => ipcRenderer.invoke('station:room-operation', profile, id),
+  roomAction: (profile, command, password) =>
+    ipcRenderer.invoke('station:room-action', profile, command, password),
+
+  incidents: (profile, radio, closed, before) =>
+    ipcRenderer.invoke('station:incidents', profile, radio, closed, before),
+  incident: (profile, radio, id, before) =>
+    ipcRenderer.invoke('station:incident', profile, radio, id, before),
+  repeaterRole: (profile, radio, peer) =>
+    ipcRenderer.invoke('station:repeater-role', profile, radio, peer),
+  repeaterAction: (profile, command, password) =>
+    ipcRenderer.invoke('station:repeater-action', profile, command, password),
+  repeaterOperation: (profile, id) => ipcRenderer.invoke('station:repeater-operation', profile, id),
+
   bluetooth: (profile) => ipcRenderer.invoke('station:bluetooth', profile),
   radioSettings: (profile, radio) => ipcRenderer.invoke('station:radio-settings', profile, radio),
   deviceSetting: (profile, radio, key) =>
