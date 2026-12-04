@@ -1,12 +1,13 @@
 import './stationNetwork.css';
 
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import type { DesktopContact, MapBounds, StationContactPage } from '../../shared/stationContacts';
 import type { StationDesktopApi, StationDesktopSnapshot } from '../../shared/stationDesktop';
+import { ExportSelectionButton } from './ExportSelectionButton';
+import { StationMapDetail } from './StationMapDetail';
 import { StationPeople } from './StationPeople';
 
-const MapPlot = lazy(() => import('./StationMapPlot'));
 const peerTypes: Record<number, string> = {
   0: 'unknown',
   1: 'companion',
@@ -129,6 +130,17 @@ export function StationNetwork({
           radio={active}
           revision={snapshot.directory_revision ?? null}
         />
+      ) : mode === 'map' ? (
+        <StationMapDetail
+          api={api}
+          profile={profile}
+          contacts={[]}
+          extent={null}
+          selected={undefined}
+          onBounds={() => {}}
+          onSelect={() => {}}
+          fitVersion={0}
+        />
       ) : (
         <p className="station-net-empty">connect a radio to import its contact directory.</p>
       )}
@@ -215,7 +227,7 @@ function Directory({
       setTokens([]);
       setRefresh((n) => n + 1);
     } catch (error) {
-      // catch-no-log-ok the directory displays the failed action inline.
+      // catch-no-log-ok the network workspace renders the failure inline.
       setFailure(fail(error));
     } finally {
       setRefreshing(false);
@@ -239,7 +251,7 @@ function Directory({
       if (!id) throw new Error('contact was removed before the conversation opened');
       onOpenConversation(id);
     } catch (error) {
-      // catch-no-log-ok the directory displays the failed action inline.
+      // catch-no-log-ok the network workspace renders the failure inline.
       setFailure(fail(error));
     } finally {
       setOpening(false);
@@ -293,19 +305,16 @@ function Directory({
         </p>
       )}
       {map && (
-        <div className="station-map-frame">
-          <Suspense fallback={<p className="station-net-empty">loading offline map…</p>}>
-            <MapPlot
-              contacts={page?.contacts ?? []}
-              extent={page?.extent ?? null}
-              selected={selected}
-              onBounds={onBounds}
-              onSelect={setSelected}
-              fitVersion={fit}
-            />
-          </Suspense>
-          <p className="station-map-credit">offline coastline · natural earth 1:50m</p>
-        </div>
+        <StationMapDetail
+          api={api}
+          profile={profile}
+          contacts={page?.contacts ?? []}
+          extent={page?.extent ?? null}
+          selected={selected}
+          onBounds={onBounds}
+          onSelect={setSelected}
+          fitVersion={fit}
+        />
       )}
       <div className="station-net-list" aria-busy={loading}>
         <table>
@@ -411,6 +420,14 @@ function Directory({
             <dt>last advert</dt>
             <dd>{when(selected.last_advert_seconds)}</dd>
           </dl>
+          {selected.latitude !== null && selected.longitude !== null && (
+            <ExportSelectionButton
+              key={selected.public_key}
+              api={api}
+              profile={profile}
+              target={{ kind: 'waypoint', radio, id: selected.public_key }}
+            />
+          )}
         </section>
       )}
     </>

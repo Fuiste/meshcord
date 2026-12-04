@@ -157,6 +157,19 @@
   margin-bottom: 0.7rem;
   background: var(--panel);
 }
+.station-map-pack {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  padding: 0.4rem 0.6rem;
+  background: var(--panel);
+}
+.station-map-pack label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
 .station-map-frame .station-map-canvas {
   height: clamp(16rem, 38vh, 26rem);
   width: 100%;

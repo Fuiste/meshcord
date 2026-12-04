@@ -1,11 +1,16 @@
 import { join } from 'node:path';
 
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { Schema } from 'effect';
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 
 import type { BoardSection } from '../../shared/stationBoardDesktop';
 import type { WindowSpan } from '../../shared/stationInstruments';
+import { ExportSelection } from '../../shared/stationInterchange';
 import { createDesktopClient, stationLauncher } from '../station/desktopClient';
+import { selectionFile, writeSelection } from '../station/interchange';
+import { stationDirectory } from '../station/profile';
 import { assertIpcSender } from '../validate-ipc-sender';
+import { registerMapPack } from './station-map-pack';
 import { registerStationTransfers } from './station-profile-transfer';
 
 /** Only the isolated station window can operate this bridge. No HTTP paths or credentials cross it. */
@@ -115,6 +120,26 @@ export function registerStationWindow() {
     },
   );
   registerStationTransfers(guard);
+  registerMapPack(guard);
+  ipcMain.handle('station:export-selection', async (event, profile: string, input: unknown) => {
+    guard(event);
+    const parent = BrowserWindow.fromWebContents(event.sender);
+    if (!parent) throw new Error('station window closed');
+    const target = Schema.decodeUnknownSync(ExportSelection)(input, { onExcessProperty: 'error' });
+    const contents = await selectionFile(stationDirectory(profile), target);
+    const waypoint = target.kind === 'waypoint',
+      extension = waypoint ? 'gpx' : 'json';
+    const result = await dialog.showSaveDialog(parent, {
+      title: waypoint ? 'save selected waypoint' : 'save incident report',
+      defaultPath: (waypoint ? 'waypoint' : 'incident') + '.' + extension,
+      filters: [
+        { name: waypoint ? 'gps exchange waypoint' : 'incident report', extensions: [extension] },
+      ],
+    });
+    if (result.canceled || !result.filePath) return null;
+    return writeSelection(result.filePath, contents);
+  });
+
   ipcMain.handle(
     'station:media-list',
     (event, profile: string, conversation: string, after?: string) => {
