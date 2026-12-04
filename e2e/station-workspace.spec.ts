@@ -16,6 +16,7 @@ import {
   repoRoot,
 } from './electronApp';
 import { startMeshcoreRadio } from './fixtures/meshcore-radio';
+import { verifyReportDraft } from './fixtures/station-report-draft';
 
 test('station desktop and cli share radio ownership, chat and read marks', async () => {
   test.setTimeout(120000);
@@ -103,6 +104,7 @@ test('station desktop and cli share radio ownership, chat and read marks', async
     await expect(station.getByRole('textbox', { name: 'message Alpha' })).toHaveValue(
       'meet at the trailhead',
     );
+    await verifyReportDraft(station, radio, command);
     for (const strength of [-102, -93, -101, -88, -96, -84]) {
       radio.pushRxLog(Buffer.from([0x15, 0]), -2, strength);
       await new Promise((resolve) => setTimeout(resolve, 65));
