@@ -5,6 +5,7 @@ import {
   collectChangedPathsForCheck,
   runCheckChanged,
   runEslintOnChangedFiles,
+  runVitestRelatedOnChangedFiles,
   spawnExitCode,
 } from './prepush-check.mjs';
 
@@ -60,6 +61,23 @@ describe('prepush-check', () => {
     });
     expect(code).toBe(2);
     expect(spawnSyncFn).toHaveBeenCalled();
+  });
+
+  it('starts fixture tests outside the pushing repository environment', () => {
+    vi.stubEnv('GIT_DIR', 'fixture-caller.git');
+    vi.stubEnv('GIT_INDEX_FILE', 'fixture-caller.index');
+    const spawn = vi.fn(() => ({ status: 0 }));
+    try {
+      expect(
+        runVitestRelatedOnChangedFiles(['scripts/release.test.mjs'], { spawnSyncFn: spawn }),
+      ).toBe(0);
+      expect(spawn).toHaveBeenCalledOnce();
+      const env = spawn.mock.calls[0][2].env;
+      expect(env.GIT_DIR).toBeUndefined();
+      expect(env.GIT_INDEX_FILE).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('runCheckChanged stops after eslint failure without running typecheck', () => {
