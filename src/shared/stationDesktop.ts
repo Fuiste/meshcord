@@ -79,7 +79,9 @@ export const StationDesktopHistory = Schema.Struct({
   next: nullable,
 });
 export type StationDesktopHistory = typeof StationDesktopHistory.Type;
-export interface StationDesktopApi {
+import type { BoardDesktopApi } from './stationBoardDesktop';
+
+export interface StationDesktopApi extends BoardDesktopApi {
   conversation(profile: string, id: string): Promise<typeof StationConversationRow.Type>;
   contacts(profile: string, radio: string, query: StationContactQuery): Promise<StationContactPage>;
   open(profile: string): Promise<StationDesktopSnapshot>;

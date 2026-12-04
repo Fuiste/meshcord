@@ -20,6 +20,7 @@ import {
   type WindowSpan,
 } from '../../shared/stationInstruments';
 import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
+import { desktopBoards } from './desktopBoards';
 import { stationDirectory, validProfileName } from './profile';
 
 const snapshotDecoder = Schema.decodeUnknownSync(StationDesktopSnapshot);
@@ -111,6 +112,7 @@ export function createDesktopClient(
       opening = result;
       return result;
     },
+    ...desktopBoards(profilePath),
     snapshot: getSnapshot,
     async conversation(profile: string, id: string) {
       if (typeof id !== 'string' || !/^[\w.:-]{1,128}$/.test(id))

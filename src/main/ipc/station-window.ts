@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 
+import type { BoardSection } from '../../shared/stationBoardDesktop';
 import type { WindowSpan } from '../../shared/stationInstruments';
 import { createDesktopClient, stationLauncher } from '../station/desktopClient';
 import { assertIpcSender } from '../validate-ipc-sender';
@@ -85,6 +86,32 @@ export function registerStationWindow(mainWindow: () => BrowserWindow | null) {
     guard(event);
     return client.conversation(profile, id);
   });
+  ipcMain.handle('station:board-hosts', (event, profile: string, radio: string) => {
+    guard(event);
+    return client.boardHosts(profile, radio);
+  });
+  ipcMain.handle(
+    'station:board-page',
+    (
+      event,
+      profile: string,
+      radio: string,
+      host: string,
+      section: BoardSection,
+      offset: number,
+      entry?: string,
+    ) => {
+      guard(event);
+      return client.boardPage(profile, radio, host, section, offset, entry);
+    },
+  );
+  ipcMain.handle(
+    'station:board-activity',
+    (event, profile: string, radio: string, host: string) => {
+      guard(event);
+      return client.boardActivity(profile, radio, host);
+    },
+  );
   ipcMain.handle('station:open', (event, profile: string) => {
     guard(event);
     return client.open(profile);

@@ -4,6 +4,7 @@ import type { StationCommand } from '../../shared/stationContract';
 import type { StationDesktopApi, StationDesktopSnapshot } from '../../shared/stationDesktop';
 import { AppearanceControl } from './AppearanceControl';
 import { ReceiverStudy } from './ReceiverStudy';
+import { StationBoards } from './StationBoards';
 import { StationChat } from './StationChat';
 import { StationDevices } from './StationDevices';
 import { StationNetwork } from './StationNetwork';
@@ -132,7 +133,7 @@ function StationSession({
   const [selected, setSelected] = useState<string | null>(
     initial.conversations[0]?.conversation_id ?? null,
   );
-  const [page, setPage] = useState<'chat' | 'radios' | 'spectrum' | 'network' | 'map'>(
+  const [page, setPage] = useState<'chat' | 'radios' | 'spectrum' | 'network' | 'map' | 'boards'>(
     initial.conversations.length ? 'chat' : 'radios',
   );
   const [filter, setFilter] = useState('');
@@ -237,7 +238,7 @@ function StationSession({
           >
             chat
           </button>
-          {(['network', 'map'] as const).map((item) => (
+          {(['boards', 'network', 'map'] as const).map((item) => (
             <button
               key={item}
               aria-current={page === item ? 'page' : undefined}
@@ -299,6 +300,15 @@ function StationSession({
             setDetail(true);
             setPage('chat');
           }}
+        />
+      ) : page === 'boards' ? (
+        <StationBoards
+          api={api}
+          profile={profile}
+          snapshot={snapshot}
+          radioId={chosen?.radio_id}
+          run={run}
+          disabled={busy || !!connection}
         />
       ) : page === 'spectrum' ? (
         <ReceiverStudy profile={profile} snapshot={snapshot} api={api} />

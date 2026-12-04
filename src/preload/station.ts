@@ -4,6 +4,11 @@ import type { StationDesktopApi } from '../shared/stationDesktop';
 
 contextBridge.exposeInMainWorld('station', {
   conversation: (profile, id) => ipcRenderer.invoke('station:conversation', profile, id),
+  boardHosts: (profile, radio) => ipcRenderer.invoke('station:board-hosts', profile, radio),
+  boardPage: (profile, radio, host, section, offset, entry) =>
+    ipcRenderer.invoke('station:board-page', profile, radio, host, section, offset, entry),
+  boardActivity: (profile, radio, host) =>
+    ipcRenderer.invoke('station:board-activity', profile, radio, host),
   contacts: (profile, radio, query) =>
     ipcRenderer.invoke('station:contacts', profile, radio, query),
   open: (profile) => ipcRenderer.invoke('station:open', profile),
