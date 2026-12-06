@@ -3,6 +3,7 @@ import { DatabaseSync, type StatementSync } from 'node:sqlite';
 
 import type { RepeaterCommand } from '../../shared/stationRepeater';
 import { MS_PER_MINUTE } from '../../shared/timeConstants';
+import { advertForContact, saveContactReadback } from './advertStore';
 import { makeBoardStore } from './boardStore';
 import { makeChannelEvidence } from './channelEvidence';
 import { makeContactStore } from './contactStore';
@@ -13,6 +14,7 @@ import { identityStore } from './identityStore';
 import { incidentBook } from './incidentBook';
 import { makeInstrumentStore } from './instrumentStore';
 import { makeMediaStore } from './mediaStore';
+import type { MeshcoreStationContact } from './meshcoreContacts';
 import { type AirReading, messageAir } from './messageAir';
 import { rememberReception } from './messageReception';
 import { nodePaths } from './nodePaths';
@@ -146,7 +148,15 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
   try {
     initializeStore(db, randomUUID());
     generation = String(sql("SELECT value FROM metadata WHERE key='generation'").get()?.value);
-    instruments = makeInstrumentStore({ sql, transaction, now, generation });
+    instruments = makeInstrumentStore({
+      sql,
+      transaction,
+      now,
+      generation,
+      directoryChanged: (radio, peer) => {
+        change('directory.updated', radio, null, peer);
+      },
+    });
     transaction(() => {
       instruments.recover();
       if (!sql("SELECT 1 FROM metadata WHERE key='incidents_indexed'").get()) {
@@ -1255,6 +1265,14 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     },
     getConversation: channel,
     contact: directory.contact,
+    contactAdvert: (radio: string, peer: string) =>
+      directory.contact(radio, peer).active ? null : advertForContact(sql, now(), radio, peer),
+    saveContactReadback: (radio: string, peer: string, row: MeshcoreStationContact) => {
+      transaction(() => {
+        saveContactReadback(sql, radio, peer, row, now());
+        change('directory.updated', radio, null, peer);
+      });
+    },
     contacts: directory.contacts,
     reconcileContacts: directory.reconcileContacts,
     drainDirect: directory.drainDirect,

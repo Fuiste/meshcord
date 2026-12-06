@@ -56,8 +56,13 @@ export const contactQuery = Effect.fn('Station.contactQuery')(function* (url: UR
     inventory = params.get('inventory');
   if (type !== null && (!/^\d{1,3}$/.test(type) || Number(type) > 255))
     return yield* invalid('contact type must be an integer from 0 to 255');
-  if (inventory !== null && inventory !== 'radio' && inventory !== 'archive')
-    return yield* invalid('inventory must be radio or archive');
+  if (
+    inventory !== null &&
+    inventory !== 'radio' &&
+    inventory !== 'archive' &&
+    inventory !== 'heard'
+  )
+    return yield* invalid('inventory must be radio, archive or heard');
   return yield* stationIO(() =>
     station.store.contacts(id, {
       limit,

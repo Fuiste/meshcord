@@ -27,7 +27,7 @@ export interface ContactPage {
   search?: string;
   located?: boolean;
   type?: number;
-  inventory?: 'radio' | 'archive';
+  inventory?: 'radio' | 'archive' | 'heard';
   bounds?: readonly [number, number, number, number];
 }
 export interface StationContact {
@@ -43,6 +43,8 @@ export interface StationContact {
   updated_at: number;
   active: boolean;
   favorite: boolean;
+  saveable_advert?: boolean;
+  heard_advert?: boolean;
   conversation_id: string | null;
 }
 interface Dependencies {
@@ -66,10 +68,19 @@ const keyPattern = /^[a-f0-9]{64}$/;
 const columns = `SELECT c.radio_id,c.public_key,c.name,c.type,c.flags,c.latitude,c.longitude,
   coalesce(c.last_advert,0) AS last_advert_seconds,c.modified_seconds,c.updated_at,c.active,d.conversation_id,
   EXISTS(SELECT 1 FROM friend f WHERE f.radio_id=c.radio_id AND f.peer_key=c.public_key) AS favorite
-  FROM contact c LEFT JOIN conversation d ON d.radio_id=c.radio_id AND d.peer_key=c.public_key`;
-function contactRow(row: Record<string, unknown>) {
+  ,a.observed AS advert_observed, c.sync_token='heard' AS heard_advert
+  FROM contact c LEFT JOIN conversation d ON d.radio_id=c.radio_id AND d.peer_key=c.public_key
+  LEFT JOIN heard_advert a ON a.radio_id=c.radio_id AND a.peer_key=c.public_key AND a.conflict=0`;
+function contactRow(row: Record<string, unknown>, now: number) {
+  const { advert_observed, heard_advert, ...fields } = row;
   return {
-    ...row,
+    ...fields,
+    ...(heard_advert === 1 ? { heard_advert: true } : {}),
+    ...(row.active !== 1 &&
+    typeof advert_observed === 'number' &&
+    advert_observed >= now - advertWindow
+      ? { saveable_advert: true }
+      : {}),
     active: row.active === 1,
     favorite: row.favorite === 1,
   } as unknown as StationContact;
@@ -87,7 +98,7 @@ export function makeContactStore({
   function contact(radio: string, key: string) {
     const row = sql(columns + ' WHERE c.radio_id=? AND c.public_key=?').get(radio, key);
     if (!row) throw new StationStoreError('not_found', 'Unknown contact for this radio');
-    return contactRow(row);
+    return contactRow(row, now());
   }
 
   function contacts(radio: string, opts: ContactPage = {}) {
@@ -102,7 +113,7 @@ export function makeContactStore({
       (!Number.isInteger(opts.type) || opts.type < 0 || opts.type > 255)
     )
       throw new StationStoreError('invalid_input', 'Invalid contact type');
-    if (opts.inventory !== undefined && opts.inventory !== 'radio' && opts.inventory !== 'archive')
+    if (opts.inventory !== undefined && !['radio', 'archive', 'heard'].includes(opts.inventory))
       throw new StationStoreError('invalid_input', 'Invalid contact inventory filter');
     const bounds = opts.bounds;
     if (
@@ -139,6 +150,8 @@ export function makeContactStore({
       ` +
       (opts.type !== undefined ? ' AND c.type=?' : '') +
       (opts.inventory !== undefined ? ' AND c.active=?' : '') +
+      (opts.inventory === 'heard' ? " AND c.sync_token='heard'" : '') +
+      (opts.inventory === 'archive' ? " AND c.sync_token<>'heard'" : '') +
       (bounds
         ? ' AND c.latitude BETWEEN ? AND ? AND ' +
           (bounds[0] <= bounds[2]
@@ -158,7 +171,8 @@ export function makeContactStore({
       ...(bounds ? [bounds[1], bounds[3], bounds[0], bounds[2]] : []),
       limit + 1,
     );
-    const items = rows.slice(0, limit).map(contactRow);
+    const at = now();
+    const items = rows.slice(0, limit).map((row) => contactRow(row, at));
     const meta = sql('SELECT value FROM metadata WHERE key=?').get('contact-summary:' + radio);
     const stats = meta
       ? (JSON.parse(String(meta.value)) as Record<string, number | null>)
@@ -218,7 +232,7 @@ export function makeContactStore({
     const hits = sql(
       columns + ' WHERE c.radio_id=? AND substr(c.public_key,1,12)=? AND c.active=1 LIMIT 2',
     ).all(radio, prefix);
-    return hits.length === 1 ? contactRow(hits[0]) : null;
+    return hits.length === 1 ? contactRow(hits[0], now()) : null;
   }
 
   function deliver(
@@ -403,3 +417,4 @@ export function makeContactStore({
     openDirect: (radio: string, key: string) => transaction(() => openThread(radio, key)),
   };
 }
+import { advertWindow } from './advertStore';

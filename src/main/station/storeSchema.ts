@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 
+import { advertSchema, backfillAdverts } from './advertStore';
 import { restoreRetainedReadings } from './archiveReception';
 import { bleDeviceSchema } from './bleDeviceSchema';
 import { boardSchema } from './boardSchema';
@@ -84,7 +85,7 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  const latestVersion = 27;
+  const latestVersion = 28;
   if (schema?.user_version === latestVersion) return;
   if (
     !schema ||
@@ -195,6 +196,10 @@ export function initializeStore(db: DatabaseSync, generation: string) {
         db.exec('ALTER TABLE control ADD COLUMN requested_at INTEGER;');
       db.exec(nodeSchema);
       backfillNodeReceipts((query) => db.prepare(query));
+    }
+    if (schema.user_version < 28) {
+      db.exec(advertSchema);
+      backfillAdverts((query) => db.prepare(query), Date.now());
     }
     db.exec('COMMIT');
   } catch (error) {
