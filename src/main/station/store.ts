@@ -1201,7 +1201,13 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       const row = sql(
         'SELECT state,result,code,message,payload FROM control WHERE command_id=?',
       ).get(id);
-      if (!row || !String(row.payload).startsWith('["repeater.'))
+      if (
+        !row ||
+        !(
+          String(row.payload).startsWith('["repeater.') ||
+          String(row.payload).startsWith('["node.telemetry",')
+        )
+      )
         throw new StationStoreError('not_found', 'Unknown repeater operation');
       return {
         operation_id: id,

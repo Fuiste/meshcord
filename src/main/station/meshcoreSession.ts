@@ -221,7 +221,7 @@ export async function connectMeshcoreTransport(
     const role = rooms.role(key);
     return role === 'readwrite' || role === 'admin';
   };
-  const repeaters = repeaterLink(link, exclusive, (key) => rooms.role(key, 2));
+  const repeaters = repeaterLink(link, exclusive, (key) => rooms.role(key, 2), rooms.invalidate);
   let ownerId = '';
   const rotation = channelRotation(
     link,

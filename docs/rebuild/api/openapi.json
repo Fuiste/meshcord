@@ -302,6 +302,26 @@
             "status": 200,
             "schema": { "$ref": "#/components/schemas/HostReceipt" }
           },
+          "node.telemetry": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/HostReceipt" }
+          },
+          "repeater.advert": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/HostReceipt" }
+          },
+          "repeater.sync_clock": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/HostReceipt" }
+          },
+          "repeater.reboot": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/HostReceipt" }
+          },
+          "repeater.access_list": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/HostReceipt" }
+          },
           "repeater.logout": {
             "status": 200,
             "schema": { "$ref": "#/components/schemas/HostReceipt" }
@@ -2471,7 +2491,12 @@
                   "repeater.telemetry",
                   "repeater.regions",
                   "repeater.discover",
-                  "repeater.trace"
+                  "repeater.trace",
+                  "node.telemetry",
+                  "repeater.advert",
+                  "repeater.sync_clock",
+                  "repeater.reboot",
+                  "repeater.access_list"
                 ]
               }
             },

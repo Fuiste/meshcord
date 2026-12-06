@@ -223,6 +223,24 @@ export function planCli(args: string[], newId: () => string) {
       return planRadioAccess(positionals, values, commandId);
     if (area === 'settings' || area === 'channel')
       return planSettings(area, verb, positionals.slice(2), values, commandId);
+    if (area === 'contacts' && verb === 'telemetry') {
+      if (
+        positionals.length !== 3 ||
+        !/^[a-f0-9]{64}$/.test(argument) ||
+        Object.keys(values).some((key) => !['radio', 'profile', 'json', 'command-id'].includes(key))
+      )
+        throw new CliUsageError('select one contact by full public key');
+      return {
+        action: 'mutate' as const,
+        needsRadio: true,
+        command: (radio_id: string) => ({
+          kind: 'node.telemetry' as const,
+          radio_id,
+          peer_key: argument,
+          command_id: commandId,
+        }),
+      };
+    }
     if (area === 'repeater') return planRepeater(verb, positionals.slice(2), values, commandId);
     if (area === 'node') return planNode(verb, positionals.slice(2), values, commandId);
     if (area === 'schedule') return planSchedule(verb, positionals.slice(2), values, commandId);

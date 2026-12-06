@@ -106,6 +106,11 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
       case 'channel.configure':
         return yield* settings.apply(request);
       case 'repeater.login':
+      case 'node.telemetry':
+      case 'repeater.advert':
+      case 'repeater.sync_clock':
+      case 'repeater.reboot':
+      case 'repeater.access_list':
       case 'repeater.logout':
       case 'repeater.get':
       case 'repeater.set':

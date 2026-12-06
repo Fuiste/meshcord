@@ -19,6 +19,7 @@ export async function startMeshcoreRadio(selfId = 171) {
     supportsWifiRead = true;
   let wifiClears = 0;
   const repeaterKeys = new Set<string>();
+  const sensorKeys = new Set<string>();
   const repeaterPath = new Map<string, number>();
   let becomeRepeaterAfterLookup: string | null = null;
   const remoteSettings = new Map<string, string>([
@@ -214,7 +215,7 @@ export async function startMeshcoreRadio(selfId = 171) {
                 Buffer.from([3]),
                 key,
                 Buffer.from([
-                  room ? 3 : repeaterKeys.has(id) ? 2 : 1,
+                  room ? 3 : repeaterKeys.has(id) ? 2 : sensorKeys.has(id) ? 4 : 1,
                   peerFlags.get(id) ?? 0,
                   repeaterPath.get(id) ?? 0,
                 ]),
@@ -316,7 +317,11 @@ export async function startMeshcoreRadio(selfId = 171) {
               Buffer.concat([
                 Buffer.from([3]),
                 Buffer.from(id, 'hex'),
-                Buffer.from([repeaterKeys.has(id) ? 2 : 1, peerFlags.get(id) ?? 0, 0]),
+                Buffer.from([
+                  repeaterKeys.has(id) ? 2 : sensorKeys.has(id) ? 4 : 1,
+                  peerFlags.get(id) ?? 0,
+                  0,
+                ]),
                 Buffer.alloc(64),
                 text(name, 32),
                 u32(Math.floor(Date.now() / 1000)),
@@ -381,13 +386,18 @@ export async function startMeshcoreRadio(selfId = 171) {
             const tag = command.toString('utf8', 13, 16),
               cmd = command.toString('utf8', 16);
             const [verb, field, ...words] = cmd.split(' ');
-            const answer =
-              verb === 'set' && remoteSettings.has(field)
-                ? (remoteSettings.set(field, words.join(' ')), 'OK')
-                : remoteSettings.has(field ?? verb)
-                  ? '> ' + (remoteSettings.get(field ?? verb) ?? '')
-                  : 'Unknown command';
             send(Buffer.concat([Buffer.from([6, 0]), u32(0), u32(1000)]));
+            if (verb === 'reboot') break;
+            const answer =
+              cmd === 'advert.zerohop'
+                ? 'OK - zerohop advert sent'
+                : cmd === 'clock sync'
+                  ? 'OK - clock set'
+                  : verb === 'set' && remoteSettings.has(field)
+                    ? (remoteSettings.set(field, words.join(' ')), 'OK')
+                    : remoteSettings.has(field ?? verb)
+                      ? '> ' + (remoteSettings.get(field ?? verb) ?? '')
+                      : 'Unknown command';
             send(
               Buffer.concat([
                 Buffer.from([7]),
@@ -508,6 +518,21 @@ export async function startMeshcoreRadio(selfId = 171) {
               ]),
           );
           break;
+        case 50: {
+          if (
+            !repeaterKeys.has(command.subarray(1, 33).toString('hex')) ||
+            !command.subarray(33).equals(Buffer.from([5, 0, 0]))
+          ) {
+            send(Buffer.from([1, 2]));
+            break;
+          }
+          send(Buffer.concat([Buffer.from([6, 1]), u32(901), u32(1000)]));
+          send(Buffer.concat([Buffer.from([0x8c, 0]), u32(900), Buffer.alloc(7)]));
+          send(
+            Buffer.concat([Buffer.from([0x8c, 0]), u32(901), Buffer.from('11000000000003', 'hex')]),
+          );
+          break;
+        }
         case 57: {
           const peer = command.subarray(1, 33);
           const expectedReturn =
@@ -560,7 +585,7 @@ export async function startMeshcoreRadio(selfId = 171) {
         case 27:
         case 39: {
           const key = command.subarray(command[0] === 27 ? 1 : 4);
-          if (!repeaterKeys.has(key.toString('hex'))) {
+          if (!(command[0] === 39 ? chatContacts : repeaterKeys).has(key.toString('hex'))) {
             send(Buffer.from([1, 2]));
             break;
           }
@@ -568,7 +593,12 @@ export async function startMeshcoreRadio(selfId = 171) {
           stats.writeUInt16LE(4180);
           stats.writeInt16LE(-114, 4);
           stats.writeUInt32LE(86400, 20);
-          const data = command[0] === 27 ? stats : Buffer.from([0, 116, 1, 162, 1, 103, 0, 187]);
+          const data =
+            command[0] === 27
+              ? stats
+              : sensorKeys.has(key.toString('hex'))
+                ? Buffer.from([7, 121, 0xff, 0xe0, 12, 103, 0, 93])
+                : Buffer.from([0, 116, 1, 162, 1, 103, 0, 187]);
           const header = Buffer.from([command[0] === 27 ? 0x87 : 0x8b, 0]);
           send(Buffer.concat([Buffer.from([6, 0]), u32(123), u32(1000)]));
           send(Buffer.concat([header, Buffer.alloc(6, 0xff), Buffer.alloc(data.length)]));
@@ -643,6 +673,12 @@ export async function startMeshcoreRadio(selfId = 171) {
     addRepeater(id: number, name: string) {
       const key = publicKey(id).toString('hex');
       repeaterKeys.add(key);
+      chatContacts.set(key, name);
+      return key;
+    },
+    addSensor(id: number, name: string) {
+      const key = publicKey(id).toString('hex');
+      sensorKeys.add(key);
       chatContacts.set(key, name);
       return key;
     },

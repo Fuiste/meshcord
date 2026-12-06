@@ -108,6 +108,10 @@ export function roomLink(link: MeshcoreLink, exclusive: <T>(work: () => Promise<
     accept,
     role: (key: string, type: 2 | 3 = 3) =>
       hostTypes.get(key) === type ? roles.get(key) : undefined,
+    invalidate: (key: string) => {
+      roles.delete(key);
+      hostTypes.delete(key);
+    },
     list: () =>
       Array.from(roles, ([peer_key, role]) => ({ peer_key, role })).filter(
         (r) => hostTypes.get(r.peer_key) === 3,
