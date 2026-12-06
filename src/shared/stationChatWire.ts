@@ -105,6 +105,7 @@ export const StationHistory = Schema.Struct({
         }),
       ),
       timestamp: Schema.Finite,
+      observed_at: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
       direction: Schema.Literals(['inbound', 'outbound']),
       latest_attempt: Schema.NullOr(
         Schema.Struct({
@@ -128,6 +129,7 @@ export const StationSearchResults = Schema.Struct({
       sender: Schema.String,
       text: Schema.String,
       timestamp: Schema.Finite,
+      observed_at: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
       direction: Schema.Literals(['inbound', 'outbound']),
     }),
   ),

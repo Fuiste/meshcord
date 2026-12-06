@@ -16,6 +16,7 @@ const row: ChatRow = {
   sender: 'alder',
   text: 'on the trail',
   timestamp: 1800000000123,
+  observed_at: 1800600000000,
   direction: 'inbound',
   latest_attempt: null,
 };

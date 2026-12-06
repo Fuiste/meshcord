@@ -3927,6 +3927,7 @@
                   ]
                 },
                 "timestamp": { "type": "number" },
+                "observed_at": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                 "direction": { "type": "string", "enum": ["inbound", "outbound"] },
                 "latest_attempt": {
                   "anyOf": [
@@ -4028,6 +4029,7 @@
                 "sender": { "type": "string" },
                 "text": { "type": "string" },
                 "timestamp": { "type": "number" },
+                "observed_at": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                 "direction": { "type": "string", "enum": ["inbound", "outbound"] }
               },
               "required": [
