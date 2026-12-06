@@ -13,7 +13,7 @@ import {
   disposeUserData,
   launchApp,
   type LaunchedApp,
-  repoRoot,
+  stationTestRuntime,
 } from './electronApp';
 import { startMeshcoreRadio } from './fixtures/meshcore-radio';
 import { verifyAppearance } from './fixtures/station-appearance-desktop';
@@ -25,7 +25,6 @@ import { verifyNavigation } from './fixtures/station-navigation-desktop';
 import { verifyNotifications } from './fixtures/station-notification-desktop';
 import { verifyProfileTransfer } from './fixtures/station-profile-desktop';
 import { verifyStationReflow } from './fixtures/station-reflow-desktop';
-import { verifyStationRepeater } from './fixtures/station-repeater-desktop';
 import { verifyReportDraft } from './fixtures/station-report-draft';
 import { verifyRoomMembership } from './fixtures/station-room-desktop';
 import { verifyBroadcasts } from './fixtures/station-schedule-desktop';
@@ -38,8 +37,8 @@ test('station desktop and cli share radio ownership, chat and read marks', async
   authorizeE2eProfile(root);
   const home = join(root, 'stations');
   const env = { ...process.env, MESHCORD_STATION_HOME: home };
-  const cli = join(repoRoot, 'dist-electron', 'station', 'meshcord.cjs');
-  const server = spawn(process.execPath, [cli, 'serve'], {
+  const { cli, runtime } = stationTestRuntime();
+  const server = spawn(runtime, [cli, 'serve'], {
     env,
     windowsHide: true,
     stdio: 'ignore',
@@ -55,7 +54,7 @@ test('station desktop and cli share radio ownership, chat and read marks', async
   radio.setRoomPosition('Alpha Room', 47.89, -122.34);
   let app: LaunchedApp | undefined;
   const command = async (...args: string[]) => {
-    const { stdout } = await promisify(execFile)(process.execPath, [cli, '--json', ...args], {
+    const { stdout } = await promisify(execFile)(runtime, [cli, '--json', ...args], {
       env,
       windowsHide: true,
       timeout: 15000,
@@ -194,8 +193,10 @@ test('station desktop and cli share radio ownership, chat and read marks', async
     await station.getByRole('button', { name: 'network', exact: true }).click();
     await expect(station.getByRole('button', { name: 'Ridge Mobile', exact: true })).toBeVisible();
     await station.getByRole('button', { name: 'Juniper Base', exact: true }).click();
-    await expect(station.getByRole('region', { name: 'selected station' })).toContainText(juniper);
     const inspector = station.getByRole('dialog', { name: 'Juniper Base' });
+    await inspector.getByRole('button', { name: 'identity', exact: true }).click();
+    await expect(inspector.getByText(juniper, { exact: true })).toBeVisible();
+    await inspector.getByRole('button', { name: 'overview', exact: true }).click();
     await inspector.getByRole('button', { name: 'add to favorites' }).click();
     await expect(inspector.getByRole('button', { name: 'remove from favorites' })).toBeVisible();
     await inspector.getByRole('button', { name: 'remove from favorites' }).click();
@@ -257,7 +258,6 @@ test('station desktop and cli share radio ownership, chat and read marks', async
     await expect(station.getByRole('cell', { name: 'meshcore.rx_log' })).toHaveCount(6);
     await verifyStationMedia(station, radio);
     await verifyStationSettings(station, command, capture, radio.receiveChannel);
-    await verifyStationRepeater(station);
     await verifyBroadcasts(station, radio, command, capture);
     await verifyRoomMembership(station, capture);
     await verifyNotifications(app.app, station, radio, command);

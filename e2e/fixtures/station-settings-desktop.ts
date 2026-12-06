@@ -91,6 +91,7 @@ export async function verifyStationSettings(
   await openStationTool(station, 'network');
   await station.getByRole('button', { name: 'Juniper Base', exact: true }).click();
   const detail = station.getByRole('region', { name: 'selected station' });
+  await detail.getByRole('button', { name: 'identity', exact: true }).click();
   await detail.getByText('contact permissions', { exact: true }).click();
   await detail.getByLabel('permission', { exact: true }).selectOption('location');
   await detail.getByRole('button', { name: 'allow location telemetry' }).click();
