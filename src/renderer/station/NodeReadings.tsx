@@ -24,6 +24,18 @@ interface Props {
   initialSeries?: string;
   onPinsChange?: () => void;
 }
+const firstStatusMetrics = [
+  'batt_milli_volts',
+  'total_up_time_secs',
+  'last_rssi',
+  'last_snr',
+  'noise_floor',
+  'curr_tx_queue_len',
+];
+function statusOrder(series: NodeSeries) {
+  const index = firstStatusMetrics.indexOf(series.metric);
+  return index < 0 ? firstStatusMetrics.length : index;
+}
 export function NodeReadings(props: Props) {
   return (
     <ReadingsPanel
@@ -139,11 +151,13 @@ function ReadingsPanel({
   }
   const selected = data?.series.find((s) => s.series_id === expanded);
   const viewingHistory = Boolean(selected);
+  const panel = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const wasViewingHistory = useRef(false);
   useEffect(() => {
     if (viewingHistory || wasViewingHistory.current)
       heading.current?.focus({ preventScroll: true });
+    if (viewingHistory) panel.current?.scrollIntoView?.({ block: 'start' });
     wasViewingHistory.current = viewingHistory;
   }, [viewingHistory]);
   const groups = new Map<string, NodeSeries[]>();
@@ -153,9 +167,17 @@ function ReadingsPanel({
     if (existing) existing.push(s);
     else groups.set(group, [s]);
   }
+  const status = groups.get('status');
+  if (status) {
+    groups.delete('status');
+    groups.set(
+      'status',
+      status.sort((a, b) => statusOrder(a) - statusOrder(b)),
+    );
+  }
   const showUnits = data?.series.some((s) => ['°C', 'hPa', 'm'].includes(s.unit));
   return (
-    <section className="node-readings" aria-label="node readings">
+    <section ref={panel} className="node-readings" aria-label="node readings">
       <div className="node-readings-head">
         <h3 ref={heading} tabIndex={-1}>
           {selected ? 'reading history' : 'readings'}
@@ -247,7 +269,7 @@ function ReadingsPanel({
         data && (
           <div className="node-reading-banks">
             {Array.from(groups, ([group, items]) => (
-              <div className="node-reading-bank" key={group}>
+              <div className="node-reading-bank" key={group} data-source={items[0].source}>
                 <h4>{group}</h4>
                 {items.map((s) => {
                   const latest = s.source === 'status' ? data.status_at : data.telemetry_at;

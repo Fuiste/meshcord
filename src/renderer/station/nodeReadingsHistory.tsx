@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import type { StationDesktopApi } from '../../shared/stationDesktop';
 import type { NodeHistory, NodeSeries } from '../../shared/stationNodes';
@@ -157,12 +157,6 @@ function HistoryChart({
   units: NodeReadingUnits;
 }) {
   const [selectedId, select] = useState<string>();
-  const figure = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    // The chart arrives asynchronously, after the inspector's command controls.
-    // Align the actual plot once it has dimensions, including a watchlist deep link.
-    figure.current?.scrollIntoView?.({ block: 'nearest' });
-  }, []);
   const clock = useClockFormat();
   const gradient = useId();
   const series = history.series;
@@ -206,7 +200,7 @@ function HistoryChart({
   const axisLabel = (at: number) =>
     until - start < MS_PER_DAY ? clock.format(at) : date.format(at);
   return (
-    <figure className="node-reading-history" ref={figure}>
+    <figure className="node-reading-history">
       <header>
         <div>
           <small>last measured</small>

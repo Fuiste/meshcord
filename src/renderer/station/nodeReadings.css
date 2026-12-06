@@ -61,6 +61,15 @@
 .node-reading-bank {
   min-width: 0;
 }
+.node-reading-bank[data-source='status'] {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  column-gap: 1.15rem;
+}
+.node-reading-bank[data-source='status'] h4 {
+  grid-column: 1 / -1;
+}
 .node-reading-bank h4 {
   margin-bottom: 0.2rem;
   padding: 0.3rem 0;
