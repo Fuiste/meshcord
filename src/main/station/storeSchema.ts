@@ -13,6 +13,7 @@ import { mediaSchema } from './mediaSchema';
 import { messageAirSchema } from './messageAir';
 import { messageReceptionSchema } from './messageReception';
 import { messageTimelineSchema } from './messageTimeline';
+import { backfillNodeReceipts, nodeSchema } from './nodeProjection';
 import { packetSchema } from './packetStore';
 import { profileChannelNamesSchema } from './profileChannelNames';
 import { profileChannelThreadsSchema, seedVerifiedPublicThreads } from './profileChannelThreads';
@@ -83,7 +84,7 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  const latestVersion = 26;
+  const latestVersion = 27;
   if (schema?.user_version === latestVersion) return;
   if (
     !schema ||
@@ -184,6 +185,17 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     }
     if (schema.user_version < 25) db.exec(replyTargetSchema);
     if (schema.user_version < 26) db.exec(messageTimelineSchema);
+    if (schema.user_version < 27) {
+      if (
+        !db
+          .prepare('PRAGMA table_info(control)')
+          .all()
+          .some((row) => row.name === 'requested_at')
+      )
+        db.exec('ALTER TABLE control ADD COLUMN requested_at INTEGER;');
+      db.exec(nodeSchema);
+      backfillNodeReceipts((query) => db.prepare(query));
+    }
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

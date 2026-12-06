@@ -172,7 +172,7 @@ export function repeaterLink(
       const request = traceRequest(peer, route);
       const result = matchTrace(await exchange(peer, 'trace', undefined, request), request);
       if (!result) throw failure('Uncorrelated trace response');
-      return { observed_at: Date.now(), trace: result };
+      return { observed_at: Date.now(), route, trace: result };
     }
     if (cmd.kind === 'repeater.status') {
       const data = await exchange(peer, 'status');

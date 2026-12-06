@@ -15,6 +15,8 @@ import { makeInstrumentStore } from './instrumentStore';
 import { makeMediaStore } from './mediaStore';
 import { type AirReading, messageAir } from './messageAir';
 import { rememberReception } from './messageReception';
+import { nodePaths } from './nodePaths';
+import { nodeStore } from './nodeStore';
 import { packetQueries } from './packetStore';
 import { rememberLegacyChannelName } from './profileChannelNames';
 import { reconcileImportedThreads, recordChannelKey } from './profileChannelThreads';
@@ -658,6 +660,9 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     ).all(...(options.radio_id ? [options.radio_id] : []));
     return {
       incident_revision: Number(sql('SELECT max(seq) AS seq FROM incident_event').get()?.seq ?? 0),
+      node_revision: Number(
+        sql("SELECT value FROM metadata WHERE key='node-revision'").get()?.value ?? 0,
+      ),
       unread_groups,
       cursor: cursor(highWater()),
       conversations,
@@ -1116,6 +1121,9 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       UNION ALL SELECT 'control',command_id,state FROM control WHERE state='pending'
       UNION ALL SELECT 'broadcast',id,state FROM broadcast_run WHERE state='running' ORDER BY kind,id LIMIT 201`).all(),
     ...packetQueries(sql, now),
+    ...nodeStore(sql, transaction, (radio, peer) => {
+      change('station.updated', radio, null, peer);
+    }),
     ...makeChannelEvidence(sql, transaction, (radio, id) => {
       change('station.updated', radio, null, id);
     }),
@@ -1158,9 +1166,10 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       return peer ? boards.boardFragment(radio, peer.public_key, text) : false;
     },
     search: (page: SearchPage) => searchMessages(sql, generation, page),
+    nodePaths: (radio: string, peer: string) => nodePaths(sql, radio, peer),
     beginRepeater: (cmd: RepeaterCommand) =>
-      transaction(() =>
-        reserveCommand(
+      transaction(() => {
+        const receipt = reserveCommand(
           sql,
           cmd.command_id,
           JSON.stringify([
@@ -1170,8 +1179,15 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
             ...('field' in cmd ? [cmd.field] : []),
             ...(cmd.kind === 'repeater.set' ? [cmd.expected_revision, cmd.value] : []),
           ]),
-        ),
-      ),
+        );
+        if (
+          receipt.created &&
+          (cmd.kind === 'repeater.discover' || cmd.kind === 'repeater.trace')
+        ) {
+          sql('UPDATE control SET requested_at=? WHERE command_id=?').run(now(), cmd.command_id);
+        }
+        return receipt;
+      }),
     repeaters: (radio: string, after = '') => {
       const rows = sql(
         'SELECT public_key,name,active FROM contact WHERE radio_id=? AND type=2 AND public_key>? ORDER BY public_key LIMIT 101',

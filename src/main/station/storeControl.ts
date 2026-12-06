@@ -1,6 +1,7 @@
 import type { StatementSync } from 'node:sqlite';
 
 import type { StationCommand, StationFailureCode } from '../../shared/stationContract';
+import { isNodeObservation, projectNodeReceipt } from './nodeProjection';
 import {
   type StationConversation,
   type StationDevice,
@@ -158,7 +159,14 @@ export function makeControlJournal({
   }
 
   function completeControl(id: string, result: unknown) {
-    return transaction(() => finish(id, { state: 'complete', result }));
+    return transaction(() => {
+      const entry = finish(id, { state: 'complete', result });
+      if (isNodeObservation(result)) {
+        const row = sql('SELECT payload FROM control WHERE command_id=?').get(id);
+        if (row) projectNodeReceipt(sql, id, String(row.payload), result);
+      }
+      return entry;
+    });
   }
 
   function failControl(id: string, code: StationFailureCode, message: string) {
