@@ -82,6 +82,11 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
         if ('kind' in result) return yield* submit(result, Effect.void, request.incident_id);
         return result;
       }
+      case 'node.pin': {
+        const result = yield* stationIO(() => store.nodePin(request));
+        changed();
+        return result;
+      }
       case 'friend.set':
       case 'team.save':
       case 'team.link':

@@ -9,6 +9,7 @@ import { firmwareUsage } from './firmwareCli';
 import { identityUsage, planIdentity } from './identityCli';
 import { incidentUsage, planIncident } from './incidentCli';
 import { type MediaFilePlan, mediaUsage, planMedia } from './mediaCli';
+import { nodeUsage, planNode } from './nodeCli';
 import { validProfileName } from './profile';
 import { planRadioAccess, radioAccessUsage } from './radioAccessCli';
 import { planRepeater, repeaterUsage } from './repeaterCli';
@@ -51,6 +52,8 @@ const options = {
   attempt: { type: 'string' },
   through: { type: 'string' },
   before: { type: 'string' },
+  since: { type: 'string' },
+  until: { type: 'string' },
   after: { type: 'string' },
   limit: { type: 'string' },
   'command-id': { type: 'string' },
@@ -160,6 +163,7 @@ ${incidentUsage}
 
 ${boardUsage}
 ${mediaUsage}
+${nodeUsage}
   --profile <name>   select a local profile (default: default)
   --radio <key>      target the verified public key of the companion
   --command-id <id>  reuse this id to recover the same mutation after a lost reply
@@ -220,6 +224,7 @@ export function planCli(args: string[], newId: () => string) {
     if (area === 'settings' || area === 'channel')
       return planSettings(area, verb, positionals.slice(2), values, commandId);
     if (area === 'repeater') return planRepeater(verb, positionals.slice(2), values, commandId);
+    if (area === 'node') return planNode(verb, positionals.slice(2), values, commandId);
     if (area === 'schedule') return planSchedule(verb, positionals.slice(2), values, commandId);
     if (area === 'friend' || area === 'team')
       return planDirectory(area, verb, positionals.slice(2), values, commandId);

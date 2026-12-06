@@ -109,6 +109,13 @@ it('matches repeater login, status, telemetry and tagged CLI readback to full ho
       },
     });
     expect(
+      await stationQuery(profile, '/v1/repeaters/' + radio_id + '/' + peer + '/paths'),
+    ).toMatchObject([
+      { kind: 'trace', state: 'complete', route: { outbound: { hops: ['1112'] } } },
+      { kind: 'discovery', state: 'complete' },
+      { kind: 'trace', state: 'failed', requested_at: expect.any(Number) },
+    ]);
+    expect(
       (await submit(['set', peer, 'name', 'Evening Ridge', '--expect', '0'.repeat(64)])).receipt
         .state,
     ).toBe('failed');
@@ -127,6 +134,41 @@ it('matches repeater login, status, telemetry and tagged CLI readback to full ho
         { kind: 'temperature', values: { value: 18.7 } },
       ],
     });
+    const nodeBase = '/v1/nodes/' + radio_id + '/' + peer;
+    const observations = await stationQuery<{ series: { series_id: string; metric: string }[] }>(
+      profile,
+      nodeBase + '/observations',
+    );
+    const temperature = observations.series.find((row) => row.metric === 'temperature')!;
+    const callsBefore = fixture.commands.length;
+    await post({
+      kind: 'node.pin',
+      command_id: 'node-pin',
+      radio_id,
+      peer_key: peer,
+      series_id: temperature.series_id,
+      pinned: true,
+    });
+    expect(
+      await stationQuery(
+        profile,
+        nodeBase + '/history?' + new URLSearchParams({ series: temperature.series_id }).toString(),
+      ),
+    ).toMatchObject({
+      series: { metric: 'temperature', value: 18.7, pinned: true },
+      samples: [{ value: 18.7 }],
+    });
+    await post({
+      kind: 'friend.set',
+      command_id: 'favorite-node',
+      radio_id,
+      peer_key: peer,
+      pinned: true,
+    });
+    expect(await stationQuery(profile, '/v1/nodes/' + radio_id + '/watchlist')).toMatchObject({
+      nodes: [{ peer_key: peer, pins: [{ series_id: temperature.series_id, value: 18.7 }] }],
+    });
+    expect(fixture.commands).toHaveLength(callsBefore);
     const written = await submit([
       'set',
       peer,

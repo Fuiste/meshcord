@@ -14,6 +14,7 @@ import { incidentQuery } from './incidentApi';
 import { instrumentQuery } from './instrumentApi';
 import { mediaQuery } from './mediaApi';
 import { monitorQuery } from './monitorApi';
+import { nodeQuery } from './nodeApi';
 import { stationOpenApi } from './openApi';
 import { lookupRoute } from './routeCatalog';
 import { Station } from './service';
@@ -222,6 +223,10 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     return;
   }
   if (path === '/v1/events') return yield* events(req, res, url);
+  if (path.startsWith('/v1/nodes/')) {
+    json(res, 200, yield* nodeQuery(url));
+    return;
+  }
   if (path.startsWith('/v1/instruments/')) {
     json(res, 200, yield* instrumentQuery(url));
     return;
@@ -294,6 +299,11 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     return;
   }
   const repeaterRole = /^\/v1\/repeaters\/([a-f0-9]{64})\/([a-f0-9]{64})\/role$/.exec(path);
+  const nodePaths = /^\/v1\/repeaters\/([a-f0-9]{64})\/([a-f0-9]{64})\/paths$/.exec(path);
+  if (nodePaths && !url.searchParams.size) {
+    json(res, 200, yield* stationIO(() => station.store.nodePaths(nodePaths[1], nodePaths[2])));
+    return;
+  }
   if (repeaterRole && !url.searchParams.size) {
     json(res, 200, {
       role: yield* station.repeaters.role(repeaterRole[1], repeaterRole[2]),

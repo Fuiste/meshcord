@@ -59,6 +59,7 @@ export const commandReplySchemas = {
 
 /** The request discriminator selects the result, including when a prior receipt is replayed. */
 export const commandReplies = {
+  'node.pin': 'PinnedFriend',
   'chat.send': 'ChatOperation',
   'chat.retry': 'ChatOperation',
   'chat.open_direct': 'Conversation',
