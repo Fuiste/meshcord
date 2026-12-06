@@ -12,9 +12,11 @@ export const contactQuery = Effect.fn('Station.contactQuery')(function* (url: UR
   const params = url.searchParams;
   for (const key of params.keys()) {
     if (
-      !(peer ? ['radio'] : ['radio', 'after', 'search', 'located', 'limit', 'bbox']).includes(
-        key,
-      ) ||
+      !(
+        peer
+          ? ['radio']
+          : ['radio', 'after', 'search', 'located', 'limit', 'bbox', 'type', 'inventory']
+      ).includes(key) ||
       params.getAll(key).length !== 1
     )
       return yield* invalid('unsupported contact query parameter');
@@ -50,6 +52,12 @@ export const contactQuery = Effect.fn('Station.contactQuery')(function* (url: UR
   )
     return yield* invalid('invalid map bounds');
   const bounds = parts?.map(Number) as [number, number, number, number] | undefined;
+  const type = params.get('type'),
+    inventory = params.get('inventory');
+  if (type !== null && (!/^\d{1,3}$/.test(type) || Number(type) > 255))
+    return yield* invalid('contact type must be an integer from 0 to 255');
+  if (inventory !== null && inventory !== 'radio' && inventory !== 'archive')
+    return yield* invalid('inventory must be radio or archive');
   return yield* stationIO(() =>
     station.store.contacts(id, {
       limit,
@@ -57,6 +65,8 @@ export const contactQuery = Effect.fn('Station.contactQuery')(function* (url: UR
       located: located === 'true',
       search: params.get('search') ?? undefined,
       bounds,
+      type: type === null ? undefined : Number(type),
+      inventory: inventory ?? undefined,
     }),
   );
 });

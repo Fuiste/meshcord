@@ -171,6 +171,8 @@ export function createDesktopClient(
       const params = new URLSearchParams({ radio, limit: '80' });
       if (q.search) params.set('search', q.search);
       if (q.located) params.set('located', 'true');
+      if (q.type !== undefined) params.set('type', String(q.type));
+      if (q.inventory) params.set('inventory', q.inventory);
       if (q.after) params.set('after', q.after);
       if (q.bounds) params.set('bbox', q.bounds.join(','));
       return Schema.decodeUnknownSync(StationContactPage)(

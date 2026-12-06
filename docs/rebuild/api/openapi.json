@@ -692,7 +692,9 @@
           { "name": "search", "in": "query", "required": false, "schema": { "type": "string" } },
           { "name": "located", "in": "query", "required": false, "schema": { "type": "string" } },
           { "name": "limit", "in": "query", "required": false, "schema": { "type": "string" } },
-          { "name": "bbox", "in": "query", "required": false, "schema": { "type": "string" } }
+          { "name": "bbox", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "type", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "inventory", "in": "query", "required": false, "schema": { "type": "string" } }
         ],
         "responses": {
           "200": {

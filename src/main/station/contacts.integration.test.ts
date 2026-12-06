@@ -59,6 +59,14 @@ it('imports the live directory, resolves incoming direct traffic, and follows an
       '/v1/contacts?radio=' + radio_id + '&search=Fixture',
     );
     expect(all.contacts.some((c) => c.public_key === peer)).toBe(true);
+    const filter = '/v1/contacts?radio=' + radio_id + '&type=1&search=' + peer;
+    expect(await stationQuery(profile, filter + '&inventory=radio')).toMatchObject({
+      contacts: [{ public_key: peer }],
+    });
+    expect(await stationQuery(profile, filter + '&inventory=archive')).toMatchObject({
+      contacts: [],
+    });
+    await expect(stationQuery(profile, filter + '&inventory=bogus')).rejects.toThrow(/inventory/);
     const opening = {
       kind: 'chat.open_direct' as const,
       radio_id,

@@ -26,6 +26,8 @@ export interface ContactPage {
   after?: string;
   search?: string;
   located?: boolean;
+  type?: number;
+  inventory?: 'radio' | 'archive';
   bounds?: readonly [number, number, number, number];
 }
 export interface StationContact {
@@ -95,6 +97,13 @@ export function makeContactStore({
     const search = (opts.search ?? '').trim().toLowerCase();
     if (search.length > 128)
       throw new StationStoreError('invalid_input', 'Contact search is too long');
+    if (
+      opts.type !== undefined &&
+      (!Number.isInteger(opts.type) || opts.type < 0 || opts.type > 255)
+    )
+      throw new StationStoreError('invalid_input', 'Invalid contact type');
+    if (opts.inventory !== undefined && opts.inventory !== 'radio' && opts.inventory !== 'archive')
+      throw new StationStoreError('invalid_input', 'Invalid contact inventory filter');
     const bounds = opts.bounds;
     if (
       bounds &&
@@ -113,6 +122,9 @@ export function makeContactStore({
       search,
       opts.located ?? false,
       bounds ?? null,
+      ...(opts.type !== undefined || opts.inventory !== undefined
+        ? [opts.type ?? null, opts.inventory ?? null]
+        : []),
     ]);
     let after = '';
     if (opts.after) {
@@ -125,6 +137,8 @@ export function makeContactStore({
       ` WHERE c.radio_id=? AND c.public_key>?
       AND (?=0 OR c.latitude IS NOT NULL) AND (?='' OR instr(lower(c.name),?)>0 OR substr(c.public_key,1,length(?))=?)
       ` +
+      (opts.type !== undefined ? ' AND c.type=?' : '') +
+      (opts.inventory !== undefined ? ' AND c.active=?' : '') +
       (bounds
         ? ' AND c.latitude BETWEEN ? AND ? AND ' +
           (bounds[0] <= bounds[2]
@@ -139,6 +153,8 @@ export function makeContactStore({
       search,
       search,
       search,
+      ...(opts.type !== undefined ? [opts.type] : []),
+      ...(opts.inventory !== undefined ? [Number(opts.inventory === 'radio')] : []),
       ...(bounds ? [bounds[1], bounds[3], bounds[0], bounds[2]] : []),
       limit + 1,
     );

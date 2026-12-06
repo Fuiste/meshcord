@@ -32,6 +32,8 @@ const options = {
   window: { type: 'string' },
   search: { type: 'string' },
   located: { type: 'boolean' },
+  type: { type: 'string' },
+  inventory: { type: 'string' },
   name: { type: 'string' },
   subject: { type: 'string' },
   section: { type: 'string' },
@@ -136,7 +138,7 @@ ${incidentUsage}
   meshcord chat history <conversation>         read a page without marking it read
   meshcord chat search <phrase>                search message text and senders
   meshcord chat send <conversation> --text <message> [--scope <default|unscoped|#region>]
-  meshcord contacts list [--search <name>] [--located]
+  meshcord contacts list [--search <name>] [--located] [--type <0-255>] [--inventory radio|archive]
   meshcord contacts get <public-key>           inspect a contact and its conversation
   meshcord contacts refresh                    read the selected companion's address book
   meshcord chat open-direct <public-key>       open a direct conversation
@@ -319,7 +321,7 @@ export function planCli(args: string[], newId: () => string) {
       'spectrum export': ['radio', 'window', 'ndjson'],
       'chat watch': ['radio', 'after', 'ndjson'],
       'chat list': ['radio', 'limit', 'after'],
-      'contacts list': ['radio', 'limit', 'after', 'search', 'located'],
+      'contacts list': ['radio', 'limit', 'after', 'search', 'located', 'type', 'inventory'],
       'contacts get': ['radio'],
       'contacts refresh': ['radio', 'command-id'],
       'chat open-direct': ['radio', 'command-id'],
@@ -372,6 +374,16 @@ export function planCli(args: string[], newId: () => string) {
     }
     switch (command) {
       case 'contacts list':
+        if (values.type !== undefined) {
+          if (!/^\d{1,3}$/.test(values.type) || Number(values.type) > 255)
+            throw new CliUsageError('expected a contact type from 0 to 255');
+          params.set('type', values.type);
+        }
+        if (values.inventory !== undefined) {
+          if (values.inventory !== 'radio' && values.inventory !== 'archive')
+            throw new CliUsageError('expected inventory radio or archive');
+          params.set('inventory', values.inventory);
+        }
         if (values.search) params.set('search', values.search);
         if (values.located) params.set('located', 'true');
         return { action: 'query', path: pathWithQuery('/v1/contacts', params) };

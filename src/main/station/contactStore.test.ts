@@ -82,7 +82,7 @@ it('paginates a radio directory, keeps unlocated peers, and validates replacemen
   try {
     const entries = [
       contact(peer, 'station'),
-      { ...contact(collision, 'room'), latitude: 0, longitude: -120 },
+      { ...contact(collision, 'room'), type: 3, latitude: 0, longitude: -120 },
       contact('ab'.repeat(32), 'station two'),
     ];
     db.reconcileContacts(radio, entries);
@@ -107,6 +107,23 @@ it('paginates a radio directory, keeps unlocated peers, and validates replacemen
     expect(() => db.contacts(other, { after: page.next! })).toThrow(/token/);
     expect(() => db.reconcileContacts(radio, [entries[0], entries[0]])).toThrow(/duplicate/);
     expect(db.contacts(radio).contacts).toHaveLength(3);
+    db.reconcileContacts(radio, [entries[0], entries[2]]);
+    expect(
+      db.contacts(radio, {
+        type: 3,
+        inventory: 'archive',
+        located: true,
+        bounds: [-123, -1, -119, 1],
+      }).contacts,
+    ).toMatchObject([{ public_key: collision, active: false }]);
+    expect(db.contacts(radio, { type: 3, inventory: 'radio' }).contacts).toEqual([]);
+    const filtered = db.contacts(radio, { inventory: 'radio', type: 1, limit: 1 });
+    expect(
+      db.contacts(radio, { inventory: 'radio', type: 1, after: filtered.next! }).contacts,
+    ).toHaveLength(1);
+    expect(() =>
+      db.contacts(radio, { inventory: 'archive', type: 1, after: filtered.next! }),
+    ).toThrow(/token/);
   } finally {
     db.close();
   }
