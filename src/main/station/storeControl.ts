@@ -17,6 +17,7 @@ type Control = Extract<
       | 'chat.mute'
       | 'chat.open_direct'
       | 'contacts.refresh'
+      | 'contacts.save_advert'
       | 'radio.add_tcp'
       | 'radio.add_serial'
       | 'radio.add_ble'
@@ -36,6 +37,7 @@ type Remote = Extract<
       | 'radio.disconnect'
       | 'radio.pair_ble'
       | 'contacts.refresh'
+      | 'contacts.save_advert'
       | 'room.login'
       | 'room.leave'
       | 'room.forget';
@@ -82,6 +84,8 @@ function payload(command: Control) {
       return JSON.stringify([command.kind, command.radio_id, command.peer_key]);
     case 'contacts.refresh':
       return JSON.stringify([command.kind, command.radio_id]);
+    case 'contacts.save_advert':
+      return JSON.stringify([command.kind, command.radio_id, command.peer_key]);
     case 'radio.add_tcp':
       return JSON.stringify([command.kind, command.host, command.port]);
     case 'radio.add_serial':

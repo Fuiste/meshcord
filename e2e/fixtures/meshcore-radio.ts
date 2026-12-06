@@ -1,6 +1,8 @@
 import { createHash, createPrivateKey, createPublicKey } from 'node:crypto';
 import { createServer, type Socket } from 'node:net';
 
+import type { AdvertImportMode, SignedAdvertFixture } from './signed-advert';
+
 /** Local companion protocol fixture: real Electron TCP/SDK/DB path, no radio or RF. */
 export async function startMeshcoreRadio(selfId = 171) {
   const sockets = new Set<Socket>();
@@ -14,6 +16,11 @@ export async function startMeshcoreRadio(selfId = 171) {
   const chatContacts = new Map<string, string>();
   const peerFlags = new Map<string, number>();
   const permissionWrites: Buffer[] = [];
+  const signedAdverts = new Map<string, { advert: SignedAdvertFixture; mode: AdvertImportMode }>();
+  const importedContacts = new Map<string, Buffer>();
+  const offeredContacts = new Set<string>();
+  const advertImports: Buffer[] = [];
+  const advertSaves: Buffer[] = [];
   let savedWifi = '',
     wifiReads = 0,
     supportsWifiRead = true;
@@ -27,8 +34,10 @@ export async function startMeshcoreRadio(selfId = 171) {
     ['flood.max', '5'],
     ['loop.detect', 'minimal'],
     ['ver', 'fixture 1.18'],
+    ['neighbors', 'dead0011:8:-17\ndead0022:90:0'],
   ]);
   const contactPositions = new Map<string, Buffer>();
+  let contactCapacity = 200;
   const channelCapacity = 40;
   let channels = ['Zulu', 'Alpha', 'Beta'];
   let rooms = ['Zulu Room', 'Alpha Room'];
@@ -203,9 +212,37 @@ export async function startMeshcoreRadio(selfId = 171) {
           mediaSends.push({ channel: null, bytes: Buffer.from(command.subarray(2 + command[1])) });
           send(Buffer.from([0]));
           break;
+        case 18: {
+          advertImports.push(Buffer.from(command));
+          const entry = [...signedAdverts.values()].find(({ advert }) =>
+            command.subarray(1).equals(advert.packet),
+          );
+          if (!entry || entry.mode === 'denied') {
+            send(Buffer.from([1, 1]));
+            break;
+          }
+          const { advert, mode } = entry;
+          if (mode === 'auto') {
+            const row = Buffer.from(advert.row);
+            row[0] = 3;
+            importedContacts.set(advert.key, row);
+            chatContacts.set(advert.key, advert.name);
+          }
+          send(Buffer.from([0]));
+          if (mode !== 'no-push' && mode !== 'auto') {
+            offeredContacts.add(advert.key);
+            send(advert.row);
+          }
+          break;
+        }
         case 30: {
           const key = command.subarray(1, 33);
           const id = key.toString('hex');
+          const imported = importedContacts.get(id);
+          if (imported) {
+            send(imported);
+            break;
+          }
           const room = Array.from(roomKeys).find(([, id]) => publicKey(id).equals(key))?.[0];
           const name = room ?? chatContacts.get(key.toString('hex'));
           if (!name) send(Buffer.from([1, 2]));
@@ -235,6 +272,26 @@ export async function startMeshcoreRadio(selfId = 171) {
         case 9: {
           const key = command.subarray(1, 33);
           const id = key.toString('hex');
+          const offered = signedAdverts.get(id);
+          if (offered && offeredContacts.has(id) && !importedContacts.has(id)) {
+            advertSaves.push(Buffer.from(command));
+            const metadata = command.subarray(1);
+            if (
+              (command.length !== 144 && command.length !== 148) ||
+              !metadata.equals(offered.advert.row.subarray(1, command.length))
+            ) {
+              send(Buffer.from([1, 1]));
+              break;
+            }
+            if (offered.mode !== 'missing-readback') {
+              const row = Buffer.from(offered.advert.row);
+              row[0] = 3;
+              importedContacts.set(id, row);
+              chatContacts.set(id, offered.advert.name);
+            }
+            send(Buffer.from([0]));
+            break;
+          }
           const known =
             chatContacts.has(id) || [...roomKeys.values()].some((n) => publicKey(n).equals(key));
           if (!known || command.length !== 144) send(Buffer.from([1, 2]));
@@ -301,7 +358,7 @@ export async function startMeshcoreRadio(selfId = 171) {
         case 22:
           send(
             Buffer.concat([
-              Buffer.from([13, 14, 100, channelCapacity, 0, 0, 0, 0]),
+              Buffer.from([13, 14, contactCapacity / 2, channelCapacity, 0, 0, 0, 0]),
               text('2026-10-27', 12),
               text('E2E Radio', 40),
               text('1.18.0', 20),
@@ -313,6 +370,11 @@ export async function startMeshcoreRadio(selfId = 171) {
           if (stallContacts) break;
           send(Buffer.concat([Buffer.from([2]), u32(rooms.length + chatContacts.size)]));
           for (const [id, name] of chatContacts) {
+            const imported = importedContacts.get(id);
+            if (imported) {
+              send(imported);
+              continue;
+            }
             send(
               Buffer.concat([
                 Buffer.from([3]),
@@ -630,6 +692,11 @@ export async function startMeshcoreRadio(selfId = 171) {
   return {
     port: address.port,
     commands,
+    advertImports,
+    advertSaves,
+    registerSignedAdvert(advert: SignedAdvertFixture, mode: AdvertImportMode = 'manual') {
+      signedAdverts.set(advert.key, { advert, mode });
+    },
     unplug() {
       for (const socket of sockets) socket.destroy();
     },
@@ -775,6 +842,9 @@ export async function startMeshcoreRadio(selfId = 171) {
     },
     setContactStall(stall: boolean) {
       stallContacts = stall;
+    },
+    setContactCapacity(capacity: number) {
+      contactCapacity = capacity;
     },
     setReadFailure: (value: boolean) => {
       failChannelRead = value;

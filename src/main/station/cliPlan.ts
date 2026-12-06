@@ -141,7 +141,8 @@ ${incidentUsage}
   meshcord chat history <conversation>         read a page without marking it read
   meshcord chat search <phrase>                search message text and senders
   meshcord chat send <conversation> --text <message> [--scope <default|unscoped|#region>]
-  meshcord contacts list [--search <name>] [--located] [--type <0-255>] [--inventory radio|archive]
+  meshcord contacts list [--search <name>] [--located] [--type <0-255>] [--inventory radio|archive|heard]
+  meshcord contacts save <public-key>           save a retained signed advert on the selected radio
   meshcord contacts get <public-key>           inspect a contact and its conversation
   meshcord contacts refresh                    read the selected companion's address book
   meshcord chat open-direct <public-key>       open a direct conversation
@@ -326,6 +327,7 @@ export function planCli(args: string[], newId: () => string) {
       'contacts list': 2,
       'contacts get': 3,
       'contacts refresh': 2,
+      'contacts save': 3,
       'chat open-direct': 3,
       'chat history': 3,
       'chat send': 3,
@@ -347,6 +349,7 @@ export function planCli(args: string[], newId: () => string) {
       'contacts list': ['radio', 'limit', 'after', 'search', 'located', 'type', 'inventory'],
       'contacts get': ['radio'],
       'contacts refresh': ['radio', 'command-id'],
+      'contacts save': ['radio', 'command-id'],
       'chat open-direct': ['radio', 'command-id'],
       'chat search': ['radio', 'conversation', 'limit', 'before'],
       'profile apply': ['digest', 'command-id'],
@@ -403,14 +406,15 @@ export function planCli(args: string[], newId: () => string) {
           params.set('type', values.type);
         }
         if (values.inventory !== undefined) {
-          if (values.inventory !== 'radio' && values.inventory !== 'archive')
-            throw new CliUsageError('expected inventory radio or archive');
+          if (!['radio', 'archive', 'heard'].includes(values.inventory))
+            throw new CliUsageError('expected inventory radio, archive or heard');
           params.set('inventory', values.inventory);
         }
         if (values.search) params.set('search', values.search);
         if (values.located) params.set('located', 'true');
         return { action: 'query', path: pathWithQuery('/v1/contacts', params) };
       case 'contacts get':
+      case 'contacts save':
       case 'chat open-direct':
         if (!/^[a-f0-9]{64}$/.test(argument))
           throw new CliUsageError('expected the full contact public key');
@@ -420,7 +424,7 @@ export function planCli(args: string[], newId: () => string) {
           action: 'mutate',
           needsRadio: true,
           command: (radio_id) => ({
-            kind: 'chat.open_direct',
+            kind: command === 'contacts save' ? 'contacts.save_advert' : 'chat.open_direct',
             command_id: commandId,
             radio_id,
             peer_key: argument,

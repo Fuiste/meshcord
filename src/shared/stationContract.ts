@@ -66,6 +66,7 @@ export const StationCommand = Schema.Union([
   StationRetry,
   Schema.Struct({ ...target, kind: Schema.Literal('chat.open_direct'), peer_key: radioKey }),
   Schema.Struct({ ...target, kind: Schema.Literal('contacts.refresh') }),
+  Schema.Struct({ ...target, kind: Schema.Literal('contacts.save_advert'), peer_key: radioKey }),
   Schema.Struct({
     ...target,
     kind: Schema.Literal('chat.read'),

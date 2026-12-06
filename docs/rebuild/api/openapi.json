@@ -259,6 +259,10 @@
             "status": 200,
             "schema": { "$ref": "#/components/schemas/RefreshedContacts" }
           },
+          "contacts.save_advert": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/SavedContact" }
+          },
           "identity.backup": {
             "status": 200,
             "schema": { "$ref": "#/components/schemas/SavedIdentity" }
@@ -3054,6 +3058,17 @@
             "properties": {
               "command_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
               "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+              "kind": { "type": "string", "enum": ["contacts.save_advert"] },
+              "peer_key": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+            },
+            "required": ["command_id", "radio_id", "kind", "peer_key"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
+              "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
               "kind": { "type": "string", "enum": ["chat.read"] },
               "conversation_id": {
                 "type": "string",
@@ -3435,6 +3450,16 @@
           "count": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
         },
         "required": ["radio_id", "count"],
+        "additionalProperties": true
+      },
+      "SavedContact": {
+        "type": "object",
+        "properties": {
+          "radio_id": { "type": "string" },
+          "peer_key": { "type": "string" },
+          "saved": { "type": "boolean", "enum": [true] }
+        },
+        "required": ["radio_id", "peer_key", "saved"],
         "additionalProperties": true
       },
       "SavedIdentity": {
@@ -4509,7 +4534,9 @@
                 },
                 "updated_at": { "type": "number" },
                 "active": { "type": "boolean" },
-                "favorite": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] }
+                "favorite": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+                "saveable_advert": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+                "heard_advert": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] }
               },
               "required": [
                 "public_key",
@@ -4770,7 +4797,9 @@
           },
           "updated_at": { "type": "number" },
           "active": { "type": "boolean" },
-          "favorite": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] }
+          "favorite": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+          "saveable_advert": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+          "heard_advert": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] }
         },
         "required": [
           "public_key",
@@ -6808,6 +6837,7 @@
           { "$ref": "#/components/schemas/WifiClearReceipt" },
           { "$ref": "#/components/schemas/ConfiguredDevice" },
           { "$ref": "#/components/schemas/RefreshedContacts" },
+          { "$ref": "#/components/schemas/SavedContact" },
           { "$ref": "#/components/schemas/SavedIdentity" },
           { "$ref": "#/components/schemas/RestoredIdentity" },
           { "$ref": "#/components/schemas/BoardHost" },
