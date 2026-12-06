@@ -32,6 +32,7 @@ import { desktopBoards } from './desktopBoards';
 import { desktopDirectory } from './desktopDirectory';
 import { desktopIncidents } from './desktopIncidents';
 import { desktopMonitor } from './desktopMonitor';
+import { desktopNodes } from './desktopNodes';
 import { desktopRepeaters } from './desktopRepeaters';
 import { desktopRooms } from './desktopRooms';
 import { desktopSchedules } from './desktopSchedules';
@@ -139,6 +140,7 @@ export function createDesktopClient(
     ...desktopRooms(profilePath),
     ...desktopIncidents(profilePath),
     ...desktopRepeaters(profilePath),
+    ...desktopNodes(profilePath),
     snapshot: getSnapshot,
     async conversation(profile: string, id: string) {
       if (typeof id !== 'string' || !/^[\w.:-]{1,128}$/.test(id))

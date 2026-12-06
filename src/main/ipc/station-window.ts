@@ -221,6 +221,10 @@ export function registerStationWindow() {
     guard(event);
     return client.repeaterRole(profile, radio, peer);
   });
+  ipcMain.handle('station:node-paths', (event, profile: string, radio: string, peer: string) => {
+    guard(event);
+    return client.nodePaths(profile, radio, peer);
+  });
   ipcMain.handle(
     'station:repeater-action',
     (event, profile: string, command: RepeaterCommand, password?: string) => {
@@ -232,6 +236,35 @@ export function registerStationWindow() {
     guard(event);
     return client.repeaterOperation(profile, id);
   });
+  ipcMain.handle(
+    'station:node-observations',
+    (event, profile: string, radio: string, peer: string) => {
+      guard(event);
+      return client.nodeObservations(profile, radio, peer);
+    },
+  );
+  ipcMain.handle(
+    'station:node-history',
+    (
+      event,
+      profile: string,
+      radio: string,
+      peer: string,
+      series: string,
+      since?: number,
+      until?: number,
+    ) => {
+      guard(event);
+      return client.nodeHistory(profile, radio, peer, series, since, until);
+    },
+  );
+  ipcMain.handle(
+    'station:node-watchlist',
+    (event, profile: string, radio: string, after?: string) => {
+      guard(event);
+      return client.nodeWatchlist(profile, radio, after);
+    },
+  );
 
   ipcMain.handle('station:bluetooth', (event, profile: string) => {
     guard(event);

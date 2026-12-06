@@ -19,6 +19,7 @@ import type { ReceiverStudy, WindowSpan } from './stationInstruments';
 import type { InterchangeApi } from './stationInterchange';
 import type { StationLinkPreview } from './stationLinks';
 import type { MapPackApi } from './stationMapPack';
+import type { NodeDesktopApi } from './stationNodes';
 import type { StationNotificationApi } from './stationNotifications';
 import type { MonitorDesktopApi } from './stationPackets';
 import type { DesktopProfileApi } from './stationProfileDesktop';
@@ -45,6 +46,7 @@ export interface StationDesktopApi
     RoomDesktopApi,
     IncidentDesktopApi,
     RepeaterDesktopApi,
+    NodeDesktopApi,
     InterchangeApi,
     MapPackApi,
     ScheduleDesktopApi,

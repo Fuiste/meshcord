@@ -41,9 +41,17 @@ contextBridge.exposeInMainWorld('station', {
     ipcRenderer.invoke('station:incident', profile, radio, id, before),
   repeaterRole: (profile, radio, peer) =>
     ipcRenderer.invoke('station:repeater-role', profile, radio, peer),
+  nodePaths: (profile, radio, peer) =>
+    ipcRenderer.invoke('station:node-paths', profile, radio, peer),
   repeaterAction: (profile, command, password) =>
     ipcRenderer.invoke('station:repeater-action', profile, command, password),
   repeaterOperation: (profile, id) => ipcRenderer.invoke('station:repeater-operation', profile, id),
+  nodeObservations: (profile, radio, peer) =>
+    ipcRenderer.invoke('station:node-observations', profile, radio, peer),
+  nodeHistory: (profile, radio, peer, series, since, until) =>
+    ipcRenderer.invoke('station:node-history', profile, radio, peer, series, since, until),
+  nodeWatchlist: (profile, radio, after) =>
+    ipcRenderer.invoke('station:node-watchlist', profile, radio, after),
 
   bluetooth: (profile) => ipcRenderer.invoke('station:bluetooth', profile),
   radioSettings: (profile, radio) => ipcRenderer.invoke('station:radio-settings', profile, radio),
