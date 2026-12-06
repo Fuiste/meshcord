@@ -73,6 +73,8 @@ the running station serves its [openapi 3.1 description](api/openapi.json) at `G
 
 the durable command id belongs to the station profile. identical resubmission recovers a receipt. reusing an id with different arguments can return a conflict. after an interrupted radio handoff the station preserves uncertainty about delivery. relay observations, direct acknowledgements, board-host saved receipts and complete media files are distinct evidence.
 
+chat history returns the newest entries first. keep that order when paging and reverse it for a bottom-up chat view. `timestamp` is the original message time used by meshcore replies and reactions. `observed_at` is the local observation time in milliseconds. it can be null for older records or absent on an older station.
+
 ### replay and backpressure
 
 treat cursors as opaque. resume a watch from the last applied id with `--after`, the `after` query parameter, or the http `Last-Event-ID` header. an expired cursor or one from another station generation returns `resync_required`; fetch a new snapshot and subscribe from its cursor. the cli reports the failure to a script. desktop clients can refresh the affected views.

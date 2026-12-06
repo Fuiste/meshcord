@@ -53,6 +53,7 @@ export type StationDirect = ConversationSummary & {
 export type StationConversation = StationChannel | StationDirect;
 
 export interface InboundMessage {
+  observed_at?: number;
   group_digest?: string;
   reception?: MessageReception;
   conversation_id: string;
@@ -64,6 +65,7 @@ export interface InboundMessage {
 }
 
 export interface UnresolvedDirectInput {
+  observed_at?: number;
   reception?: MessageReception;
   radio_id: string;
   peer_prefix: string;
@@ -74,8 +76,9 @@ export interface UnresolvedDirectInput {
   frame_id: string;
 }
 
-export interface UnresolvedDirectMessage extends UnresolvedDirectInput {
+export interface UnresolvedDirectMessage extends Omit<UnresolvedDirectInput, 'observed_at'> {
   message_id: string;
+  observed_at: number | null;
 }
 
 export interface StationMessage {
@@ -84,6 +87,7 @@ export interface StationMessage {
   sender: string;
   text: string;
   timestamp: number;
+  observed_at: number | null;
   direction: 'inbound' | 'outbound';
 }
 

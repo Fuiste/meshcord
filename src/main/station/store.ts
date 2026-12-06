@@ -53,7 +53,7 @@ const conversationColumns = (
   LEFT JOIN message m ON ${merged ? 'coalesce(g.last_seq,c.last_seq)' : 'c.last_seq'}=m.seq
   LEFT JOIN contact p ON p.radio_id=c.radio_id AND p.public_key=c.peer_key`;
 const messageColumns =
-  'SELECT message_id,conversation_id,sender,text,timestamp,direction FROM message';
+  'SELECT message_id,conversation_id,sender,text,timestamp,observed_at,direction FROM message';
 const operationColumns =
   'SELECT operation_id,command_id,radio_id,conversation_id,message_id,attempt,state,updated_at FROM operation';
 const observationWindow = 2 * MS_PER_MINUTE;
@@ -387,6 +387,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     text: string,
     timestamp: number,
     frame: string | null,
+    observedAt: number | null,
     id: string = randomUUID(),
     selectedIncident?: string,
   ) {
@@ -395,14 +396,15 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       'UPDATE conversation SET inbound_total=inbound_total+? WHERE conversation_id=? RETURNING inbound_total',
     ).get(frame === null ? 0 : 1, conversation.conversation_id);
     const result =
-      sql(`INSERT INTO message(message_id,conversation_id,frame_id,sender,text,timestamp,direction,inbound_count)
-      VALUES(?,?,?,?,?,?,?,?)`).run(
+      sql(`INSERT INTO message(message_id,conversation_id,frame_id,sender,text,timestamp,observed_at,direction,inbound_count)
+      VALUES(?,?,?,?,?,?,?,?,?)`).run(
         id,
         conversation.conversation_id,
         frame,
         sender,
         text,
         timestamp,
+        observedAt,
         direction,
         Number(totals?.inbound_total),
       );
@@ -435,6 +437,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       sender,
       text,
       timestamp,
+      observed_at: observedAt,
       direction,
     } satisfies StationMessage;
   }
@@ -450,7 +453,14 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       );
       const message = previous
         ? (previous as unknown as StationMessage)
-        : append(destination, input.sender, input.text, input.timestamp, input.frame_id);
+        : append(
+            destination,
+            input.sender,
+            input.text,
+            input.timestamp,
+            input.frame_id,
+            input.observed_at ?? now(),
+          );
       if (input.group_digest)
         matchAir(destination.radio_id, input.group_digest, message.message_id);
       return message;
@@ -458,7 +468,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
   }
 
   const directColumns =
-    'SELECT message_id,radio_id,peer_prefix,sender_prefix,text,text_type,timestamp,frame_id FROM unresolved_direct';
+    'SELECT message_id,radio_id,peer_prefix,sender_prefix,text,text_type,timestamp,frame_id,observed_at FROM unresolved_direct';
   function directMessage(row: Record<string, unknown>) {
     const { sender_prefix, ...rest } = row;
     return (sender_prefix === null
@@ -474,8 +484,9 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       );
       if (existing) return directMessage(existing);
       const message_id = randomUUID();
-      sql(`INSERT INTO unresolved_direct(message_id,radio_id,peer_prefix,sender_prefix,text,text_type,timestamp,frame_id)
-        VALUES(?,?,?,?,?,?,?,?)`).run(
+      const observed_at = input.observed_at ?? now();
+      sql(`INSERT INTO unresolved_direct(message_id,radio_id,peer_prefix,sender_prefix,text,text_type,timestamp,frame_id,observed_at)
+        VALUES(?,?,?,?,?,?,?,?,?)`).run(
         message_id,
         input.radio_id,
         input.peer_prefix,
@@ -484,9 +495,10 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         input.text_type,
         input.timestamp,
         input.frame_id,
+        observed_at,
       );
       change('direct.unresolved', input.radio_id, null, message_id);
-      return { ...input, message_id };
+      return { ...input, observed_at, message_id };
     });
   }
 
@@ -514,43 +526,44 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     const target = channel(conversationId);
     if (radioId !== undefined && target.radio_id !== radioId)
       throw new StationStoreError('conflict', 'Radio does not own conversation');
-    if (sql('SELECT 1 FROM imported_channel_link WHERE live_id=?').get(conversationId)) {
-      const anchor =
-        sql(`SELECT timestamp,seq FROM message WHERE message_id=? AND conversation_id IN
-        (SELECT member_id FROM merged_channel_member WHERE live_id=?)`).get(
-          messageId,
-          conversationId,
-        );
-      if (!anchor)
-        throw new StationStoreError('not_found', 'Read position does not belong to conversation');
+    const merged = !!sql('SELECT 1 FROM imported_channel_link WHERE live_id=?').get(conversationId);
+    const anchor =
+      sql(`SELECT live,position,seq,inbound_count FROM message WHERE message_id=? AND conversation_id IN
+      (SELECT ? UNION ALL SELECT archive_id FROM imported_channel_link WHERE live_id=?)`).get(
+        messageId,
+        conversationId,
+        conversationId,
+      );
+    if (!anchor)
+      throw new StationStoreError('not_found', 'Read position does not belong to conversation');
+    if (merged || !anchor.live) {
       // Each source owns its own watermark. Advance only the contiguous inbound prefix preceding the anchor.
       const update = sql(`UPDATE conversation AS c SET read_total=coalesce((
         SELECT MIN(inbound_count)-1 FROM message WHERE conversation_id=c.conversation_id AND direction='inbound'
-        AND inbound_count>c.read_total AND (timestamp,seq)>(?,?)),inbound_total)
-        WHERE conversation_id IN (SELECT member_id FROM merged_channel_member WHERE live_id=?) AND read_total<inbound_total
+        AND inbound_count>c.read_total AND (live,position,seq)>(?,?,?)),inbound_total)
+        WHERE conversation_id IN (SELECT ? UNION ALL SELECT archive_id FROM imported_channel_link WHERE live_id=?) AND read_total<inbound_total
         AND EXISTS(SELECT 1 FROM message WHERE conversation_id=c.conversation_id AND inbound_count=read_total+1
-          AND direction='inbound' AND (timestamp,seq)<=(?,?))`).run(
-        anchor.timestamp,
+          AND direction='inbound' AND (live,position,seq)<=(?,?,?))`).run(
+        anchor.live,
+        anchor.position,
         anchor.seq,
         conversationId,
-        anchor.timestamp,
+        conversationId,
+        anchor.live,
+        anchor.position,
         anchor.seq,
       );
       if (update.changes)
         change('conversation.updated', target.radio_id, conversationId, conversationId);
+      if (!merged) return channel(conversationId);
       const summary = sql('SELECT unread FROM merged_channel_summary WHERE live_id=?').get(
         conversationId,
       );
       return { ...target, unread_count: Number(summary?.unread ?? target.unread_count) };
     }
-    const message = sql(
-      'SELECT inbound_count FROM message WHERE message_id=? AND conversation_id=?',
-    ).get(messageId, conversationId);
-    if (!message)
-      throw new StationStoreError('not_found', 'Read position does not belong to conversation');
     const result = sql(
       'UPDATE conversation SET read_total=? WHERE conversation_id=? AND read_total<?',
-    ).run(message.inbound_count, conversationId, message.inbound_count);
+    ).run(anchor.inbound_count, conversationId, anchor.inbound_count);
     if (result.changes)
       change('conversation.updated', target.radio_id, conversationId, conversationId);
     return channel(conversationId);
@@ -674,37 +687,57 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       ? 'm.conversation_id IN (SELECT member_id FROM merged_channel_member WHERE live_id=?)'
       : 'm.conversation_id=?';
     let anchor:
-      | { seq: number; timestamp: number; message_id: string; direction: string; text: string }
+      | {
+          seq: number;
+          live: number;
+          position: number;
+          timestamp: number;
+          message_id: string;
+          direction: string;
+          text: string;
+        }
       | undefined;
     if (options.before) {
       const row = sql(
-        'SELECT m.seq,m.timestamp,m.message_id,m.direction,m.text FROM message m WHERE ' +
+        'SELECT m.seq,m.live,m.position,m.timestamp,m.message_id,m.direction,m.text FROM message m WHERE ' +
           membership +
           ' AND m.message_id=?',
       ).get(conversationId, options.before);
       if (!row) throw new StationStoreError('invalid_input', 'Invalid history page token');
       anchor = {
         seq: Number(row.seq),
+        live: Number(row.live),
+        position: Number(row.position),
         timestamp: Number(row.timestamp),
         message_id: String(row.message_id),
         direction: String(row.direction),
         text: String(row.text),
       };
     }
-    const seek = anchor ? (merged ? ' AND (m.timestamp,m.seq)<(?,?)' : ' AND m.seq<?') : '';
+    const seek = anchor ? ' AND (m.live,m.position,m.seq)<(?,?,?)' : '';
+    const cursor = anchor ? [anchor.live, anchor.position, anchor.seq] : [];
+    // Seek in each member's index before combining pages. Full transcripts stay in SQLite.
+    let filter = 'm.conversation_id=?' + seek;
+    let parameters: (string | number)[] = [conversationId, ...cursor];
+    if (merged) {
+      const memberPage = sql(`SELECT m.seq FROM message m WHERE ${filter}
+        ORDER BY m.live DESC,m.position DESC,m.seq DESC LIMIT ?`);
+      const candidates = [conversationId, ...mergedIds].flatMap((member) =>
+        memberPage.all(member, ...cursor, limit + 1).map((row) => Number(row.seq)),
+      );
+      filter = 'm.seq IN (SELECT value FROM json_each(?))';
+      parameters = [JSON.stringify(candidates)];
+    }
     const rows =
-      sql(`SELECT m.message_id,m.conversation_id,m.sender,m.text,m.timestamp,m.direction,m.channel_scope,
+      sql(`SELECT m.message_id,m.conversation_id,m.sender,m.text,m.timestamp,m.observed_at,m.direction,m.channel_scope,
       o.operation_id,o.command_id,o.radio_id,o.attempt,o.state,o.updated_at,
-      d.code,d.timeout_ms,d.round_trip_ms,d.observed_at,rx.frame_id AS rx_frame,rx.hops AS rx_hops,rx.snr_db AS rx_snr FROM message m
+      d.code,d.timeout_ms,d.round_trip_ms,d.observed_at AS receipt_observed_at,rx.frame_id AS rx_frame,rx.hops AS rx_hops,rx.snr_db AS rx_snr FROM message m
       LEFT JOIN message_reception rx ON rx.frame_id=m.frame_id AND rx.radio_id=(SELECT radio_id FROM conversation WHERE conversation_id=m.conversation_id)
       LEFT JOIN operation o ON o.rowid=(SELECT rowid FROM operation WHERE message_id=m.message_id
         ORDER BY attempt DESC LIMIT 1)
       LEFT JOIN dm_receipt d ON d.operation_id=o.operation_id
-      WHERE ${membership}${seek} ORDER BY ${merged ? 'm.timestamp DESC,' : ''}m.seq DESC LIMIT ?`).all(
-        conversationId,
-        ...(anchor ? (merged ? [anchor.timestamp, anchor.seq] : [anchor.seq]) : []),
-        limit + 1,
-      );
+      WHERE ${filter}
+      ORDER BY m.live DESC,m.position DESC,m.seq DESC LIMIT ?`).all(...parameters, limit + 1);
     const page = rows.slice(0, limit);
     const readings = air.summaries(page.map((row) => String(row.message_id)));
     const messages = page.map((row) => {
@@ -718,7 +751,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         code,
         timeout_ms,
         round_trip_ms,
-        observed_at,
+        receipt_observed_at,
         channel_scope,
         rx_frame,
         rx_hops,
@@ -739,7 +772,14 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
               message_id: message.message_id,
               ...(code === null
                 ? {}
-                : { direct_receipt: { code, timeout_ms, round_trip_ms, observed_at } }),
+                : {
+                    direct_receipt: {
+                      code,
+                      timeout_ms,
+                      round_trip_ms,
+                      observed_at: receipt_observed_at,
+                    },
+                  }),
             } as unknown as StationOperation);
       const sample = readings.get(String(message.message_id));
       return {
@@ -829,12 +869,14 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         conversation = channel(command.conversation_id);
         if (conversation.radio_id !== command.radio_id)
           throw new StationStoreError('conflict', 'Radio does not own conversation');
+        const acceptedAt = now();
         messageId = append(
           conversation,
           command.radio_id,
           command.text,
-          now(),
+          acceptedAt,
           null,
+          acceptedAt,
           undefined,
           selectedIncident,
         ).message_id;

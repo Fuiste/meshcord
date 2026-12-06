@@ -48,28 +48,32 @@ export function searchMessages(
     .update(JSON.stringify([generation, page.radio_id, page.conversation_id ?? '', query]))
     .digest('hex')
     .slice(0, 32);
-  let before = Number.MAX_SAFE_INTEGER;
+  let cursor: number[] = [];
   if (page.before) {
     const [owner, seq, ...rest] = page.before.split('.');
-    before = Number(seq);
+    const before = Number(seq);
     if (owner !== scope || rest.length || !Number.isSafeInteger(before) || before <= 0)
       throw new StationStoreError('invalid_input', 'invalid search page token');
+    const anchor = sql('SELECT live,position FROM message WHERE seq=?').get(before);
+    if (!anchor) throw new StationStoreError('invalid_input', 'invalid search page token');
+    cursor = [Number(anchor.live), Number(anchor.position), before];
   }
   // The user supplies a literal phrase. FTS operators, including quotation marks, have no special meaning.
   const phrase = '"' + query.replaceAll('"', '""') + '"';
   const filter = page.conversation_id ? ' AND (m.conversation_id=? OR link.live_id=?)' : '';
   const rows = sql(
-    `SELECT m.seq,m.message_id,c.conversation_id,m.sender,m.text,m.timestamp,m.direction,c.name AS conversation_name
+    `SELECT m.seq,m.message_id,c.conversation_id,m.sender,m.text,m.timestamp,m.observed_at,m.direction,c.name AS conversation_name
     FROM message_search JOIN message m ON m.seq=message_search.rowid
     LEFT JOIN imported_channel_link link ON link.archive_id=m.conversation_id
     JOIN conversation c ON c.conversation_id=coalesce(link.live_id,m.conversation_id)
-    WHERE message_search MATCH ? AND c.radio_id=? AND m.seq<?` +
+    WHERE message_search MATCH ? AND c.radio_id=?` +
+      (cursor.length ? ' AND (m.live,m.position,m.seq)<(?,?,?)' : '') +
       filter +
-      ' ORDER BY m.seq DESC LIMIT ?',
+      ' ORDER BY m.live DESC,m.position DESC,m.seq DESC LIMIT ?',
   ).all(
     phrase,
     page.radio_id,
-    before,
+    ...cursor,
     ...(page.conversation_id ? [page.conversation_id, page.conversation_id] : []),
     limit + 1,
   );
@@ -79,6 +83,7 @@ export function searchMessages(
     sender: String(row.sender),
     text: String(row.text),
     timestamp: Number(row.timestamp),
+    observed_at: row.observed_at === null ? null : Number(row.observed_at),
     direction: row.direction as StationMessage['direction'],
     conversation_name: String(row.conversation_name),
   }));

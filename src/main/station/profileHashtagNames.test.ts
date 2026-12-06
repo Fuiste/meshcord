@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 
 import { computeChannelIdentityKey } from '../../shared/channelIdentityKey';
+import { revertTimeline } from './fixtures/version25Timeline';
 import { stageLegacyProfile } from './profileCapture';
 import { openStationStore } from './store';
 
@@ -103,6 +104,7 @@ it('recovers a retired hashtag only from exact public-key evidence in its own gr
 
     const old = new DatabaseSync(filename);
     try {
+      revertTimeline(old);
       old.exec(`DROP VIEW merged_channel_summary; DROP VIEW merged_channel_member; DROP INDEX channel_history_time;
         DROP TABLE air_reading; DROP TABLE air_message; DROP TABLE imported_channel_link; DROP TABLE observed_channel_key; DROP TABLE message_reception;
         DROP TABLE legacy_channel_name;

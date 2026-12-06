@@ -26,7 +26,7 @@ const frame = {
 it('resolves a durable inbox only for a unique full key on the verified receiving radio', () => {
   const db = openStationStore(':memory:');
   try {
-    const initial = db.receiveDirect(frame);
+    const initial = db.receiveDirect({ ...frame, observed_at: 9000 });
     expect(initial.resolved).toBe(false);
     db.reconcileContacts(other, [contact(peer, 'neighbor')]);
     expect(db.drainDirect(radio)).toBe(0);
@@ -56,7 +56,13 @@ it('resolves a durable inbox only for a unique full key on the verified receivin
       unread_count: 1,
     });
     expect(db.history(direct.conversation_id).messages).toMatchObject([
-      { message_id: initial.message_id, sender: peer, text: 'hello' },
+      {
+        message_id: initial.message_id,
+        sender: peer,
+        text: 'hello',
+        timestamp: 7000,
+        observed_at: 9000,
+      },
     ]);
     expect(db.read(direct.conversation_id, initial.message_id, radio).unread_count).toBe(0);
     const foreign = db.openDirect(other, peer);

@@ -55,6 +55,7 @@ interface Dependencies {
     text: string,
     timestamp: number,
     frame: string,
+    observedAt: number | null,
     id?: string,
   ) => StationMessage;
   change: (kind: StationEvent['kind'], radio: string, conv: string | null, id: string) => void;
@@ -204,11 +205,24 @@ export function makeContactStore({
     return hits.length === 1 ? contactRow(hits[0]) : null;
   }
 
-  function deliver(frame: UnresolvedDirectInput, id: string, peer: StationContact) {
+  function deliver(
+    frame: UnresolvedDirectInput,
+    id: string,
+    peer: StationContact,
+    observedAt: number | null,
+  ) {
     const conv = thread(peer);
     // For signed room traffic, the short author prefix is evidence in its own right.
     const sender = frame.sender_prefix ?? peer.public_key;
-    const result = append(conv, sender, frame.text, frame.timestamp, frame.frame_id, id);
+    const result = append(
+      conv,
+      sender,
+      frame.text,
+      frame.timestamp,
+      frame.frame_id,
+      observedAt,
+      id,
+    );
     sql(
       'INSERT INTO direct_origin(radio_id,frame_id,message_id,peer_prefix,sender_prefix,text_type) VALUES(?,?,?,?,?,?)',
     ).run(
@@ -234,17 +248,23 @@ export function makeContactStore({
       ).get(frame.radio_id, frame.frame_id);
       if (origin) return { message_id: String(origin.message_id), resolved: true };
       const held = sql(
-        'SELECT message_id FROM unresolved_direct WHERE radio_id=? AND frame_id=?',
+        'SELECT message_id,observed_at FROM unresolved_direct WHERE radio_id=? AND frame_id=?',
       ).get(frame.radio_id, frame.frame_id);
       const id = held ? String(held.message_id) : randomUUID();
       const peer = uniquePeer(frame.radio_id, frame.peer_prefix);
       if (peer) {
-        deliver(frame, id, peer);
+        const firstSeen = held?.observed_at;
+        deliver(
+          frame,
+          id,
+          peer,
+          typeof firstSeen === 'number' ? firstSeen : (frame.observed_at ?? now()),
+        );
         return { message_id: id, resolved: true };
       }
       if (!held) {
         sql(
-          'INSERT INTO unresolved_direct(message_id,radio_id,peer_prefix,sender_prefix,text,text_type,timestamp,frame_id) VALUES(?,?,?,?,?,?,?,?)',
+          'INSERT INTO unresolved_direct(message_id,radio_id,peer_prefix,sender_prefix,text,text_type,timestamp,frame_id,observed_at) VALUES(?,?,?,?,?,?,?,?,?)',
         ).run(
           id,
           frame.radio_id,
@@ -254,6 +274,7 @@ export function makeContactStore({
           frame.text_type,
           frame.timestamp,
           frame.frame_id,
+          frame.observed_at ?? now(),
         );
         change('direct.unresolved', frame.radio_id, null, id);
       }
@@ -282,7 +303,12 @@ export function makeContactStore({
           timestamp: Number(row.timestamp),
           frame_id: String(row.frame_id),
         };
-        deliver(frame, String(row.message_id), peer);
+        deliver(
+          frame,
+          String(row.message_id),
+          peer,
+          typeof row.observed_at === 'number' ? row.observed_at : null,
+        );
         count++;
       }
       return count;

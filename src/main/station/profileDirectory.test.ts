@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { expect, it } from 'vitest';
 
+import { revertTimeline } from './fixtures/version25Timeline';
 import { stageLegacyProfile } from './profileCapture';
 import { openStationStore } from './store';
 
@@ -53,6 +54,7 @@ it.each(['import', 'upgrade'])(
         store.close();
         store = undefined;
         const old = new DatabaseSync(filename);
+        revertTimeline(old);
         old.exec(`DELETE FROM friend; DELETE FROM contact;
         DROP VIEW merged_channel_summary; DROP VIEW merged_channel_member; DROP INDEX channel_history_time;
         DROP TABLE air_reading; DROP TABLE air_message; DROP TABLE imported_channel_link; DROP TABLE observed_channel_key; DROP TABLE message_reception;
