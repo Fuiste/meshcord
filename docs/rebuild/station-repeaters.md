@@ -1,12 +1,29 @@
 # manage a repeater
 
-open **network**, select a repeater contact and look under **repeater management**. check its full public key. log in with a guest or administrator credential. the returned role controls which actions appear. the companion releases its local grant on disconnect.
+open **network → contacts** and select a repeater. **overview** shows saved readings, **paths** shows recorded attempts, and **identity** shows the full public key. these views work offline. to request a fresh reading, connect the radio that holds the repeater in its inventory and choose **log in**. leave the password blank to try guest or existing access. the repeater returns your role, and the companion releases the local grant on disconnect.
 
-**request status** asks for the remote battery, uptime, queues, packet counters and signal readings. **request telemetry** asks for sensor records. firmware and access permissions determine which fields the repeater returns. the station records receipt time and identifies partial sensor payloads.
+in **overview**, **request status** asks for the repeater’s battery, uptime, queues, packet counters and signal readings. **request telemetry** asks for its sensor records. the firmware and access grant determine the fields returned. the station timestamps each successful reply and identifies partial sensor payloads. select any saved reading for history, or pin it to the node’s watchlist card. [favorites and readings](station-contacts.md#favorites-and-readings)
 
-administrator access enables **inspect setting** for the name, firmware version, radio parameters, transmit power, repeat mode, flood limit, loop detection and neighbours. the selected firmware must implement the control. to edit the name, flood limit or loop detection, inspect the field, enter the new value and choose **apply repeater setting**. the station reads the value from the repeater before and after the write.
+## paths
 
-**discover route** requests the outbound and return relay paths. **discover and trace path** discovers both paths and sends one round-trip probe along them. it shows each hop’s snr and the return snr at your companion. each request uses airtime. closing the inspector during discovery cancels the follow-up probe. status, telemetry, discovered paths and traces stay visible together while this inspector is open. relay hashes can collide and represent only the reported route.
+under **paths → recorded paths**, choose an attempt to review a previous discovery or trace. a failed attempt keeps its own outcome and can show an earlier completed result of the same kind. older attempts without a recorded time show **time unavailable**.
+
+to read these saved attempts from the cli, run `meshcord node paths <peer> --radio <radio>`.
+
+choose **discover route** to request the outbound and return relays. **discover and trace path** adds a round-trip probe with per-hop snr and the return snr at your companion. each request uses airtime. closing the inspector during discovery cancels the follow-up probe. short relay hashes can match more than one node. a trace without matching route evidence is shown as a recorded round trip.
+
+## administration
+
+under **manage**, choose **inspect neighbors** to see the key prefixes the repeater reports, how recently it heard each neighbor and their signal-to-noise ratios. short prefixes can match multiple nodes. **remote settings** also covers the repeater’s name, firmware version, radio parameters, transmit power, repeat mode, flood limit and loop detection. to change the name, flood limit or loop detection, inspect the field, enter the value and choose **apply repeater setting**. the station checks the prior value and reads the result back.
+
+| control               | what to expect                                                                                                                      |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **read access list**  | the repeater returns peer key prefixes, reported roles and flags. an empty successful reply means no entries were reported.         |
+| **send local advert** | asks the remote repeater to announce itself at zero hops. a positive firmware reply acknowledges the command.                       |
+| **sync clock**        | asks the repeater to synchronize its clock using the remote command timestamp. a positive firmware reply acknowledges the command.  |
+| **reboot repeater**   | **confirm restart** submits the request and ends the local login. the companion’s acceptance leaves the remote restart unconfirmed. |
+
+these controls require administrator access and compatible repeater firmware.
 
 use **query public regions** to ask the selected repeater which public scopes it allows. this uses airtime and requires a known direct route. for a multi-hop repeater, discover its return route first. the result belongs to the radio, peer and operation that requested it. firmware must return the matching request tag. use a returned name such as `#valley` in the channel composer.
 
@@ -21,6 +38,11 @@ meshcord repeater telemetry <peer> --radio <radio>
 meshcord repeater discover <peer> --radio <radio>
 meshcord repeater trace <peer> --radio <radio>
 meshcord repeater get <peer> name --radio <radio>
+meshcord repeater get <peer> neighbors --radio <radio>
+meshcord repeater access-list <peer> --radio <radio>
+meshcord repeater advert <peer> --radio <radio>
+meshcord repeater sync-clock <peer> --radio <radio>
+meshcord repeater reboot <peer> --radio <radio>
 meshcord repeater operation <operation-id>
 meshcord repeater set <peer> name 'evening ridge' --radio <radio> --expect <revision>
 meshcord repeater logout <peer> --radio <radio>

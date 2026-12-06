@@ -17,13 +17,13 @@ meshcord is a chat-first desktop and command-line client for meshcore radios. th
 
 ## at your station
 
-| task                                                         | where to go                                                                                                                                             |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| message a contact, mute a channel or check a transmission    | [chat and desktop controls](docs/rebuild/station-desktop.md)                                                                                            |
-| join a room or read a board while offline                    | [rooms](docs/rebuild/station-desktop.md#use-a-room) · [boards](docs/rebuild/station-desktop.md#use-a-board)                                             |
-| exchange a photo or voice clip with compatible firmware      | [mediamesh and radio2](docs/rebuild/station-media.md)                                                                                                   |
-| look up a node, trace a repeater or follow receiver activity | [network and map](docs/rebuild/station-contacts.md) · [repeaters](docs/rebuild/station-repeaters.md) · [receiver instruments](docs/rebuild/spectrum.md) |
-| operate a receiver without a desktop window                  | [cli quick start](docs/rebuild/station-preview.md) · [commands and wire contract](docs/rebuild/clients.md)                                              |
+| task                                                            | where to go                                                                                                                                                    |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| message a contact, mute a channel or check a transmission       | [chat and desktop controls](docs/rebuild/station-desktop.md)                                                                                                   |
+| join a room or read a board while offline                       | [rooms](docs/rebuild/station-desktop.md#use-a-room) · [boards](docs/rebuild/station-desktop.md#use-a-board)                                                    |
+| exchange a photo or voice clip with compatible firmware         | [mediamesh and radio2](docs/rebuild/station-media.md)                                                                                                          |
+| pin node readings, trace a repeater or follow receiver activity | [node watchlist and map](docs/rebuild/station-contacts.md) · [repeaters](docs/rebuild/station-repeaters.md) · [receiver instruments](docs/rebuild/spectrum.md) |
+| operate a receiver without a desktop window                     | [cli quick start](docs/rebuild/station-preview.md) · [commands and wire contract](docs/rebuild/clients.md)                                                     |
 
 the map includes an offline world overview. import a raster mbtiles pack for detailed coverage in your region. boards need a compatible host. mediamesh needs a supported radio route; photos and audio on a cleartext route can be heard by other receivers. the v2.0 download targets windows x64 and connects local clients under one operating-system account. [capabilities and hardware coverage](docs/rebuild/station-coverage.md)
 
