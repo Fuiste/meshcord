@@ -14,6 +14,7 @@ export type CayenneKind =
   | 'gyrometer'
   | 'gps'
   | 'percentage'
+  | 'altitude'
   | 'concentration'
   | 'power'
   | 'distance'
@@ -92,6 +93,7 @@ const TYPES: ReadonlyMap<number, CayenneTypeSpec> = new Map<number, CayenneTypeS
   [115, scalar('barometer', 2, 'hPa', (v) => round(v.getUint16(0, false) / 10, 1))],
   [116, scalar('voltage', 2, 'V', (v) => round(v.getUint16(0, false) / 100, 2))],
   [120, scalar('percentage', 1, '%', (v) => v.getUint8(0))],
+  [121, scalar('altitude', 2, 'm', (v) => v.getInt16(0, false))],
   [125, scalar('concentration', 2, 'ppm', (v) => v.getUint16(0, false))],
   [128, scalar('power', 2, 'W', (v) => v.getUint16(0, false))],
   [130, scalar('distance', 4, 'm', (v) => round(v.getUint32(0, false) / 1000, 3))],
