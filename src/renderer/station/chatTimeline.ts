@@ -19,11 +19,14 @@ export function presentChatTimeline(
   return messages.map((message, index) => {
     // Older stations omit observed_at. An explicit null means the local time is unknown.
     const at = message.observed_at === undefined ? message.timestamp : message.observed_at;
-    const date = at === null ? null : day.format(at);
+    const clock = new Date(at ?? message.timestamp);
+    const displayClock = Number.isFinite(clock.getTime()) ? clock : null;
+    const date = at !== null && displayClock ? day.format(displayClock) : null;
     const heading = date !== lastDay ? date : null;
     const prior = messages[index - 1];
     const grouped =
       !!prior &&
+      date !== null &&
       date === lastDay &&
       at !== null &&
       previousTime !== null &&
@@ -38,6 +41,7 @@ export function presentChatTimeline(
       message,
       heading,
       grouped,
+      displayClock,
     };
   });
 }

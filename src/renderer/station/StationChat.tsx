@@ -384,8 +384,16 @@ export function StationChat({
                 {history ? 'no messages in this channel yet' : 'loading messages…'}
               </p>
             )}
-            {timeline.map(({ message: m, quoted, parts, attention, heading, grouped }) => {
-              const at = m.observed_at ?? m.timestamp;
+            {timeline.map((entry) => {
+              const {
+                message: m,
+                quoted,
+                parts,
+                attention,
+                heading,
+                grouped,
+                displayClock,
+              } = entry;
               const author = m.direction === 'outbound' ? 'you' : m.sender || 'unknown sender';
               const evidence = m.latest_attempt;
               const media = parseEnvelope(m.text);
@@ -440,20 +448,28 @@ export function StationChat({
                       {!grouped && (
                         <header>
                           <strong>{author}</strong>{' '}
-                          <time
-                            dateTime={new Date(at).toISOString()}
-                            title={
-                              m.observed_at === null
-                                ? 'sender time · ' + new Date(m.timestamp).toLocaleString()
-                                : undefined
-                            }
-                          >
-                            {m.observed_at === null && 'sent '}
-                            {time.format(at)}
-                          </time>
+                          {displayClock && (
+                            <time
+                              dateTime={displayClock.toISOString()}
+                              title={
+                                m.observed_at === null
+                                  ? 'sender time · ' + new Date(m.timestamp).toLocaleString()
+                                  : undefined
+                              }
+                            >
+                              {m.observed_at === null && 'sent '}
+                              {time.format(displayClock)}
+                            </time>
+                          )}
                         </header>
                       )}
-                      <p aria-label={grouped ? author + ' at ' + time.format(at) : undefined}>
+                      <p
+                        aria-label={
+                          grouped && displayClock
+                            ? author + ' at ' + time.format(displayClock)
+                            : undefined
+                        }
+                      >
                         {attention && (
                           <small className="station-attention-label">
                             {attention === 'reply' ? 'replied to you' : 'mentioned you'}

@@ -52,6 +52,13 @@ function openChat(messages: ChatRow[]) {
   return run;
 }
 
+it('keeps a legacy message visible when its timestamp exceeds the calendar range', async () => {
+  openChat([{ ...inbound, timestamp: Number.MAX_SAFE_INTEGER, observed_at: null }]);
+  const row = await screen.findByRole('article');
+  expect(row).toHaveTextContent('first received');
+  expect(row.querySelector('time, .station-date')).toBeNull();
+});
+
 it('uses receipt time for day dividers and grouping, keeping the sender clock in details', async () => {
   openChat([
     {
