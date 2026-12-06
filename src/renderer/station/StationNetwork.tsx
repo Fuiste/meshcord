@@ -1,46 +1,17 @@
 import './stationNetwork.css';
 
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import type { DesktopContact, MapBounds, StationContactPage } from '../../shared/stationContacts';
 import type { StationDesktopApi, StationDesktopSnapshot } from '../../shared/stationDesktop';
-import { ExportSelectionButton } from './ExportSelectionButton';
-import { StationContactPermissions } from './StationContactPermissions';
+import { describeFailure } from './describeFailure';
+import { nodeKind, nodeLocation, nodeName, nodeTime, openNodeChat } from './nodeDirectory';
+import { NodeWatchlist } from './NodeWatchlist';
+import { StationAvatar } from './StationAvatar';
 import { StationMapDetail } from './StationMapDetail';
+import { StationNodeInspector } from './StationNodeInspector';
 import { StationPeople } from './StationPeople';
-import { StationRepeater } from './StationRepeater';
 
-const peerTypes: Record<number, string> = {
-  0: 'unknown',
-  1: 'companion',
-  2: 'repeater',
-  3: 'room',
-  4: 'sensor',
-};
-const when = (seconds: number) =>
-  seconds > 0
-    ? new Date(seconds * 1000).toLocaleString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-      })
-    : 'unreported';
-const location = (p: DesktopContact) =>
-  p.latitude === null || p.longitude === null
-    ? 'unreported'
-    : Math.abs(p.latitude).toFixed(3) +
-      '° ' +
-      (p.latitude < 0 ? 's' : 'n') +
-      ', ' +
-      Math.abs(p.longitude).toFixed(3) +
-      '° ' +
-      (p.longitude < 0 ? 'w' : 'e');
-const fail = (error: unknown) =>
-  error instanceof Error
-    ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
-    : 'directory request failed';
-const title = (peer: DesktopContact) => peer.name || peer.public_key.slice(0, 12);
 interface Props {
   initialTab?: 'contacts' | 'friends' | 'cards' | 'roster';
   api: StationDesktopApi;
@@ -49,6 +20,7 @@ interface Props {
   radioId?: string;
   mode: 'network' | 'map';
   onOpenConversation: (id: string) => void;
+  onOpenRoom: (radio: string, peer: string) => void;
 }
 
 export function StationNetwork({
@@ -59,6 +31,7 @@ export function StationNetwork({
   mode,
   initialTab = 'contacts',
   onOpenConversation,
+  onOpenRoom,
 }: Props) {
   const radios = useMemo(() => {
     const all = new Map<string, string>();
@@ -71,15 +44,15 @@ export function StationNetwork({
   }, [snapshot]);
   const [choice, setChoice] = useState('');
   const [tab, setTab] = useState(initialTab);
-  const [inspectPeer, setInspectPeer] = useState<string>();
   const active = [choice, radioId, radios[0]?.id].find((id) => radios.some((r) => r.id === id));
+  const nodeRevision = String(snapshot.node_revision ?? 0);
   const connected = snapshot.radios.some((r) => r.radio_id === active);
   return (
     <main className="station-network">
       <header className="station-net-header">
         <div>
           <h1>{mode === 'network' ? 'network' : 'map'}</h1>
-          <p>{mode === 'network' ? 'contact directory' : 'reported station positions'}</p>
+          <p>{mode === 'network' ? 'station directory' : 'reported station positions'}</p>
         </div>
         <label>
           radio{' '}
@@ -112,12 +85,33 @@ export function StationNetwork({
                 setTab(item);
               }}
             >
-              {item === 'cards' ? 'contact cards' : item === 'friends' ? 'favorites' : item}
+              {item === 'cards'
+                ? 'contact cards'
+                : item === 'friends'
+                  ? 'favorites · watchlist'
+                  : item}
             </button>
           ))}
         </nav>
       )}
-      {mode === 'network' && tab !== 'contacts' ? (
+      {mode === 'network' && tab === 'friends' && active ? (
+        <NodeWatchlist
+          key={profile + active}
+          api={api}
+          profile={profile}
+          radio={active}
+          connected={connected}
+          directoryRevision={snapshot.directory_revision ?? ''}
+          nodeRevision={nodeRevision}
+          unreadRevision={JSON.stringify(
+            snapshot.unread_groups
+              ?.filter((group) => group.radio_id === active && group.group_name !== 'channels')
+              .map((group) => [group.group_name, group.unread_count]) ?? [],
+          )}
+          onOpenConversation={onOpenConversation}
+          onOpenRoom={onOpenRoom}
+        />
+      ) : mode === 'network' && (tab === 'cards' || tab === 'roster') ? (
         <StationPeople
           key={profile + (active ?? '') + tab}
           api={api}
@@ -125,21 +119,12 @@ export function StationNetwork({
           radio={active}
           tab={tab}
           revision={snapshot.cursor}
-          openThread={onOpenConversation}
-          inspect={(key) => {
-            setInspectPeer(key);
-            setTab('contacts');
-          }}
         />
       ) : active ? (
         <Directory
           key={profile + active + mode}
-          {...{ api, profile, mode, onOpenConversation, connected }}
+          {...{ api, profile, mode, onOpenConversation, onOpenRoom, connected, nodeRevision }}
           radio={active}
-          inspectPeer={inspectPeer}
-          inspected={() => {
-            setInspectPeer(undefined);
-          }}
           revision={snapshot.directory_revision ?? null}
         />
       ) : mode === 'map' ? (
@@ -168,17 +153,18 @@ function Directory({
   mode,
   connected,
   onOpenConversation,
-  inspectPeer,
-  inspected,
-}: Pick<Props, 'api' | 'profile' | 'mode' | 'onOpenConversation'> & {
+  onOpenRoom,
+  nodeRevision,
+}: Pick<Props, 'api' | 'profile' | 'mode' | 'onOpenConversation' | 'onOpenRoom'> & {
   radio: string;
   revision: string | null;
   connected: boolean;
-  inspectPeer?: string;
-  inspected: () => void;
+  nodeRevision: string;
 }) {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
+  const [type, setType] = useState<number>();
+  const [inventory, setInventory] = useState<'radio' | 'archive' | 'heard'>();
   const [bounds, setBounds] = useState<MapBounds | undefined>();
   const [tokens, setTokens] = useState<string[]>([]);
   const [page, setPage] = useState<StationContactPage | null>(null);
@@ -190,27 +176,18 @@ function Directory({
   const [refresh, setRefresh] = useState(0);
   const [fit, setFit] = useState(0);
   const before = tokens.at(-1);
-  const requestKey = JSON.stringify([radio, mode, query, bounds, before, refresh, revision]);
+  const requestKey = JSON.stringify([
+    radio,
+    mode,
+    query,
+    type,
+    inventory,
+    bounds,
+    before,
+    refresh,
+    revision,
+  ]);
   const loading = settled !== requestKey;
-  useEffect(() => {
-    if (!inspectPeer) return;
-    let live = true;
-    void api.contacts(profile, radio, { search: inspectPeer }).then(
-      (result) => {
-        if (live) setSelected(result.contacts.find((c) => c.public_key === inspectPeer));
-      },
-      (error: unknown) => {
-        if (live) setFailure(fail(error));
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, profile, radio, inspectPeer]);
-  function closeDetails() {
-    setSelected(undefined);
-    inspected();
-  }
   useEffect(() => {
     const id = setTimeout(() => {
       setQuery(search.trim());
@@ -225,6 +202,8 @@ function Directory({
     void api
       .contacts(profile, radio, {
         search: query,
+        type,
+        inventory,
         after: before,
         located: mode === 'map',
         bounds: mode === 'map' ? bounds : undefined,
@@ -236,7 +215,7 @@ function Directory({
         setSelected((old) => result.contacts.find((c) => c.public_key === old?.public_key) ?? old);
       })
       .catch((error: unknown) => {
-        if (live) setFailure(fail(error));
+        if (live) setFailure(describeFailure(error));
       })
       .finally(() => {
         if (live) setSettled(requestKey);
@@ -244,7 +223,7 @@ function Directory({
     return () => {
       live = false;
     };
-  }, [api, profile, radio, mode, query, bounds, before, requestKey]);
+  }, [api, profile, radio, mode, query, type, inventory, bounds, before, requestKey]);
 
   function onBounds(next: MapBounds) {
     setBounds((old) => (old?.every((n, i) => n === next[i]) ? old : next));
@@ -263,7 +242,7 @@ function Directory({
       setRefresh((n) => n + 1);
     } catch (error) {
       // catch-no-log-ok the network workspace renders the failure inline.
-      setFailure(fail(error));
+      setFailure(describeFailure(error));
     } finally {
       setRefreshing(false);
     }
@@ -272,22 +251,11 @@ function Directory({
     setOpening(true);
     setFailure('');
     try {
-      let id = peer.conversation_id;
-      if (!id) {
-        await api.command(profile, {
-          kind: 'chat.open_direct',
-          command_id: crypto.randomUUID(),
-          radio_id: radio,
-          peer_key: peer.public_key,
-        });
-        const result = await api.contacts(profile, radio, { search: peer.public_key });
-        id = result.contacts.find((p) => p.public_key === peer.public_key)?.conversation_id ?? null;
-      }
-      if (!id) throw new Error('contact was removed before the conversation opened');
+      const id = await openNodeChat(api, profile, radio, peer.public_key, peer.conversation_id);
       onOpenConversation(id);
     } catch (error) {
       // catch-no-log-ok the network workspace renders the failure inline.
-      setFailure(fail(error));
+      setFailure(describeFailure(error));
     } finally {
       setOpening(false);
     }
@@ -307,6 +275,41 @@ function Directory({
               setSearch(e.target.value);
             }}
           />
+        </label>
+        <label className="node-filter">
+          node type
+          <select
+            value={type ?? ''}
+            onChange={(e) => {
+              setType(e.target.value === '' ? undefined : Number(e.target.value));
+              setTokens([]);
+            }}
+          >
+            <option value="">all types</option>
+            {[1, 2, 3, 4, 0].map((id) => (
+              <option value={id} key={id}>
+                {nodeKind(id)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="node-filter">
+          inventory
+          <select
+            value={inventory ?? ''}
+            onChange={(e) => {
+              const value = e.target.value;
+              setInventory(
+                value === 'radio' || value === 'archive' || value === 'heard' ? value : undefined,
+              );
+              setTokens([]);
+            }}
+          >
+            <option value="">all contacts</option>
+            <option value="radio">on radio</option>
+            <option value="archive">archive only</option>
+            <option value="heard">heard locally</option>
+          </select>
         </label>
         {map && (
           <button
@@ -337,7 +340,7 @@ function Directory({
         </span>
         <span>
           {connected ? 'connected' : 'offline directory'}
-          {page?.updated_at ? ' · refreshed ' + when(page.updated_at / 1000) : ''}
+          {page?.updated_at ? ' · refreshed ' + nodeTime(page.updated_at / 1000) : ''}
         </span>
       </div>
       {failure && (
@@ -390,24 +393,37 @@ function Directory({
                     }}
                     aria-pressed={selected?.public_key === peer.public_key}
                   >
-                    {title(peer)}
+                    <StationAvatar identity={peer.public_key} />
+                    {nodeName(peer)}
                     {peer.favorite && <span aria-label="favorite"> ★</span>}
                   </button>
                   <small>{peer.public_key.slice(0, 12)}</small>
                 </td>
-                <td>{peerTypes[peer.type] ?? 'unknown'}</td>
-                <td>{map ? location(peer) : when(peer.last_advert_seconds)}</td>
+                <td>{nodeKind(peer.type)}</td>
+                <td>{map ? nodeLocation(peer) : nodeTime(peer.last_advert_seconds)}</td>
                 <td>
                   <button
                     type="button"
                     disabled={opening}
-                    aria-label={'open conversation with ' + title(peer)}
+                    aria-label={
+                      (peer.type === 3
+                        ? 'open room '
+                        : peer.type === 1 || peer.conversation_id
+                          ? 'open conversation with '
+                          : 'inspect ') + nodeName(peer)
+                    }
                     onClick={(event) => {
                       event.stopPropagation();
-                      void open(peer);
+                      if (peer.type === 3) onOpenRoom(radio, peer.public_key);
+                      else if (peer.type === 1 || peer.conversation_id) void open(peer);
+                      else setSelected(peer);
                     }}
                   >
-                    chat
+                    {peer.type === 3
+                      ? 'room'
+                      : peer.type === 1 || peer.conversation_id
+                        ? 'chat'
+                        : 'inspect'}
                   </button>
                 </td>
               </tr>
@@ -416,8 +432,8 @@ function Directory({
         </table>
         {page?.contacts.length === 0 && !loading && (
           <p className="station-net-empty">
-            {query
-              ? 'no contacts match this search.'
+            {query || type !== undefined || inventory
+              ? 'no contacts match these filters.'
               : map
                 ? 'no reported positions in this view.'
                 : 'no contacts in the retained directory.'}
@@ -448,151 +464,42 @@ function Directory({
         </nav>
       )}
       {selected && (
-        <NodeInspector modal={!map} title={title(selected)} close={closeDetails}>
-          <section className="station-net-detail" aria-label="selected station">
-            <div>
-              <h2>{title(selected)}</h2>
-              <button type="button" onClick={closeDetails}>
-                close details
-              </button>
-            </div>
-            {selected.type === 2 && (
-              <StationRepeater
-                key={[profile, radio, selected.public_key, connected, selected.active].join(':')}
-                api={api}
-                profile={profile}
-                radio={radio}
-                peer={selected.public_key}
-                connected={connected}
-                inInventory={selected.active}
-              />
-            )}
-            <dl>
-              <dt>type</dt>
-              <dd>{peerTypes[selected.type] ?? 'unknown'}</dd>
-              <dt>radio inventory</dt>
-              <dd>{selected.active ? 'in last radio inventory' : 'saved in directory'}</dd>
-              <dt>public key</dt>
-              <dd>{selected.public_key}</dd>
-              <dt>reported position</dt>
-              <dd>{location(selected)}</dd>
-              <dt>last advert</dt>
-              <dd>{when(selected.last_advert_seconds)}</dd>
-            </dl>
-            {failure && !map && <p role="alert">{failure}</p>}
-            <div className="station-net-actions">
-              <button type="button" disabled={opening} onClick={() => void open(selected)}>
-                open chat
-              </button>
-              <FavoriteButton
-                key={selected.public_key}
-                peer={selected}
-                api={api}
-                profile={profile}
-                radio={radio}
-                refresh={(favorite) => {
-                  setSelected((old) =>
-                    old?.public_key === selected.public_key ? { ...old, favorite } : old,
-                  );
-                  setRefresh((n) => n + 1);
-                }}
-              />
-            </div>
-            <StationContactPermissions
-              key={radio + selected.public_key}
-              api={api}
-              profile={profile}
-              radio={radio}
-              peer={selected}
-              connected={connected}
-              refresh={() => {
-                setRefresh((n) => n + 1);
-              }}
-            />
-            {selected.latitude !== null && selected.longitude !== null && (
-              <ExportSelectionButton
-                key={selected.public_key}
-                api={api}
-                profile={profile}
-                target={{ kind: 'waypoint', radio, id: selected.public_key }}
-              />
-            )}
-          </section>
-        </NodeInspector>
+        <StationNodeInspector
+          key={selected.public_key}
+          {...{ api, profile, radio, connected, onOpenConversation, onOpenRoom }}
+          modal={!map}
+          peer={selected}
+          contact={selected}
+          revision={nodeRevision}
+          close={() => {
+            setSelected(undefined);
+          }}
+          onContactChange={(verified) => {
+            setRefresh((n) => n + 1);
+            const key = selected.public_key;
+            if (verified) {
+              setSelected((old) => (old?.public_key === key ? verified : old));
+              return;
+            }
+            void api.contacts(profile, radio, { search: key }).then(
+              (result) => {
+                const fresh = result.contacts.find((p) => p.public_key === key);
+                if (fresh) setSelected((old) => (old?.public_key === key ? fresh : old));
+              },
+              (cause: unknown) => {
+                setFailure(describeFailure(cause));
+              },
+            );
+          }}
+          onPinsChange={() => {}}
+          onFavoriteChange={(favorite) => {
+            setSelected((old) =>
+              old?.public_key === selected.public_key ? { ...old, favorite } : old,
+            );
+            setRefresh((n) => n + 1);
+          }}
+        />
       )}
-    </>
-  );
-}
-
-function NodeInspector({
-  modal,
-  title,
-  close,
-  children,
-}: {
-  modal: boolean;
-  title: string;
-  close: () => void;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    dialog.showModal();
-    return () => {
-      dialog.close();
-    };
-  }, [modal]);
-  return modal ? (
-    <dialog ref={ref} className="station-node-dialog" aria-label={title} onCancel={close}>
-      {children}
-    </dialog>
-  ) : (
-    children
-  );
-}
-
-function FavoriteButton({
-  peer,
-  api,
-  profile,
-  radio,
-  refresh,
-}: {
-  peer: DesktopContact;
-  api: StationDesktopApi;
-  profile: string;
-  radio: string;
-  refresh: (pinned: boolean) => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  async function toggle() {
-    setBusy(true);
-    setError('');
-    try {
-      await api.command(profile, {
-        kind: 'friend.set',
-        command_id: crypto.randomUUID(),
-        radio_id: radio,
-        peer_key: peer.public_key,
-        pinned: !peer.favorite,
-      });
-      refresh(!peer.favorite);
-    } catch (cause) {
-      // catch-no-log-ok the node inspector displays the command failure.
-      setError(fail(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <>
-      <button type="button" disabled={busy} onClick={() => void toggle()}>
-        {peer.favorite ? 'remove from favorites' : 'add to favorites'}
-      </button>
-      {error && <p role="alert">{error}</p>}
     </>
   );
 }
