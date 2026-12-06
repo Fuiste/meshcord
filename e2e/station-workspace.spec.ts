@@ -86,13 +86,16 @@ test('station desktop and cli share radio ownership, chat and read marks', async
     await station.getByRole('button', { name: 'chat', exact: true }).click();
     await station.getByRole('button', { name: 'Alpha', exact: true }).click();
     const now = Math.floor(Date.now() / 1000);
-    radio.receiveChannel(1, 'Lookout: bridge is open', now - 150);
+    const futureRadioTime = now + 3 * 86400;
+    radio.receiveChannel(1, 'Lookout: bridge is open', futureRadioTime);
     await expect(station.getByText('bridge is open', { exact: true }).last()).toBeVisible();
     await station.bringToFront();
     await expect(station.getByRole('button', { name: 'mark read' })).toHaveCount(0);
     await station.getByRole('textbox', { name: 'message Alpha' }).fill('copy from desktop');
     await station.getByRole('button', { name: 'send', exact: true }).click();
     await expect.poll(() => radio.channelSends.length).toBe(1);
+    const timelineRows = station.locator('article.station-message');
+    await expect(timelineRows.last()).toContainText('copy from desktop');
     const page = (await command('chat', 'list')) as {
       conversations: { name: string; conversation_id: string; unread_count: number }[];
     };
@@ -101,10 +104,16 @@ test('station desktop and cli share radio ownership, chat and read marks', async
     expect(await command('chat', 'history', alpha!.conversation_id)).toMatchObject({
       messages: [
         { text: 'copy from desktop', direction: 'outbound' },
-        { text: 'bridge is open', direction: 'inbound' },
+        { text: 'bridge is open', direction: 'inbound', timestamp: futureRadioTime * 1000 },
       ],
     });
-    radio.receiveChannel(1, 'Juniper: field team is at the south crossing.', now + 1);
+    radio.receiveChannel(1, 'Juniper: field team is at the south crossing.', now - 4 * 86400);
+    await expect(timelineRows.last()).toContainText('field team is at the south crossing.');
+    for (const row of [timelineRows.first(), timelineRows.last()]) {
+      const observed = await row.locator('header time').getAttribute('datetime');
+      expect(Date.parse(observed!)).toBeGreaterThanOrEqual(now * 1000);
+      expect(Date.parse(observed!)).toBeLessThanOrEqual(Date.now());
+    }
     radio.receiveChannel(2, 'Lookout: next check-in in ten minutes', now + 2);
     await expect(station.getByRole('button', { name: 'Beta, 1 unread' })).toBeVisible();
     await station.getByRole('textbox', { name: 'message Alpha' }).fill('meet at the trailhead');

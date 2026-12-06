@@ -77,6 +77,8 @@ open **boards**, choose the receiver, then enroll a known cc1 board host from th
 
 your messages use an accent-colored **you**. replies to your messages and mentions of your radio name have a highlighted edge and a text label. use `@name` or `@[name with spaces]` to mention someone. each chatter has a contour glyph. direct chats use the radio’s public key for the glyph. channel chat supplies only an advertised name, so two people using the same name share a glyph there.
 
+live messages appear in the order your station receives or sends them. imported history appears above them. chat dates use the station’s local observation time when available. open message details to see the original sender time, even when a radio’s clock is wrong.
+
 public https links can show a preview beneath the message. compatible image and gif links render there too. selecting the link or card opens it in your default browser. if a preview is unavailable, the link stays usable.
 
 hop count appears beside messages when the receiver recorded it. under **appearance → message reception labels**, choose hop count, signal-to-noise ratio, signal strength, or times heard. these settings are saved per profile. a missing reading stays blank, and the heard count reflects captures that the station can match to that message.
