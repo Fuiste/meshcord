@@ -21,9 +21,13 @@ export function StationRooms({
   profile,
   snapshot,
   radioId,
+  initialHost,
   openThread,
-}: RoomProps & { snapshot: StationDesktopSnapshot; radioId?: string }) {
+}: RoomProps & { snapshot: StationDesktopSnapshot; radioId?: string; initialHost?: string }) {
   const choices = radioChoices(snapshot);
+  for (const retained of snapshot.directory_radios ?? []) {
+    if (!choices.has(retained)) choices.set(retained, retained.slice(0, 12));
+  }
   const [choice, setChoice] = useState('');
   const radio = [choice, radioId, ...choices.keys()].find((id) => id && choices.has(id));
   return (
@@ -54,6 +58,7 @@ export function StationRooms({
             api={api}
             profile={profile}
             radio={radio}
+            initialHost={radio === radioId ? initialHost : undefined}
             live={snapshot.radios.some((r) => r.radio_id === radio)}
             cursor={snapshot.cursor}
             openThread={openThread}
@@ -72,10 +77,12 @@ function RoomHosts({
   radio,
   live,
   cursor,
+  initialHost,
   openThread,
-}: RoomProps & { radio: string; live: boolean; cursor: string }) {
+}: RoomProps & { radio: string; live: boolean; cursor: string; initialHost?: string }) {
   const [page, setPage] = useState<RoomDirectory | null>(null),
-    [hostKey, setHostKey] = useState('');
+    [hostKey, setHostKey] = useState(initialHost ?? '');
+  const requested = useRef(initialHost);
   const [pages, setPages] = useState<string[]>([]),
     [failure, setFailure] = useState('');
   const after = pages.at(-1);
@@ -83,10 +90,31 @@ function RoomHosts({
     let current = true;
     void api
       .roomHosts(profile, radio, after)
-      .then((next) => {
+      .then(async (next) => {
+        const target = requested.current;
+        if (target) {
+          const cursors: string[] = [];
+          while (
+            current &&
+            next.next &&
+            !next.hosts.some((host) => host.peer_key === target) &&
+            next.next < target
+          ) {
+            const token = next.next;
+            cursors.push(token);
+            next = await api.roomHosts(profile, radio, token);
+          }
+          if (!current) return;
+          requested.current = undefined;
+          if (cursors.length) setPages(cursors);
+        }
         if (current) {
           setPage(next);
-          setFailure('');
+          setFailure(
+            target && !next.hosts.some((host) => host.peer_key === target)
+              ? 'this room is no longer in the saved host directory.'
+              : '',
+          );
         }
       })
       .catch((cause: unknown) => {
