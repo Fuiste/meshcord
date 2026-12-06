@@ -10,6 +10,7 @@ import { AppearanceControl } from './AppearanceControl';
 import { ChatChannelDialog } from './ChatChannelDialog';
 import type { ChatChannelTarget } from './chatChannelSlot';
 import { ConversationDirectory } from './ConversationDirectory';
+import { describeFailure } from './describeFailure';
 import { MessageSearch } from './MessageSearch';
 import { notificationChanges, notificationPolicy } from './notificationPolicy';
 import { ProfileTransfer } from './ProfileTransfer';
@@ -30,11 +31,7 @@ type WithoutId<T> = T extends StationCommand ? Omit<T, 'command_id'> : never;
 export type RunCommand = (input: WithoutId<StationCommand>) => Promise<boolean>;
 const profileKey = 'meshcord.station.profile';
 
-export function describeFailure(error: unknown): string {
-  return error instanceof Error
-    ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
-    : 'Station request failed';
-}
+export { describeFailure };
 
 export function StationWorkspace({ api }: { api: StationDesktopApi }) {
   const [profile, setProfile] = useState(() => localStorage.getItem(profileKey) ?? 'default');
