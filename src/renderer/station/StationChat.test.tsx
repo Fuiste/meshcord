@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
+import * as reactionWire from '../../shared/meshcoreOpenReactionWire';
 import type { StationDesktopApi } from '../../shared/stationDesktop';
 import { StationChat } from './StationChat';
-import type { ChatRow } from './stationMessageWire';
+import { type ChatRow, reactionText } from './stationMessageWire';
 
 const received = new Date(2026, 11, 5, 10).getTime();
 const future = new Date(2082, 11, 2, 13).getTime();
@@ -57,6 +58,33 @@ it('keeps a legacy message visible when its timestamp exceeds the calendar range
   const row = await screen.findByRole('article');
   expect(row).toHaveTextContent('first received');
   expect(row.querySelector('time, .station-date')).toBeNull();
+});
+
+it('skips reaction hashing when a transcript contains only ordinary messages', async () => {
+  const hash = vi.spyOn(reactionWire, 'computeMeshcoreOpenReactionHash');
+  try {
+    openChat(Array.from({ length: 60 }, (_, index) => ({ ...inbound, message_id: String(index) })));
+    await screen.findAllByRole('article');
+    expect(hash).not.toHaveBeenCalled();
+  } finally {
+    hash.mockRestore();
+  }
+});
+
+it('keeps a reaction attached to its sender and reuses the index while composing', async () => {
+  const text = reactionText(inbound, inbound.sender, false, '👍');
+  const hash = vi.spyOn(reactionWire, 'computeMeshcoreOpenReactionHash');
+  try {
+    openChat([{ ...inbound, message_id: 'reaction', text }, inbound]);
+    expect(await screen.findByText('reacted to lookout · first received')).toBeVisible();
+    expect(hash).toHaveBeenCalledTimes(1);
+    const composer = screen.getByRole('textbox', { name: 'message Public' });
+    fireEvent.change(composer, { target: { value: 'typing a draft' } });
+    fireEvent.change(composer, { target: { value: '' } });
+    expect(hash).toHaveBeenCalledTimes(1);
+  } finally {
+    hash.mockRestore();
+  }
 });
 
 it('mounts the message toolbar on pointer or keyboard interest', async () => {

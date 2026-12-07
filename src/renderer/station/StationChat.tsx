@@ -2,12 +2,11 @@ import './reportComposer.css';
 import './receptionLabels.css';
 import './messageAttention.css';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { getByteLength } from '../../shared/mecp/engine';
 import { chatPacketBudget } from '../../shared/mecp/reportDraft';
 import { parseEnvelope } from '../../shared/meshcordMedia/wire';
-import { parseMeshcoreOpenReactionWire } from '../../shared/meshcoreOpenReactionWire';
 import { parseMeshcoreBracketPrefix } from '../../shared/meshcoreReplyWire';
 import { isChannelScope } from '../../shared/stationChannelScope';
 import type {
@@ -227,13 +226,22 @@ export function StationChat({
   const budget = chatPacketBudget(direct, radio);
   const wireDraft = (reply ? reply + ' ' : '') + draft.trim();
   const bytes = getByteLength(wireDraft);
-  const authorOf = (m: ChatRow) =>
-    m.direction === 'outbound'
-      ? localName || m.sender
-      : direct && !room && m.sender === conversation.peer_key
-        ? conversation.name
-        : m.sender;
-  const parents = reactionParents(messages, authorOf, direct);
+  const authorOf = useCallback(
+    (m: ChatRow) =>
+      m.direction === 'outbound'
+        ? localName || m.sender
+        : direct && !room && m.sender === conversation.peer_key
+          ? conversation.name
+          : m.sender,
+    [localName, direct, room, conversation.peer_key, conversation.name],
+  );
+  const parents = useMemo(
+    () =>
+      timeline.some((entry) => entry.reaction)
+        ? reactionParents(messages, authorOf, direct)
+        : undefined,
+    [timeline, messages, authorOf, direct],
+  );
   const detail =
     inspected && (messages.find((row) => row.message_id === inspected.message_id) ?? inspected);
   const scopeValid = direct || channelScope === '' || isChannelScope(channelScope);
@@ -397,12 +405,12 @@ export function StationChat({
                 heading,
                 grouped,
                 displayClock,
+                reaction,
               } = entry;
               const author = m.direction === 'outbound' ? 'you' : m.sender || 'unknown sender';
               const evidence = m.latest_attempt;
               const media = parseEnvelope(m.text);
-              const reaction = parseMeshcoreOpenReactionWire(m.text);
-              const parent = reaction ? parents.get(reaction.targetHash) : undefined;
+              const parent = reaction ? parents?.get(reaction.targetHash) : undefined;
               return (
                 <StationMessageArticle
                   key={m.message_id}

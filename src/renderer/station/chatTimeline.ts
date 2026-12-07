@@ -1,3 +1,4 @@
+import { parseMeshcoreOpenReactionWire } from '../../shared/meshcoreOpenReactionWire';
 import type { StationDesktopHistory } from '../../shared/stationDesktop';
 import { mentionMatcher, presentMessage } from './messageAttention';
 
@@ -38,6 +39,7 @@ export function presentChatTimeline(
     previousTime = at;
     return {
       ...presentMessage(message, matcher, replyOwners?.[message.message_id]),
+      reaction: parseMeshcoreOpenReactionWire(message.text),
       message,
       heading,
       grouped,
