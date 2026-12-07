@@ -12,6 +12,7 @@ export class MeshcoreCompanionError extends Data.TaggedError('MeshcoreCompanionE
   readonly code: 'invalid' | 'disconnected' | 'rejected' | 'unknown';
   readonly message: string;
   readonly radioError?: number;
+  readonly disabled?: boolean;
 }> {}
 
 export function asMeshcoreError(cause: unknown): MeshcoreCompanionError {
@@ -67,6 +68,7 @@ export class MeshcoreLink {
             new MeshcoreCompanionError({
               code: 'rejected',
               radioError: frame[1],
+              disabled: code === response.disabled,
               message: 'MeshCore companion rejected command',
             }),
           );

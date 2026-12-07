@@ -51,6 +51,10 @@ describe('standalone companion over TCP', () => {
         uptimeSeconds: 233,
         rxPackets: 911,
       });
+      fixture.setStatsReply(1, Buffer.from([1]));
+      await expect(session.pollRadioStats()).rejects.toMatchObject({ code: 'rejected' });
+      fixture.setStatsReply(1, Buffer.from([15]));
+      await expect(session.pollRadioStats()).resolves.toEqual({ kind: 'unsupported' });
       fixture.setStatsReply(1, Buffer.from([1, 1]));
       await expect(session.pollRadioStats()).resolves.toEqual({ kind: 'unsupported' });
       expect((await session.contacts()).length).toBeGreaterThan(0);
