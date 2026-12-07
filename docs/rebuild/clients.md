@@ -73,6 +73,8 @@ the running station serves its [openapi 3.1 description](api/openapi.json) at `G
 
 the durable command id belongs to the station profile. identical resubmission recovers a receipt. reusing an id with different arguments can return a conflict. after an interrupted radio handoff the station preserves uncertainty about delivery. relay observations, direct acknowledgements, board-host saved receipts and complete media files are distinct evidence.
 
+if a reply is lost, reopen the desktop to review the pending action, or run `meshcord operation pending --profile field` for cli actions. checking a receipt sends nothing to the radio. a missing receipt or an unavailable station leaves the outcome uncertain. review the evidence before dismissing the reminder. `meshcord operation dismiss <command-id> --profile field` clears a cli reminder. submitting again with a fresh id starts a new attempt. the client journal stores identifiers only.
+
 chat history returns the newest entries first. keep that order when paging and reverse it for a bottom-up chat view. `timestamp` is the original message time used by meshcore replies and reactions. `observed_at` is the local observation time in milliseconds. it can be null for older records or absent on an older station.
 
 ### replay and backpressure

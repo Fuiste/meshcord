@@ -12,8 +12,12 @@ import { stationDirectory } from './profile';
 it('distinguishes offline, denied, conflicting, incompatible, interrupted and unconfirmed commands', async () => {
   const root = await mkdtemp(join(tmpdir(), 'meshcord-cli-status-')),
     sink = new PassThrough();
-  sink.resume();
+  let output = '';
+  sink.on('data', (chunk: Buffer) => {
+    output += chunk.toString();
+  });
   vi.stubEnv('MESHCORD_STATION_HOME', root);
+  vi.stubEnv('MESHCORD_CLIENT_HOME', join(root, 'client'));
   const profile = 'fixture';
   const radio = 'a9'.repeat(32),
     args = [
@@ -55,6 +59,17 @@ it('distinguishes offline, denied, conflicting, incompatible, interrupted and un
         });
         return;
       }
+      if (req.method === 'GET' && req.url === '/v1/commands/same-command/receipt') {
+        res.end(
+          JSON.stringify({
+            command_id: 'same-command',
+            status: 'complete',
+            operation_id: 'original',
+            evidence: 'listening',
+          }),
+        );
+        return;
+      }
       handoffs++;
       if (mode === 'lost') {
         req.resume();
@@ -79,7 +94,13 @@ it('distinguishes offline, denied, conflicting, incompatible, interrupted and un
     expect(await run(args)).toBe(5);
     mode = 'lost';
     expect(await run(args)).toBe(6);
+    output = '';
+    expect(await run(['operation', 'pending', '--json'])).toBe(0);
+    expect(JSON.parse(output)).toMatchObject([
+      { receipt: { command_id: 'same-command', operation_id: 'original', evidence: 'listening' } },
+    ]);
     expect(handoffs).toBe(3);
+    expect(await run(['operation', 'dismiss', 'same-command'])).toBe(0);
     expect(await run(['chat', 'watch', '--ndjson'], watching.signal)).toBe(130);
   } finally {
     await station?.close();

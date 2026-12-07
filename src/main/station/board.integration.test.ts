@@ -102,6 +102,12 @@ it('keeps board writes scoped to the enrolled host and saves only an authenticat
       });
     });
     expect(await post(cmd)).toMatchObject({ state: 'saved' });
+    expect(await stationQuery(dir, '/v1/commands/bulletin/receipt')).toMatchObject({
+      operation_id: op.operation_id,
+      request_id: op.request_id,
+      status: 'complete',
+      evidence: 'saved',
+    });
     expect(fixture.directSends[0].text).toBe(fixture.directSends[1].text);
   } finally {
     await owner?.close();

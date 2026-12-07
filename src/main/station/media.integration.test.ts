@@ -78,6 +78,13 @@ it('gates media on radio2, serves advertised payload, resumes missing packets af
     fixture.setMediaRoute(true);
     const tx = { ...publish, command_id: 'publish-ok' };
     const published = await send<{ artifact_id: string }>(tx);
+    expect(await stationQuery(profile, '/v1/commands/' + tx.command_id + '/receipt')).toMatchObject(
+      {
+        status: 'complete',
+        artifact_id: published.artifact_id,
+        operation_id: expect.any(String),
+      },
+    );
     await expect(send(tx)).resolves.toEqual(published);
     await vi.waitFor(() => {
       expect(fixture.channelSends).toHaveLength(1);

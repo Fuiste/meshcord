@@ -430,6 +430,14 @@ export function registerStationWindow() {
     guard(event);
     return client.command(profile, command);
   });
+  ipcMain.handle('station:pending-commands', (event, profile: string) => {
+    guard(event);
+    return client.pendingCommands(profile);
+  });
+  ipcMain.handle('station:dismiss-command', (event, profile: string, id: string) => {
+    guard(event);
+    return client.dismissCommand(profile, id);
+  });
   ipcMain.handle('station:changed', (event, profile: string, cursor: string) => {
     guard(event);
     return client.changed(profile, cursor);

@@ -118,6 +118,8 @@ contextBridge.exposeInMainWorld('station', {
     ipcRenderer.invoke('station:history', profile, conversation, before),
   heardRelays: (profile, message) => ipcRenderer.invoke('station:heard-relays', profile, message),
   command: (profile, command) => ipcRenderer.invoke('station:command', profile, command),
+  pendingCommands: (profile) => ipcRenderer.invoke('station:pending-commands', profile),
+  dismissCommand: (profile, id) => ipcRenderer.invoke('station:dismiss-command', profile, id),
   changed: (profile, cursor) => ipcRenderer.invoke('station:changed', profile, cursor),
   cancelWatch: () => ipcRenderer.invoke('station:cancel-watch'),
 } satisfies StationDesktopApi);
