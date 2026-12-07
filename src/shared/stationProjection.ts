@@ -5,6 +5,17 @@ type Row = StationSnapshot['conversations'][number];
 export const conversationGroup = (row: Row) =>
   row.kind === 'direct' ? (row.peer_type === 3 ? 'rooms' : 'direct') : 'channels';
 
+/** A view refresh can already contain later arrivals that this stream still needs to deliver. */
+export function snapshotAfterPage(
+  prior: StationSnapshot,
+  snapshot: StationSnapshot,
+  page: StationChangePage,
+): StationSnapshot {
+  if (page === 'resync' || prior.session_id !== snapshot.session_id) return snapshot;
+  const cursor = page.at(-1)?.cursor ?? prior.cursor;
+  return cursor === snapshot.cursor ? snapshot : { ...snapshot, cursor };
+}
+
 /** Return null when an event changes station-wide state or crosses the loaded page boundary. */
 export async function projectStationChanges(
   prior: StationSnapshot,

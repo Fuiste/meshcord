@@ -111,7 +111,12 @@ describe('station store', () => {
     expect(second.events).toMatchObject([
       { kind: 'station.updated', entity_id: 'tcp', conversation_id: null },
     ]);
-    expect(db.events(second.cursor)).toEqual({ events: [], cursor: second.cursor });
+    expect(first.replay_through).toBe(second.cursor);
+    expect(db.events(second.cursor)).toEqual({
+      events: [],
+      cursor: second.cursor,
+      replay_through: second.cursor,
+    });
     expect(() => db.events(setup().snapshot().cursor)).toThrow(/belong/);
     expect(() => db.events(baseline.replace(/:\d+$/, ':999'))).toThrow(/retained/);
     expect(() => db.history(id, { limit: 501 })).toThrow(/Page size/);

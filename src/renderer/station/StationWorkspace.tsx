@@ -7,7 +7,7 @@ import type {
   StationDesktopSnapshot,
   StationSearchHit,
 } from '../../shared/stationDesktop';
-import { projectStationChanges } from '../../shared/stationProjection';
+import { projectStationChanges, snapshotAfterPage } from '../../shared/stationProjection';
 import { AppearanceControl } from './AppearanceControl';
 import { ChatChannelDialog } from './ChatChannelDialog';
 import type { ChatChannelTarget } from './chatChannelSlot';
@@ -229,7 +229,7 @@ function StationSession({
           const patch = await projectStationChanges(prior, changes, (id) =>
             api.conversation(profile, id),
           ).catch(() => null);
-          const fresh = patch ?? (await api.snapshot(profile));
+          const fresh = patch ?? snapshotAfterPage(prior, await api.snapshot(profile), changes);
           if (!mounted) return;
           const policy = notificationPolicy(profile);
           if (!reconnect && policy.enabled) {
