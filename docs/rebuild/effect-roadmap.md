@@ -1,8 +1,26 @@
 # meshcord’s effect and platform roadmap
 
-**proposal for review · baseline `a5a037da`, three local commits after v2.1.0**
+**windows x64 implementation · baseline `a5a037da`, following v2.1.0**
 
-this iteration ships on windows x64. the installed electron desktop and cli share one local headless station. the first three slices fix failures an operator can encounter today. the last two give both clients one contract and put windows-specific behavior behind small effect services. exercise those boundaries on windows with the shipping clients and fixtures.
+this iteration targets windows x64. the installed electron desktop and cli share one local headless station. the first three slices fix failures an operator can encounter today. the last two give both clients one contract and put windows-specific behavior behind small effect services. exercise those boundaries on windows with the shipping clients and fixtures.
+
+## where the implementation lives
+
+| when something goes wrong                    | what meshcord does                                                                                                                                                                                                                                                                                               |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the radio disconnects during reception       | drains admitted frames within the closing session, records an incomplete drain at its deadline, and isolates receipts from the next session. [session fixtures](../../src/main/station/radioDrain.integration.test.ts)                                                                                           |
+| a client loses a send response               | retains the action id locally. either client can check station evidence without another transmission. [client recovery](../../src/shared/stationIntent.ts) · [operator controls](clients.md)                                                                                                                     |
+| a large import is interrupted                | resumes from a private capture. station reads expose published history while the store writes the next generation in batches. [import visibility and rollback](../../src/main/station/profilePublication.test.ts)                                                                                                |
+| the desktop reconnects                       | resumes one cursor from its cached first page. the station process identity and replay window determine whether it needs a fresh snapshot. [packaged desktop regression](../../e2e/station-projection.spec.ts)                                                                                                   |
+| a device or file has a host-specific address | bluetooth resolves an opaque handle through its provider. file pickers stay in the client and the authenticated connection carries the bytes. [bluetooth fixture](../../src/main/station/bluetoothProvider.integration.test.ts) · [transfer fixture](../../src/main/station/profileTransfer.integration.test.ts) |
+
+the desktop and cli share the node-history, repeater-command and receipt definitions. existing v1 routes remain available while other domains migrate incrementally. [endpoint contracts](../../src/shared/stationNodeEndpoints.ts) · [v2.1 upgrade rehearsal](../../scripts/check-station-v21.mjs)
+
+## windows acceptance
+
+the final source passed formatting, lint, three typescript configurations, documentation link checks and 693 tests. five packaged desktop scenarios passed in an isolated run. the extracted installer exercised the bundled cli, native bindings, voice codec and station lifecycle. the published v2.1 cli and the candidate interoperated in both directions. restoring the verified pre-upgrade backup in v2.1 recovered the original message identities and read position.
+
+two release checks remain open. the default windows compositor missed the inbound frame gate here, including under background media. the software compositor passed all four 100 ms p95 gates. actual installer registration, upgrade and uninstall run on a clean github-hosted windows machine. the local rehearsal extracted the installer and used disposable station and desktop profiles. [measurement results](station-desktop-measurements.md) · [hosted installer gate](../../scripts/check-station-windows-install.ps1)
 
 ## who owns what
 
@@ -65,6 +83,19 @@ move event consumption into the shared client. keep one subscription per station
 - **remote access.** enabling a network listener is a separate delivery decision, even for a windows cli. it needs encrypted transport, station identity verification, enrollment, per-client permissions and revocation of active streams. the current iteration prepares versioned requests, receipts, replay and file transfer locally.
 - **additional clients.** browser and phone interfaces can consume the shared contract later. a phone hosting its own radio also needs background and hardware qualification.
 
+## try a candidate alongside an installed copy
+
+from the repository root in powershell, point the candidate at its own station, client storage and electron profile. the sql database in this iteration upgrades to version 29 when opened. use a disposable profile or a copy of a verified backup for testing. [rollback and backups](profile-migration.md#backup-and-rollback)
+
+```powershell
+$trial = Join-Path $env:LOCALAPPDATA 'meshcord-candidate'
+$env:MESHCORD_STATION_HOME = Join-Path $trial 'stations'
+$env:MESHCORD_CLIENT_HOME = Join-Path $trial 'client'
+& '.\release\effect-iteration-fixture\win-unpacked\meshcord-station.exe' "--user-data-dir=$trial\desktop"
+```
+
+the portable cli uses the same station and client directories when launched from that powershell session.
+
 ## dependencies and rollout
 
 - **keep** electron, react, sqlite, serialport, leaflet, codec2 wasm and the legacy leveldb reader. each has a defined job. retain dependency boundary tests and the codec’s source and license notices.
@@ -72,4 +103,4 @@ move event consumption into the shared client. keep one subscription per station
 - **keep external handoffs explicit.** firmware programming and recovery use the official flasher. live tak networking needs a separate service. expose those as capability boundaries. native flashing, a tak gateway and hardware spectrum sweeps each warrant their own product and hardware qualification. [coverage matrix](station-coverage.md)
 - **release in slices.** ship the disconnect, polling, broadcast and retry fixes as they pass. storage and contract changes follow behind compatibility tests. the packaged windows checks close this iteration. keep the preceding windows build and a verified profile backup for upgrade rehearsals. before any incompatible schema migration, test restoration from the backup and disclose which post-upgrade activity an older binary can read. [recovery rehearsals](profile-migration.md)
 
-the **first pull request** adds the two-dm disconnect fixture, exercises all three close paths, and fixes receive draining in the current session implementation. it can ship on its own.
+the disconnect fixture, receive drain, polling recovery and broadcast recovery are independently reviewable commits. the windows acceptance record accompanies the desktop measurements.
