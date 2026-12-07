@@ -8,20 +8,21 @@ import { type InstrumentInput, pollIntervalMs } from './instrumentTypes';
 it('recovers a rejected poll with bounded backoff and releases polling when the session closes', async () => {
   const samples: InstrumentInput[] = [];
   const store = {
-    instrumentStart: async () => {},
-    instrumentObserveBatch: async (items: readonly InstrumentInput[]) => {
+    instrumentStart: () => Promise.resolve(),
+    instrumentObserveBatch: (items: readonly InstrumentInput[]) => {
       samples.push(...items);
+      return Promise.resolve();
     },
-    instrumentObserve: async (item: InstrumentInput) => {
+    instrumentObserve: (item: InstrumentInput) => {
       samples.push(item);
-      return true;
+      return Promise.resolve(true);
     },
   };
   let count = 0;
-  const pollRadioStats = vi.fn(async () => {
-    if (++count <= 3) throw new Error('transient response');
-    if (count === 4) return { kind: 'busy' } as const;
-    return { kind: 'sample', rxPackets: 7 } as const;
+  const pollRadioStats = vi.fn(() => {
+    if (++count <= 3) return Promise.reject(new Error('transient response'));
+    if (count === 4) return Promise.resolve({ kind: 'busy' } as const);
+    return Promise.resolve({ kind: 'sample', rxPackets: 7 } as const);
   });
   const program = Effect.gen(function* () {
     yield* Effect.scoped(

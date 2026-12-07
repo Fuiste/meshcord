@@ -25,9 +25,10 @@ it('uses a provider-specific handle through scan, pairing, registration and pinn
   const native: BluetoothProvider = {
     id: endpoint.provider,
     accepts: (handle) => handle === endpoint.handle,
-    scan: async () => ({
-      devices: [{ endpoint, name: 'test companion', nearby: true, paired: false }],
-    }),
+    scan: () =>
+      Promise.resolve({
+        devices: [{ endpoint, name: 'test companion', nearby: true, paired: false }],
+      }),
     pair,
     open,
   };

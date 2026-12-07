@@ -50,9 +50,9 @@ it.each(['before handoff', 'after handoff', 'final write'])(
         else
           vi.spyOn(store, 'scheduleFinish')
             .mockRejectedValueOnce(busy)
-            .mockImplementationOnce(async (id, at) => {
+            .mockImplementationOnce((id, at) => {
               db.scheduleFinish(id, at);
-              throw busy; // The commit succeeded but its reply was lost.
+              return Promise.reject(busy); // The commit succeeded but its reply was lost.
             });
         const fire = (command_id: string) =>
           broadcasts.command({ kind: 'schedule.run_now', slot: 1, expect: 1, command_id });
