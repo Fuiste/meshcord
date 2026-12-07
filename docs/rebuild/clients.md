@@ -79,7 +79,7 @@ chat history returns the newest entries first. keep that order when paging and r
 
 ### replay and backpressure
 
-treat cursors as opaque. resume a watch from the last applied id with `--after`, the `after` query parameter, or the http `Last-Event-ID` header. an expired cursor or one from another station generation returns `resync_required`; fetch a new snapshot and subscribe from its cursor. the cli reports the failure to a script. desktop clients can refresh the affected views.
+treat cursors as opaque. resume a watch from the last applied id with `--after`, the `after` query parameter, or the http `Last-Event-ID` header. an expired cursor or one from another station generation returns `resync_required`; fetch a new snapshot and subscribe from its cursor. the cli reports the failure to a script. the desktop stores the first conversation page and its cursor in one indexeddb record per profile. a warm attach checks the station process identity and replay cursor. changes to known conversations refresh those summaries and the selected chat. a restarted station, an expired cursor, or a change outside the loaded page triggers a fresh snapshot.
 
 the server reads up to 128 committed changes from sqlite at a time. a one-slot wake-up signal tells readers to check the log again. a subscriber blocked on a socket write has a ten-second drain timeout, and subscriptions release their resources when the client leaves. [event transport](../../src/main/station/http.ts) · [bounded replay](../../src/main/station/store.ts)
 

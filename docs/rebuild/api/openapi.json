@@ -3,6 +3,71 @@
   "info": { "title": "Meshcord station", "version": "1.0.0" },
   "security": [{ "stationToken": [] }],
   "paths": {
+    "/v1/profile/export": {
+      "get": {
+        "operationId": "get_profile_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/octet-stream": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
+    "/v1/profile/captures/{capture}": {
+      "post": {
+        "operationId": "post_profile_captures_capture",
+        "parameters": [
+          {
+            "name": "capture",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[a-f0-9-]{36}$" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": { "schema": { "type": "string", "format": "binary" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Ready" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
     "/v1/identity-backups": {
       "get": {
         "operationId": "get_identity_backups",
@@ -196,6 +261,34 @@
         }
       }
     },
+    "/v1/bluetooth/discovery": {
+      "get": {
+        "operationId": "get_bluetooth_discovery",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BluetoothDiscovery" }
+              }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
     "/v1/commands": {
       "post": {
         "x-command-results": {
@@ -227,6 +320,14 @@
             "schema": { "$ref": "#/components/schemas/RegisteredDevice" }
           },
           "radio.pair_ble": { "status": 200, "schema": { "$ref": "#/components/schemas/Paired" } },
+          "radio.add_bluetooth": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/RegisteredDevice" }
+          },
+          "radio.pair_bluetooth": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/PairedEndpoint" }
+          },
           "radio.connect": {
             "status": 200,
             "schema": { "$ref": "#/components/schemas/Connected" }
@@ -424,6 +525,39 @@
             "description": "Accepted chat transmission. Reuse the command id to recover its receipt.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ChatOperation" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/{id}/receipt": {
+      "get": {
+        "operationId": "get_commands_id_receipt",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/CommandReceipt" } }
             }
           },
           "401": {
@@ -852,6 +986,7 @@
     },
     "/v1/nodes/{radio}/{peer}/history": {
       "get": {
+        "security": [{ "stationToken": [] }],
         "operationId": "get_nodes_radio_peer_history",
         "parameters": [
           {
@@ -866,9 +1001,28 @@
             "required": true,
             "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
           },
-          { "name": "series", "in": "query", "required": true, "schema": { "type": "string" } },
-          { "name": "since", "in": "query", "required": false, "schema": { "type": "string" } },
-          { "name": "until", "in": "query", "required": false, "schema": { "type": "string" } }
+          {
+            "name": "series",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[a-zA-Z0-9_.:-]{1,96}$" }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [{ "type": "string", "pattern": "^\\d{1,16}$" }, { "type": "null" }]
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [{ "type": "string", "pattern": "^\\d{1,16}$" }, { "type": "null" }]
+            }
+          }
         ],
         "responses": {
           "200": {
@@ -1291,6 +1445,66 @@
         }
       }
     },
+    "/v1/profile/archive-index": {
+      "get": {
+        "operationId": "get_profile_archive_index",
+        "parameters": [
+          { "name": "kind", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "after", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ArchiveIndex" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
+    "/v1/profile/archive/{collection}/{seq}": {
+      "get": {
+        "operationId": "get_profile_archive_collection_seq",
+        "parameters": [
+          { "name": "collection", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "seq", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "offset", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ArchiveChunk" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
     "/v1/profile/archive": {
       "get": {
         "operationId": "get_profile_archive",
@@ -1631,13 +1845,14 @@
     },
     "/v1/repeaters/operations/{id}": {
       "get": {
+        "security": [{ "stationToken": [] }],
         "operationId": "get_repeaters_operations_id",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
-            "schema": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" }
+            "schema": { "type": "string", "pattern": "^[-\\w.:]{1,128}$" }
           }
         ],
         "responses": {
@@ -2206,6 +2421,52 @@
             "type": "object",
             "properties": {
               "command_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
+              "kind": { "type": "string", "enum": ["radio.add_bluetooth"] },
+              "endpoint": {
+                "type": "object",
+                "properties": {
+                  "provider": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+                  "handle": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "pattern": "^[^\\p{Cc}]+$"
+                  }
+                },
+                "required": ["provider", "handle"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["command_id", "kind", "endpoint"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
+              "kind": { "type": "string", "enum": ["radio.pair_bluetooth"] },
+              "endpoint": {
+                "type": "object",
+                "properties": {
+                  "provider": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+                  "handle": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "pattern": "^[^\\p{Cc}]+$"
+                  }
+                },
+                "required": ["provider", "handle"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["command_id", "kind", "endpoint"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
               "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
               "peer_key": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
               "kind": { "type": "string", "enum": ["room.login"] },
@@ -2233,7 +2494,10 @@
               "command_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
               "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
               "peer_key": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-              "kind": { "type": "string", "enum": ["room.forget"] }
+              "kind": { "type": "string", "enum": ["room.forget"] },
+              "expected_version": {
+                "anyOf": [{ "type": "string", "pattern": "^[a-f0-9]{64}$" }, { "type": "null" }]
+              }
             },
             "required": ["command_id", "radio_id", "peer_key", "kind"],
             "additionalProperties": false
@@ -3133,7 +3397,13 @@
           "command_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
           "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
           "peer_key": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-          "password": { "type": "string", "maxLength": 15 }
+          "password": { "type": "string", "maxLength": 15 },
+          "verification": {
+            "anyOf": [
+              { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
+              { "type": "null" }
+            ]
+          }
         },
         "required": ["command_id", "radio_id", "peer_key", "password"],
         "additionalProperties": false
@@ -3218,6 +3488,40 @@
           "message": { "type": "string" }
         },
         "required": ["code", "message"],
+        "additionalProperties": true
+      },
+      "CommandReceipt": {
+        "type": "object",
+        "properties": {
+          "command_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
+          "status": { "type": "string", "enum": ["missing", "pending", "complete", "failed"] },
+          "operation_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "request_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "artifact_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "message_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "evidence": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "invalid_input",
+                  "denied",
+                  "not_found",
+                  "conflict",
+                  "resync_required",
+                  "busy",
+                  "unavailable",
+                  "unsupported",
+                  "outcome_unknown",
+                  "internal"
+                ]
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["command_id", "status"],
         "additionalProperties": true
       },
       "ContactPermissionReceipt": {
@@ -3352,6 +3656,12 @@
           },
           "active": { "type": "boolean" },
           "preview": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "last_sequence": {
+            "anyOf": [
+              { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+              { "type": "null" }
+            ]
+          },
           "last_message_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
           "unread_count": {
             "type": "integer",
@@ -3441,6 +3751,28 @@
           "paired": { "type": "boolean", "enum": [true] }
         },
         "required": ["address", "paired"],
+        "additionalProperties": true
+      },
+      "PairedEndpoint": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "object",
+            "properties": {
+              "provider": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+              "handle": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "pattern": "^[^\\p{Cc}]+$"
+              }
+            },
+            "required": ["provider", "handle"],
+            "additionalProperties": true
+          },
+          "paired": { "type": "boolean", "enum": [true] }
+        },
+        "required": ["endpoint", "paired"],
         "additionalProperties": true
       },
       "RefreshedContacts": {
@@ -3923,6 +4255,10 @@
             ]
           },
           "api_version": { "type": "number", "enum": [1] },
+          "session_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "capabilities": {
+            "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }]
+          },
           "cursor": { "type": "string" },
           "conversations": {
             "type": "array",
@@ -3971,6 +4307,16 @@
                 },
                 "active": { "type": "boolean" },
                 "preview": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "last_sequence": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    { "type": "null" }
+                  ]
+                },
                 "last_message_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                 "unread_count": {
                   "type": "integer",
@@ -4399,6 +4745,16 @@
                 },
                 "active": { "type": "boolean" },
                 "preview": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "last_sequence": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    { "type": "null" }
+                  ]
+                },
                 "last_message_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                 "unread_count": {
                   "type": "integer",
@@ -5238,6 +5594,41 @@
                 "nearby": { "type": "boolean" }
               },
               "required": ["address", "name", "paired", "nearby"],
+              "additionalProperties": true
+            },
+            "maxItems": 256
+          }
+        },
+        "required": ["devices"],
+        "additionalProperties": true
+      },
+      "BluetoothDiscovery": {
+        "type": "object",
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "endpoint": {
+                  "type": "object",
+                  "properties": {
+                    "provider": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+                    "handle": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256,
+                      "pattern": "^[^\\p{Cc}]+$"
+                    }
+                  },
+                  "required": ["provider", "handle"],
+                  "additionalProperties": true
+                },
+                "name": { "type": "string", "maxLength": 120 },
+                "paired": { "type": "boolean" },
+                "nearby": { "type": "boolean" }
+              },
+              "required": ["endpoint", "name", "paired", "nearby"],
               "additionalProperties": true
             },
             "maxItems": 256
@@ -6282,6 +6673,62 @@
         "required": ["rows", "next"],
         "additionalProperties": true
       },
+      "ArchiveIndex": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "seq": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "source_id": { "type": "string" },
+                "kind": { "type": "string" },
+                "source_key": { "type": "string" },
+                "radio_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "preview": { "type": "string" }
+              },
+              "required": [
+                "seq",
+                "source_id",
+                "kind",
+                "source_key",
+                "radio_id",
+                "bytes",
+                "preview"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "next": {
+            "anyOf": [
+              { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["rows", "next"],
+        "additionalProperties": true
+      },
+      "ArchiveChunk": {
+        "type": "object",
+        "properties": {
+          "data": { "type": "string" },
+          "bytes": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+          "offset": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+        },
+        "required": ["data", "bytes", "offset"],
+        "additionalProperties": true
+      },
       "RoomDirectory": {
         "type": "object",
         "properties": {
@@ -6338,6 +6785,7 @@
                       { "type": "null" }
                     ]
                   },
+                  "verification": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                   "conversation_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
                 },
                 "required": ["joined"],
@@ -6831,6 +7279,7 @@
           { "$ref": "#/components/schemas/Conversation" },
           { "$ref": "#/components/schemas/RegisteredDevice" },
           { "$ref": "#/components/schemas/Paired" },
+          { "$ref": "#/components/schemas/PairedEndpoint" },
           { "$ref": "#/components/schemas/Connected" },
           { "$ref": "#/components/schemas/ConfiguredRadio" },
           { "$ref": "#/components/schemas/ContactPermissionReceipt" },
