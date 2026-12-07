@@ -19,6 +19,7 @@ const release =
 const exec = promisify(execFile);
 const scratch = await mkdtemp(join(tmpdir(), 'meshcord-v21-'));
 const profiles = join(scratch, 'profiles');
+process.env.MESHCORD_CLIENT_HOME = join(scratch, 'client');
 const env = { ...process.env, MESHCORD_STATION_HOME: profiles };
 const old = join(scratch, 'v21');
 const current = resolve(process.argv[3] || 'release/station/win-unpacked/resources/station');
