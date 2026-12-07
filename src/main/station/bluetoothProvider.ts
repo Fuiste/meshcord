@@ -1,41 +1,20 @@
-import { Context, Schema } from 'effect';
+import { Context } from 'effect';
 
-import {
-  BluetoothAddress,
-  type BluetoothDiscovery,
-  type BluetoothEndpoint,
-} from '../../shared/stationBluetooth';
+import type { BluetoothDiscovery, BluetoothEndpoint } from '../../shared/stationBluetooth';
 import { StationFailure } from './failure';
-import { openMeshcoreBluetooth, pairBluetooth, scanBluetooth } from './meshcoreBluetooth';
-import type { MeshcoreHandlers } from './meshcoreSession';
+import type { MeshcoreHandlers, scopedMeshcoreSession } from './meshcoreSession';
 
 export interface BluetoothProvider {
   id: string;
   accepts(handle: string): boolean;
   scan(signal?: AbortSignal): Promise<BluetoothDiscovery>;
   pair(handle: string, signal?: AbortSignal): Promise<void>;
-  open(handle: string, handlers: MeshcoreHandlers): ReturnType<typeof openMeshcoreBluetooth>;
+  open(handle: string, handlers: MeshcoreHandlers): ReturnType<typeof scopedMeshcoreSession>;
 }
 
-export const StationBluetooth = Context.Reference<BluetoothProvider>('meshcord/StationBluetooth', {
-  defaultValue: () => ({
-    id: 'windows',
-    accepts: Schema.is(BluetoothAddress),
-    async scan(signal) {
-      const result = await scanBluetooth(signal);
-      return {
-        devices: result.devices.map(({ address, ...device }) => ({
-          ...device,
-          endpoint: { provider: 'windows', handle: address },
-        })),
-      };
-    },
-    async pair(handle, signal) {
-      await pairBluetooth(handle, signal);
-    },
-    open: (address, handlers) => openMeshcoreBluetooth({ address }, handlers),
-  }),
-});
+export class StationBluetooth extends Context.Service<StationBluetooth, BluetoothProvider>()(
+  'meshcord/StationBluetooth',
+) {}
 
 export function resolveBluetoothHandle(provider: BluetoothProvider, endpoint: BluetoothEndpoint) {
   if (provider.id !== endpoint.provider)

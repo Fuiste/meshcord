@@ -1,7 +1,7 @@
 import { once } from 'node:events';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 
-import { Effect, ManagedRuntime, Option, PubSub, Schema } from 'effect';
+import { Effect, Layer, ManagedRuntime, Option, PubSub, Schema } from 'effect';
 
 import {
   CommandId,
@@ -27,6 +27,7 @@ import { profileTransfers } from './profileTransferHttp';
 import { lookupRoute } from './routeCatalog';
 import { Station } from './service';
 import type { StationEvent } from './storeTypes';
+import { windowsBluetoothLayer } from './windowsBluetoothProvider';
 
 const statuses: Record<StationFailureCode, number> = {
   invalid_input: 400,
@@ -488,7 +489,9 @@ export async function openStationApplication(
   workerPath: string,
   requestShutdown?: () => void,
 ) {
-  const runtime = ManagedRuntime.make(Station.layer(profileDirectory, workerPath));
+  const runtime = ManagedRuntime.make(
+    Station.layer(profileDirectory, workerPath).pipe(Layer.provide(windowsBluetoothLayer)),
+  );
   try {
     await runtime.runPromise(Station);
   } catch (cause) {

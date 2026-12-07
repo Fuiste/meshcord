@@ -30,6 +30,7 @@ describe('standalone station entry points', () => {
     const { source, packages } = await dependencies(
       [
         'src/shared/stationProtocol.ts',
+        'src/shared/stationIntent.ts',
         'src/shared/stationNodeEndpoints.ts',
         'src/shared/stationProjection.ts',
       ],
@@ -38,6 +39,12 @@ describe('standalone station entry points', () => {
     expect(source.every((path) => path.startsWith('src/shared/'))).toBe(true);
     expect(packages.every((name) => name === 'effect')).toBe(true);
   });
+  it('keeps the windows bluetooth helper out of the station service', async () => {
+    const { source } = await dependencies(['src/main/station/service.ts'], 'node');
+    expect(source).not.toContain('src/main/station/meshcoreBluetooth.ts');
+    expect(source).not.toContain('src/main/station/windowsBluetoothProvider.ts');
+  });
+
   it('runs the cli and database worker headlessly with the native station protocol', async () => {
     const { source, packages } = await dependencies(
       ['src/main/station/cli.ts', 'src/main/station/storeWorkerEntry.ts'],

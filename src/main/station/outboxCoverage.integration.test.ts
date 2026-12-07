@@ -12,6 +12,7 @@ import { ChatOperation } from '../../shared/stationEvents';
 import { makeStation } from './service';
 import { openStationStore } from './store';
 import type { StationStoreClient } from './storeWorker';
+import { windowsBluetoothLayer } from './windowsBluetoothProvider';
 
 it('requires continuous tuning for a quiet channel attempt', async () => {
   const root = await mkdtemp(join(tmpdir(), 'meshcord-channel-coverage-')),
@@ -123,7 +124,13 @@ it('requires continuous tuning for a quiet channel attempt', async () => {
         }),
       );
     });
-    await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(TestClock.layer())));
+    await Effect.runPromise(
+      program.pipe(
+        Effect.scoped,
+        Effect.provide(TestClock.layer()),
+        Effect.provide(windowsBluetoothLayer),
+      ),
+    );
   } finally {
     await fixture.close();
     await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
