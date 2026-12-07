@@ -1,4 +1,4 @@
-import { JsonSchema, SchemaRepresentation } from 'effect';
+import { JsonSchema, Schema, SchemaRepresentation } from 'effect';
 
 import type { StationCommand } from '../../shared/stationContract';
 import { STATION_API_VERSION } from '../../shared/stationContract';
@@ -18,6 +18,11 @@ const pathPattern: Record<string, string> = {
 };
 function operation(route: Route) {
   const parts = route.path.split('/');
+  const input = route.input ? Schema.toJsonSchemaDocument(route.input).schema : undefined;
+  const properties =
+    input && typeof input === 'object'
+      ? (input.properties as Record<string, JsonSchema.JsonSchema> | undefined)
+      : undefined;
   const parameters = parts
     .filter((part) => part.startsWith('{'))
     .map((part) => {
@@ -26,14 +31,14 @@ function operation(route: Route) {
         name,
         in: 'path',
         required: true,
-        schema: { type: 'string', pattern: pathPattern[name] },
+        schema: properties?.[name] ?? { type: 'string', pattern: pathPattern[name] },
       };
     });
   const query = route.query.map((field) => ({
     name: field.replace(/^!/, ''),
     in: 'query',
     required: field.startsWith('!'),
-    schema: { type: 'string' },
+    schema: properties?.[field.replace(/^!/, '')] ?? { type: 'string' },
   }));
   const success = route.path === '/v1/stop' ? '202' : '200';
   const replyKinds =
@@ -49,6 +54,7 @@ function operation(route: Route) {
         )
       : undefined;
   return {
+    ...(route.authorization ? { security: [{ [route.authorization]: [] }] } : {}),
     ...(replyKinds ? { 'x-command-results': replyKinds } : {}),
     operationId:
       route.method +

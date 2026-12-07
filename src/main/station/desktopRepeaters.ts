@@ -1,11 +1,11 @@
 import { Option, Schema } from 'effect';
 
-import { NodePaths } from '../../shared/stationPaths';
 import {
-  RepeaterCommand,
-  type RepeaterDesktopApi,
-  RepeaterOperation,
-} from '../../shared/stationRepeater';
+  repeaterCommandEndpoint,
+  repeaterReceiptEndpoint,
+} from '../../shared/stationNodeEndpoints';
+import { NodePaths } from '../../shared/stationPaths';
+import { type RepeaterDesktopApi } from '../../shared/stationRepeater';
 import { stationQuery } from './clientApi';
 import { loginWithRepeaterCredential } from './repeaterClientLogin';
 import { repeaterClientVault } from './repeaterClientVault';
@@ -36,13 +36,12 @@ export const desktopRepeaters = (profilePath: (profile: string) => string): Repe
     return typeof value.role === 'string' ? value.role : null;
   },
   async repeaterOperation(profile, id) {
-    if (!/^[-\w.:]{1,128}$/.test(id)) throw new Error('invalid repeater operation');
-    return Schema.decodeUnknownSync(RepeaterOperation)(
-      await stationQuery(profilePath(profile), '/v1/repeaters/operations/' + id),
+    return repeaterReceiptEndpoint.decode(
+      await stationQuery(profilePath(profile), repeaterReceiptEndpoint.url({ id })),
     );
   },
   async repeaterAction(profile, input, password) {
-    const command = Schema.decodeUnknownOption(RepeaterCommand)(input, {
+    const command = Schema.decodeUnknownOption(repeaterCommandEndpoint.body)(input, {
       onExcessProperty: 'error',
     });
     if (Option.isNone(command)) throw new Error('invalid repeater command');
@@ -64,9 +63,11 @@ export const desktopRepeaters = (profilePath: (profile: string) => string): Repe
         }),
       });
     }
-    await stationQuery(profilePath(profile), '/v1/commands', {
-      method: 'POST',
-      body: JSON.stringify(c),
-    });
+    Schema.decodeUnknownSync(repeaterCommandEndpoint.result)(
+      await stationQuery(profilePath(profile), repeaterCommandEndpoint.path, {
+        method: 'POST',
+        body: JSON.stringify(c),
+      }),
+    );
   },
 });

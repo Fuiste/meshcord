@@ -305,8 +305,12 @@ export async function runStationCli(
     if (plan.action === 'scoped-query') {
       const radio = await selectedRadio();
       result = await stationQuery(dir, plan.path(radio), { signal: io.signal });
+      if ('decode' in plan && plan.decode) result = plan.decode(result);
     }
-    if (plan.action === 'query') result = await stationQuery(dir, plan.path, { signal: io.signal });
+    if (plan.action === 'query') {
+      result = await stationQuery(dir, plan.path, { signal: io.signal });
+      if ('decode' in plan && plan.decode) result = plan.decode(result);
+    }
     if (plan.action === 'mutate') {
       await line(io.err, 'command id ' + JSON.stringify(plan.commandId));
       let radio = plan.radio;

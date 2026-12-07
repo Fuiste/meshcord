@@ -1,12 +1,7 @@
 import { Schema } from 'effect';
 
-import {
-  type NodeDesktopApi,
-  NodeHistory,
-  NodeObservations,
-  NodeSeriesId,
-  NodeWatchlist,
-} from '../../shared/stationNodes';
+import { nodeHistoryEndpoint } from '../../shared/stationNodeEndpoints';
+import { type NodeDesktopApi, NodeObservations, NodeWatchlist } from '../../shared/stationNodes';
 import { stationQuery } from './clientApi';
 
 const publicKey = (key: string) => {
@@ -24,21 +19,14 @@ export const desktopNodes = (profilePath: (profile: string) => string): NodeDesk
     );
   },
   async nodeHistory(profile, radio, peer, series, since, until) {
-    const query = new URLSearchParams({ series: Schema.decodeUnknownSync(NodeSeriesId)(series) });
-    for (const [key, time] of [
-      ['since', since],
-      ['until', until],
-    ] as const) {
-      if (time === undefined) continue;
-      if (!Number.isSafeInteger(time) || time < 0) throw new Error('invalid history period');
-      query.set(key, String(time));
-    }
-    return Schema.decodeUnknownSync(NodeHistory)(
-      await stationQuery(
-        profilePath(profile),
-        nodePath(radio, peer) + '/history?' + query.toString(),
-      ),
-    );
+    const path = nodeHistoryEndpoint.url({
+      radio,
+      peer,
+      series,
+      since: since?.toString(),
+      until: until?.toString(),
+    });
+    return nodeHistoryEndpoint.decode(await stationQuery(profilePath(profile), path));
   },
   async nodeWatchlist(profile, radio, after) {
     const query = after === undefined ? '' : '?after=' + publicKey(after);

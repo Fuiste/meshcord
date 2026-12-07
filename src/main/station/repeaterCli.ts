@@ -1,3 +1,4 @@
+import { repeaterReceiptEndpoint } from '../../shared/stationNodeEndpoints';
 import {
   type RepeaterCommand,
   type RepeaterCredentialRole,
@@ -85,7 +86,8 @@ export function planRepeater(
   if (verb === 'operation' && args.length === 1)
     return {
       action: 'query' as const,
-      path: '/v1/repeaters/operations/' + encodeURIComponent(peer),
+      path: repeaterReceiptEndpoint.url({ id: peer }),
+      decode: repeaterReceiptEndpoint.decode,
     };
   if (!/^[a-f0-9]{64}$/.test(peer)) throw new CliUsageError('select the full repeater public key');
   if (verb === 'saved' || verb === 'forget') {

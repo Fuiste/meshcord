@@ -30,6 +30,7 @@ import {
   ReceiverHistory,
   ReceiverStatus,
 } from '../../shared/stationInstruments';
+import { nodeHistoryEndpoint, repeaterReceiptEndpoint } from '../../shared/stationNodeEndpoints';
 import { NodeHistory, NodeObservations, NodeWatchlist } from '../../shared/stationNodes';
 import {
   PacketDetail,
@@ -115,9 +116,9 @@ export const wireSchemas = {
   ScheduleTargets,
   ScheduleHistory,
   ArchivePage,
-  RoomDirectory,
   ArchiveIndex,
   ArchiveChunk,
+  RoomDirectory,
   RoomOperation,
   RepeaterOperation,
   NodePaths,
@@ -170,6 +171,8 @@ export interface Route {
   query: readonly string[];
   body?: WireName;
   accepted?: WireName;
+  input?: Schema.Constraint;
+  authorization?: 'stationToken';
   events?: boolean;
 }
 const get = (path: string, response: WireName, query: readonly string[] = []): Route => ({
@@ -219,7 +222,7 @@ export const stationRoutes: readonly Route[] = [
   get('contacts/{peer}', 'Contact', ['radio']),
   get('nodes/{radio}/watchlist', 'NodeWatchlist', ['after']),
   get('nodes/{radio}/{peer}/observations', 'NodeObservations'),
-  get('nodes/{radio}/{peer}/history', 'NodeHistory', ['!series', 'since', 'until']),
+  nodeHistoryEndpoint,
   get('boards', 'BoardHosts', ['!radio']),
   get('boards/operations/{id}', 'BoardOperation'),
   get('boards/{peer}/activity', 'BoardActivity', ['!radio']),
@@ -232,10 +235,10 @@ export const stationRoutes: readonly Route[] = [
   get('instruments/radio/{radio}/history', 'ReceiverHistory', ['window', 'before', 'limit']),
   get('instruments/radio/{radio}/histogram', 'ReceiverHistogram', ['window']),
   get('instruments/radio/{radio}/changes', 'ReceiverChanges', ['after', 'limit']),
-  get('profile/archive', 'ArchivePage', ['kind', 'after', 'limit']),
-  get('friends', 'Friends', ['!radio', 'after']),
   get('profile/archive-index', 'ArchiveIndex', ['kind', 'after', 'limit']),
   get('profile/archive/{collection}/{seq}', 'ArchiveChunk', ['offset']),
+  get('profile/archive', 'ArchivePage', ['kind', 'after', 'limit']),
+  get('friends', 'Friends', ['!radio', 'after']),
   get('team', 'Members', ['roster', 'after']),
   get('schedules', 'ScheduleList'),
   get('schedules/targets', 'ScheduleTargets', ['!radio', 'after']),
@@ -245,7 +248,7 @@ export const stationRoutes: readonly Route[] = [
   post('rooms/credentials', 'Credential', 'Ready'),
   post('radios/{radio}/wifi-credential', 'WifiRevealRequest', 'WifiCredential'),
   get('repeaters', 'RepeaterDirectory', ['!radio', 'after']),
-  get('repeaters/operations/{id}', 'RepeaterOperation'),
+  repeaterReceiptEndpoint,
   get('repeaters/{radio}/{peer}/role', 'RepeaterRole'),
   get('repeaters/{radio}/{peer}/paths', 'NodePaths'),
   post('repeaters/credentials', 'Credential', 'Ready'),

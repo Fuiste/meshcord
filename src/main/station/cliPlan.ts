@@ -89,8 +89,12 @@ type CommandPlan =
   | { action: 'archive-record'; seq: number; collection: 'records' | 'conflicts' }
   | { action: 'profile-preview' | 'profile-export'; path: string }
   | { action: 'serve' | 'stop' | 'help' }
-  | { action: 'scoped-query'; path: (radio: string) => string }
-  | { action: 'query'; path: string }
+  | {
+      action: 'scoped-query';
+      path: (radio: string) => string;
+      decode?: (value: unknown) => unknown;
+    }
+  | { action: 'query'; path: string; decode?: (value: unknown) => unknown }
   | {
       action: 'spectrum';
       view: 'status' | 'history' | 'histogram' | 'watch' | 'export';

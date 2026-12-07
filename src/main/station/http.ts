@@ -8,6 +8,8 @@ import {
   decodeStationCommand,
   type StationFailureCode,
 } from '../../shared/stationContract';
+import { repeaterReceiptEndpoint } from '../../shared/stationNodeEndpoints';
+import { archiveQuery } from './archiveApi';
 import { RoomCredential } from '../../shared/stationRooms';
 import { WifiRevealRequest } from '../../shared/stationWifi';
 import { boardQuery } from './boardApi';
@@ -331,9 +333,12 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     });
     return;
   }
-  const repeaterOperation = /^\/v1\/repeaters\/operations\/([-\w.:]{1,128})$/.exec(path);
-  if (repeaterOperation && !url.searchParams.size) {
-    json(res, 200, yield* stationIO(() => station.store.repeaterOperation(repeaterOperation[1])));
+  if (endpoint === repeaterReceiptEndpoint) {
+    const { id } = yield* Effect.try({
+      try: () => repeaterReceiptEndpoint.parse(url),
+      catch: () => bad('invalid repeater receipt'),
+    });
+    json(res, 200, yield* stationIO(() => station.store.repeaterOperation(id)));
     return;
   }
   const roomOp = /^\/v1\/rooms\/operations\/([\w.:-]{1,128})$/.exec(path);

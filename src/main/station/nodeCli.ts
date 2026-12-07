@@ -1,5 +1,6 @@
 import { Schema } from 'effect';
 
+import { nodeHistoryEndpoint } from '../../shared/stationNodeEndpoints';
 import { type NodePin, NodeSeriesId } from '../../shared/stationNodes';
 import { CliUsageError } from './cliExit';
 
@@ -66,22 +67,22 @@ export function planNode(
       }),
     };
   if (verb !== 'history') throw new CliUsageError('unknown node command');
-  const params = new URLSearchParams({ series });
-  for (const key of ['since', 'until']) {
-    if (flags[key] === undefined) continue;
-    const ms = String(flags[key]);
-    if (!/^\d+$/u.test(ms) || !Number.isSafeInteger(Number(ms)))
-      throw new CliUsageError('supply an observation time in unix milliseconds');
-    params.set(key, ms);
+  const history = (radio: string) =>
+    nodeHistoryEndpoint.url({
+      radio,
+      peer,
+      series,
+      since: flags.since === undefined ? undefined : String(flags.since),
+      until: flags.until === undefined ? undefined : String(flags.until),
+    });
+  try {
+    history(peer);
+  } catch {
+    throw new CliUsageError(
+      Number(flags.since) > Number(flags.until)
+        ? 'observation time range is reversed'
+        : 'invalid observation time range',
+    );
   }
-  if (
-    flags.since !== undefined &&
-    flags.until !== undefined &&
-    Number(flags.since) > Number(flags.until)
-  )
-    throw new CliUsageError('observation time range is reversed');
-  return {
-    action: 'scoped-query' as const,
-    path: (radio: string) => '/v1/nodes/' + radio + '/' + peer + '/history?' + params.toString(),
-  };
+  return { action: 'scoped-query' as const, path: history, decode: nodeHistoryEndpoint.decode };
 }

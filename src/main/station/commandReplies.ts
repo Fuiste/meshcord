@@ -6,6 +6,7 @@ import { StationConversationRow, StationSnapshot } from '../../shared/stationCha
 import type { StationCommand } from '../../shared/stationContract';
 import { DeviceValue } from '../../shared/stationDeviceSetting';
 import { ChatOperation } from '../../shared/stationEvents';
+import { repeaterCommandEndpoint } from '../../shared/stationNodeEndpoints';
 import { ProfileImportResult } from '../../shared/stationMigration';
 import { ContactPermissionReceipt, WifiClearReceipt } from '../../shared/stationRadioAccess';
 import { RoomOperation } from '../../shared/stationRoomWire';
@@ -28,7 +29,7 @@ export const commandReplySchemas = {
   RestoredIdentity: Schema.Struct({ radio_id: id, device_id: id, verified: Schema.Literal(true) }),
   BoardHost: BoardHosts.fields.hosts.value,
   BoardOperation: BoardActivity.fields.requests.value,
-  HostReceipt: Schema.Struct({ operation_id: id, state: RoomOperation.fields.state }),
+  HostReceipt: repeaterCommandEndpoint.result,
   MediaReceipt: Schema.Union([
     Schema.Struct({
       artifact_id: id,
