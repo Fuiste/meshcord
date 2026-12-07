@@ -1,12 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, toNamespacedPath } from 'node:path';
+import { dirname, join, toNamespacedPath } from 'node:path';
 
 import type { RepeaterCredentialRole } from '../../shared/stationRepeater';
-import { checkPrivateFile, privateDirectory } from './localPermissions';
-import { validProfileName } from './profile';
-import { protectUserSecret } from './roomVault';
+import { clientProfileDirectory } from './clientProfile';
+import { type SecretStorage, windowsSecretStorage } from './windowsSecretStorage';
 
 const key = /^[a-f0-9]{64}$/;
 const roles = ['admin', 'guest'] as const;
@@ -21,14 +19,12 @@ function checkPassword(password: Buffer) {
     throw new Error('a saved repeater password must fit 1–15 utf-8 bytes');
 }
 
-export function repeaterClientVault(profile: string) {
-  if (typeof profile !== 'string' || !validProfileName(profile))
-    throw new Error('invalid station profile name');
-  const local = process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local');
-  const client = process.env.MESHCORD_CLIENT_HOME || join(local, 'meshcord', 'clients', 'default');
-  if (!isAbsolute(client)) throw new Error('client home must be an absolute path');
+export function repeaterClientVault(
+  profile: string,
+  storage: SecretStorage = windowsSecretStorage,
+) {
   // The two full public keys can put even a local credential file past Win32 MAX_PATH.
-  const root = toNamespacedPath(join(client, 'profiles', profile, 'repeater-credentials'));
+  const root = toNamespacedPath(join(clientProfileDirectory(profile), 'repeater-credentials'));
 
   function address(radio: string, peer: string, role: RepeaterCredentialRole) {
     validateRepeaterKeys(radio, peer);
@@ -51,8 +47,8 @@ export function repeaterClientVault(profile: string) {
     if (!info) return false;
     if (!info.isFile() || info.size < 1 || info.size > 8192)
       throw new Error('invalid saved repeater credential');
-    await privateDirectory(dirname(file), false, 'plain');
-    await checkPrivateFile(file, 'plain');
+    await storage.privateDirectory(dirname(file), false, 'plain');
+    await storage.checkPrivateFile(file, 'plain');
     return true;
   }
 
@@ -69,7 +65,7 @@ export function repeaterClientVault(profile: string) {
       if (!(await exists(file))) throw new Error('no password saved for this repeater role');
       const sealed = await readFile(file);
       try {
-        const clear = await protectUserSecret('open', context, sealed);
+        const clear = await storage.protect('open', context, sealed);
         try {
           checkPassword(clear);
           return clear;
@@ -84,12 +80,12 @@ export function repeaterClientVault(profile: string) {
     async save(radio: string, peer: string, role: RepeaterCredentialRole, password: Buffer) {
       const { directory, file, context } = address(radio, peer, role);
       checkPassword(password);
-      await privateDirectory(directory, true, 'plain');
-      const sealed = await protectUserSecret('seal', context, password);
+      await storage.privateDirectory(directory, true, 'plain');
+      const sealed = await storage.protect('seal', context, password);
       const temp = join(directory, randomUUID() + '.tmp');
       try {
         await writeFile(temp, sealed, { flag: 'wx', mode: 0o600 });
-        await checkPrivateFile(temp, 'plain');
+        await storage.checkPrivateFile(temp, 'plain');
         await rename(temp, file);
       } finally {
         sealed.fill(0);

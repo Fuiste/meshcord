@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import { StationFailure } from './failure';
 import { privateDirectory } from './localPermissions';
 import { publicFromMeshcoreIdentity } from './meshcoreIdentity';
-import { protectUserSecret } from './roomVault';
+import { protectUserSecret } from './windowsSecretStorage';
 
 /** The station returns archive metadata only. The operating system seals the expanded private key. */
 export function identityVault(profile: string) {
