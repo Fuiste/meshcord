@@ -21,7 +21,7 @@ const asError = (e: unknown) =>
 /** The client handed a command to authenticated TLS but did not receive its response. */
 export class UnconfirmedStationCommand extends Error {
   constructor() {
-    super('command response lost; retry using the same command id');
+    super('command response lost. check the original receipt before sending again.');
   }
 }
 
@@ -68,7 +68,11 @@ export function queryStation<T = unknown>(
     Effect.gen(function* () {
       const response = yield* Effect.acquireRelease(
         Effect.tryPromise({
-          try: (signal) => request(path, { ...options, signal }),
+          try: (signal) =>
+            request(path, {
+              ...options,
+              signal: options.signal ? AbortSignal.any([signal, options.signal]) : signal,
+            }),
           catch: asError,
         }),
         (response) =>

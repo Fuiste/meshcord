@@ -52,7 +52,6 @@ export async function requestLocalStation(
 
   return new Promise((resolve, reject) => {
     let secured = false;
-    let flushed = false;
     const request = httpsRequest(
       {
         hostname: stationHostname,
@@ -82,14 +81,12 @@ export async function requestLocalStation(
         secured = true;
       }),
     );
-    request.once('finish', () => {
-      flushed = true;
-    });
     deadline.unref();
     request.once('error', (cause) => {
       clearTimeout(deadline);
       reject(
-        path === '/v1/commands' && options.method === 'POST' && secured && flushed
+        // The peer can already have the body before Node emits 'finish' on a Windows pipe.
+        path === '/v1/commands' && options.method === 'POST' && secured && request.writableEnded
           ? new UnconfirmedStationCommand()
           : cause,
       );

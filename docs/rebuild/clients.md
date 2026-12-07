@@ -97,6 +97,6 @@ the server reads up to 128 committed changes from sqlite at a time. a one-slot w
 |    5 | conflict, busy, missing entity or expired cursor   |
 |    6 | submitted command has an unknown outcome           |
 |    7 | incompatible station api or unsupported capability |
-|  130 | interrupted event watch                            |
+|  130 | interrupted before a confirmed response            |
 
 after changing a route or effect schema, run `pnpm exec vitest run src/main/station/openApi.test.ts --update` and inspect the generated json diff. the [live api test](../../src/main/station/openApi.integration.test.ts) checks fixture responses against the published schemas. [release checks](verification.md)

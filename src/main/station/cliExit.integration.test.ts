@@ -40,9 +40,10 @@ it('distinguishes offline, denied, conflicting, incompatible, interrupted and un
     });
   let station: Awaited<ReturnType<typeof startLocalStation>> | undefined;
   let version = 2,
-    mode: 'denied' | 'conflict' | 'lost' = 'denied',
+    mode: 'denied' | 'conflict' | 'lost' | 'interrupted' = 'denied',
     handoffs = 0;
   const watching = new AbortController();
+  const sending = new AbortController();
   try {
     expect(await run(args)).toBe(4);
     station = await startLocalStation(stationDirectory(profile), (req, res) => {
@@ -71,6 +72,13 @@ it('distinguishes offline, denied, conflicting, incompatible, interrupted and un
         return;
       }
       handoffs++;
+      if (mode === 'interrupted') {
+        req.resume();
+        req.once('end', () => {
+          sending.abort();
+        });
+        return;
+      }
       if (mode === 'lost') {
         req.resume();
         req.once('end', () => req.socket.destroy());
@@ -101,6 +109,9 @@ it('distinguishes offline, denied, conflicting, incompatible, interrupted and un
     ]);
     expect(handoffs).toBe(3);
     expect(await run(['operation', 'dismiss', 'same-command'])).toBe(0);
+    mode = 'interrupted';
+    expect(await run(args, sending.signal)).toBe(6);
+    expect(await run(args, AbortSignal.abort())).toBe(130);
     expect(await run(['chat', 'watch', '--ndjson'], watching.signal)).toBe(130);
   } finally {
     await station?.close();

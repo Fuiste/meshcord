@@ -59,17 +59,25 @@ export function PendingCommands({
             {row.intent.kind} · {outcome(row)} <code>{row.intent.command_id}</code>. dismiss to
             allow a new attempt.
           </span>{' '}
-          <button disabled={!online} onClick={() => setRefresh((n) => n + 1)}>
+          <button
+            disabled={!online}
+            onClick={() => {
+              setRefresh((n) => n + 1);
+            }}
+          >
             check receipt
           </button>{' '}
           <button
             onClick={() => {
               void api.dismissCommand(profile, row.intent.command_id).then(
-                () =>
+                () => {
                   setRows((prior) =>
                     prior.filter((item) => item.intent.command_id !== row.intent.command_id),
-                  ),
-                (cause: unknown) => setError(describeFailure(cause)),
+                  );
+                },
+                (cause: unknown) => {
+                  setError(describeFailure(cause));
+                },
               );
             }}
           >

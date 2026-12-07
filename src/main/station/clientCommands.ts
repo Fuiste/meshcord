@@ -20,12 +20,13 @@ export function stationCommands(
   const send = Effect.fn('ClientCommands.send')(function* (
     command: StationCommand,
     explicitId = false,
+    callerSignal?: AbortSignal,
   ) {
     const submit = io((signal) =>
       query(directory, '/v1/commands', {
         method: 'POST',
         body: JSON.stringify(command),
-        signal,
+        signal: callerSignal ? AbortSignal.any([callerSignal, signal]) : signal,
       }),
     );
     const intent = clientIntent(command);
@@ -47,12 +48,19 @@ export function stationCommands(
           ),
         );
     }
-    const created = yield* io(() => journal.remember(intent));
+    // Let the authenticated transport classify an interruption after flush. Interrupting the
+    // enclosing fiber first would discard its evidence and could report a successful cli exit.
+    const created = yield* io(async () => {
+      callerSignal?.throwIfAborted();
+      return journal.remember(intent);
+    });
     const result = yield* submit.pipe(
       Effect.tapError((error) =>
         created &&
-        error instanceof StationRemoteError &&
-        !['busy', 'outcome_unknown', 'internal'].includes(error.code)
+        ((error instanceof StationRemoteError &&
+          !['busy', 'outcome_unknown', 'internal'].includes(error.code)) ||
+          error.name === 'AbortError' ||
+          ('code' in error && ['ENOENT', 'ECONNREFUSED'].includes(String(error.code))))
           ? io(() => journal.forget(intent.command_id))
           : Effect.void,
       ),
@@ -81,7 +89,7 @@ export function stationCommands(
   });
   return {
     send: (command: StationCommand, explicitId = false, signal?: AbortSignal) =>
-      Effect.runPromise(send(command, explicitId), { signal }),
+      Effect.runPromise(send(command, explicitId, signal)),
     recover: (signal?: AbortSignal) => Effect.runPromise(recover(), { signal }),
     dismiss: (id: string) => journal.forget(id),
   };

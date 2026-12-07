@@ -6,7 +6,6 @@ import { Schema } from 'effect';
 
 import { CommandId } from '../../shared/stationContract';
 import { ClientIntent } from '../../shared/stationIntent';
-
 import { clientHome } from './clientProfile';
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');

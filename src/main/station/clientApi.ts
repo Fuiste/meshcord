@@ -36,9 +36,11 @@ export function stationQuery<T = unknown>(
   path: string,
   options: StationRequest = {},
 ) {
-  return Effect.runPromise(queryStation<T>(localTransport(directory), path, options), {
-    signal: options.signal,
-  });
+  const effect = queryStation<T>(localTransport(directory), path, options);
+  // A flushed command needs the transport's classified result even when the caller cancels.
+  return path === '/v1/commands' && options.method === 'POST'
+    ? Effect.runPromise(effect)
+    : Effect.runPromise(effect, { signal: options.signal });
 }
 export function stationChangePages(
   directory: string,

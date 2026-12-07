@@ -8,8 +8,8 @@ import { build } from 'esbuild';
 import { expect, it, vi } from 'vitest';
 
 import { startMeshcoreRadio } from '../../../e2e/fixtures/meshcore-radio';
-import { runStationCli } from './cliRunner';
 import { stationQuery } from './clientApi';
+import { runStationCli } from './cliRunner';
 import { createDesktopClient } from './desktopClient';
 import { openStationApplication } from './http';
 import { acquireLocalStation } from './localServer';
@@ -154,11 +154,17 @@ it('retries a repaired connection and reconciles a lost send after either client
       },
     ]);
     expect(JSON.stringify(recovery.value)).not.toContain(chat.text);
-    await vi.waitFor(() => expect(companion.channelSends).toHaveLength(2));
+    await vi.waitFor(() => {
+      expect(companion.channelSends).toHaveLength(2);
+    });
   } finally {
     await owner?.close();
     await companion.close();
-    await new Promise<void>((resolve) => port.close(() => resolve()));
+    await new Promise<void>((resolve) =>
+      port.close(() => {
+        resolve();
+      }),
+    );
     vi.unstubAllEnvs();
     await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
   }
