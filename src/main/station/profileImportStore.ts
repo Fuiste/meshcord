@@ -8,25 +8,11 @@ import type { RecordIncident } from './incidentBook';
 import { reconcileImportedThreads } from './profileChannelThreads';
 import { restoreProfileDirectory } from './profileDirectory';
 import { restoreImportedHashtagNames } from './profileHashtagNames';
-import { type ArchivedRow, projectImport } from './profileProjection';
+import { archiveKinds, makeProfileArchive } from './profileArchive';
+import { projectImport } from './profileProjection';
 import { finishCommand, reserveCommand } from './storeControl';
 import { StationStoreError } from './storeTypes';
 
-const kinds = [
-  'radio_evidence',
-  'contacts',
-  'messages',
-  'outbox',
-  'radio_attempts',
-  'radio_floods',
-  'media_refs',
-  'preferences',
-  'board_hosts',
-  'board_cache',
-  'board_requests',
-  'drafts',
-  'read_marks',
-];
 const invalid = (message: string) => new StationStoreError('invalid_input', message);
 const mismatch = () =>
   new StationStoreError('conflict', 'capture contents differ from the preview');
@@ -36,11 +22,6 @@ interface Deps {
   recordIncident: RecordIncident;
   databasePath: string;
   notify: (capture: string, radio: string | null) => void;
-}
-interface Page {
-  kind?: string;
-  after?: number;
-  limit?: number;
 }
 export function makeProfileImportStore({
   sql,
@@ -90,7 +71,7 @@ export function makeProfileImportStore({
         if (
           !Number.isSafeInteger(seq) ||
           typeof kind !== 'string' ||
-          !kinds.includes(kind) ||
+          !archiveKinds.includes(kind) ||
           typeof key !== 'string' ||
           typeof record !== 'string' ||
           (radio !== null && (typeof radio !== 'string' || !/^[a-f0-9]{64}$/.test(radio)))
@@ -187,36 +168,5 @@ export function makeProfileImportStore({
       return result;
     });
   }
-  function profileArchive({ kind, after = 0, limit = 80 }: Page = {}) {
-    if (
-      (kind !== undefined && kind !== 'conflicts' && !kinds.includes(kind)) ||
-      !Number.isSafeInteger(after) ||
-      after < 0 ||
-      !Number.isInteger(limit) ||
-      limit < 1 ||
-      limit > 200
-    )
-      throw invalid('invalid archive page');
-    const columns =
-      'SELECT seq,source_id,kind,source_key,radio_id,record FROM migration_record WHERE ';
-    const rows =
-      kind === 'conflicts'
-        ? sql(
-            'SELECT rowid AS seq,source_id,kind,source_key,radio_id,record FROM migration_conflict WHERE rowid>? ORDER BY rowid LIMIT ?',
-          ).all(after, limit + 1)
-        : kind
-          ? sql(columns + 'kind=? AND seq>? ORDER BY seq LIMIT ?').all(kind, after, limit + 1)
-          : sql(columns + 'seq>? ORDER BY seq LIMIT ?').all(after, limit + 1);
-    return {
-      rows: rows.slice(0, limit).map(
-        (r) =>
-          ({
-            ...r,
-            record: JSON.parse(String(r.record)) as Record<string, unknown>,
-          }) as unknown as ArchivedRow & { source_id: string },
-      ),
-      next: rows.length > limit ? Number(rows[limit - 1].seq) : null,
-    };
-  }
-  return { applyProfile, profileArchive };
+  return { applyProfile, ...makeProfileArchive(sql) };
 }

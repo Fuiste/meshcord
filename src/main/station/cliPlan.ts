@@ -17,6 +17,7 @@ import { planSchedule, type ScheduleFilePlan, scheduleUsage } from './scheduleCl
 import { type KeyFilePlan, planSettings, settingsUsage } from './settingsCli';
 
 const options = {
+  index: { type: 'boolean' },
   remember: { type: 'boolean' },
   saved: { type: 'boolean' },
   'password-stdin': { type: 'boolean' },
@@ -81,6 +82,7 @@ type CommandPlan =
   | { action: 'map-pack' | 'map-clear-pack' }
   | { action: 'map-install-pack'; file: string }
   | MediaFilePlan
+  | { action: 'archive-record'; seq: number; collection: 'records' | 'conflicts' }
   | { action: 'profile-preview' | 'profile-export'; path: string }
   | { action: 'serve' | 'stop' | 'help' }
   | { action: 'scoped-query'; path: (radio: string) => string }
@@ -149,7 +151,8 @@ ${incidentUsage}
   meshcord chat open-direct <public-key>       open a direct conversation
   meshcord profile preview <donor-folder>        capture a donor and show import counts
   meshcord profile apply <capture-id> --digest <sha256>
-  meshcord profile archive [--kind messages]     browse preserved source records
+  meshcord profile archive [--kind messages]     browse preserved source records (--index for previews)
+  meshcord profile record <seq> [--kind conflicts]  stream a complete archived json record
   meshcord profile export <new-filename>         export a private SQLite snapshot
   meshcord chat retry <message> --attempt <n>
   meshcord chat mute|unmute <conversation>      change shared notification eligibility
@@ -354,7 +357,8 @@ export function planCli(args: string[], newId: () => string) {
       'chat open-direct': ['radio', 'command-id'],
       'chat search': ['radio', 'conversation', 'limit', 'before'],
       'profile apply': ['digest', 'command-id'],
-      'profile archive': ['kind', 'limit', 'after'],
+      'profile archive': ['kind', 'limit', 'after', 'index'],
+      'profile record': ['kind'],
       'chat mute': ['radio', 'command-id'],
       'chat unmute': ['radio', 'command-id'],
       'monitor activity': ['before'],
@@ -456,11 +460,32 @@ export function planCli(args: string[], newId: () => string) {
       }
       case 'profile archive':
         if (values.kind) params.set('kind', values.kind);
-        return { action: 'query', path: pathWithQuery('/v1/profile/archive', params) };
+        return {
+          action: 'query',
+          path: pathWithQuery(
+            values.index ? '/v1/profile/archive-index' : '/v1/profile/archive',
+            params,
+          ),
+        };
       case 'serve':
         return { action: 'serve' };
       case 'station status':
         return { action: 'query', path: '/v1/snapshot' };
+      case 'profile record': {
+        const seq = Number(argument);
+        if (
+          !/^\d+$/.test(argument) ||
+          !Number.isSafeInteger(seq) ||
+          seq < 1 ||
+          (values.kind && values.kind !== 'conflicts')
+        )
+          throw new CliUsageError('expected an archive sequence and optional --kind conflicts');
+        return {
+          action: 'archive-record',
+          seq,
+          collection: values.kind === 'conflicts' ? 'conflicts' : 'records',
+        };
+      }
       case 'radio list':
         return { action: 'query', path: '/v1/radios' };
       case 'radio bluetooth':

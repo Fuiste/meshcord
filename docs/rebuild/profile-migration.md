@@ -27,6 +27,8 @@ meshcord profile archive --kind conflicts --profile field
 meshcord profile export 'c:\mesh\field-backup.sqlite' --profile field --json
 ```
 
+for a large board cache, run `meshcord profile archive --kind board_cache --index --profile field`. the index lists a short preview and the full size in bytes. use its sequence number with `meshcord profile record <seq> --profile field` to stream the complete json. add `--kind conflicts` when reading a conflict. the desktop offers **save full record** on truncated previews.
+
 preview reads committed sqlite data, including its write-ahead log, and the supported board, draft and preference keys in chromium local storage. it opens working copies in a private staging folder. changes during a copy or an outstanding rollback journal require a new preview after the donor closes. inspect `counts`, `scopes` and `warnings` before applying. the server accepts only the capture id and digest. file paths stay on the client machine hosting the selected station.
 
 apply verifies the digest in the same transaction that records the import. repeating a command or a capture returns its receipt. a new preview from the same donor directory adds new records, counts identical ones, and archives conflicting revisions. the original archive row remains accessible. the path identifies the source, so moving the donor creates a separate source. archive pages use the returned `next` with `--after`.

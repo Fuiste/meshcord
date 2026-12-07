@@ -7,7 +7,7 @@ import {
   MediaRoute,
 } from '../../shared/meshcordMedia/station';
 import { ActivityPage, StopReceipt } from '../../shared/stationActivity';
-import { ArchivePage } from '../../shared/stationArchiveWire';
+import { ArchiveChunk, ArchiveIndex, ArchivePage } from '../../shared/stationArchiveWire';
 import { BluetoothScan } from '../../shared/stationBluetooth';
 import { BoardActivity, BoardCachedPage, BoardHosts } from '../../shared/stationBoardWire';
 import {
@@ -17,7 +17,7 @@ import {
   StationSnapshot,
 } from '../../shared/stationChatWire';
 import { StationContactPage } from '../../shared/stationContacts';
-import { StationCommand, StationErrorBody } from '../../shared/stationContract';
+import { CommandReceipt, StationCommand, StationErrorBody } from '../../shared/stationContract';
 import { DeviceValue } from '../../shared/stationDeviceSetting';
 import { Friends, Members } from '../../shared/stationDirectory';
 import { StationCheckpoint, StationEvent } from '../../shared/stationEvents';
@@ -65,6 +65,7 @@ export const wireSchemas = {
   Error: StationErrorBody,
   Unauthorized: Schema.Struct({ code: Schema.Literal('unauthorized'), message: Schema.String }),
   Command: StationCommand,
+  CommandReceipt,
   ...commandReplySchemas,
   ChangeEvent: StationEvent,
   CheckpointEvent: StationCheckpoint,
@@ -114,6 +115,8 @@ export const wireSchemas = {
   ScheduleHistory,
   ArchivePage,
   RoomDirectory,
+  ArchiveIndex,
+  ArchiveChunk,
   RoomOperation,
   RepeaterOperation,
   NodePaths,
@@ -192,6 +195,7 @@ export const stationRoutes: readonly Route[] = [
   get('serial-ports', 'SerialPorts'),
   get('bluetooth', 'BluetoothScan'),
   post('commands', 'Command', 'CommandResult', 'ChatOperation'),
+  get('commands/{id}/receipt', 'CommandReceipt'),
   post('stop', 'Empty', 'StopReceipt'),
   { ...get('events', 'ChangeEvent', ['after', 'radio']), events: true },
   get('operations/{id}', 'ChatOperation'),
@@ -228,6 +232,8 @@ export const stationRoutes: readonly Route[] = [
   get('instruments/radio/{radio}/changes', 'ReceiverChanges', ['after', 'limit']),
   get('profile/archive', 'ArchivePage', ['kind', 'after', 'limit']),
   get('friends', 'Friends', ['!radio', 'after']),
+  get('profile/archive-index', 'ArchiveIndex', ['kind', 'after', 'limit']),
+  get('profile/archive/{collection}/{seq}', 'ArchiveChunk', ['offset']),
   get('team', 'Members', ['roster', 'after']),
   get('schedules', 'ScheduleList'),
   get('schedules/targets', 'ScheduleTargets', ['!radio', 'after']),

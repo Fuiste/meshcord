@@ -7,6 +7,7 @@ import { Schema } from 'effect';
 
 import { StationNegotiation } from '../../shared/stationChatWire';
 import { decodeStationCommand } from '../../shared/stationContract';
+import { archiveBytes } from './archiveClient';
 import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
 import { IncompatibleStation, stationExitStatus } from './cliExit';
 import { cliHelp, CliUsageError, planCli } from './cliPlan';
@@ -174,6 +175,16 @@ export async function runStationCli(
     let result: unknown;
     let exitCode = 0;
     if (plan.action === 'repeater-credentials') {
+    if (plan.action === 'archive-record') {
+      for await (const chunk of archiveBytes(
+        (path) => stationQuery(dir, path, { signal: io.signal }),
+        plan.collection,
+        plan.seq,
+      ))
+        if (!io.out.write(chunk)) await once(io.out, 'drain', { signal: io.signal });
+      await line(io.out, '');
+      return 0;
+    }
       const vault = repeaterClientVault(plan.profile);
       if (plan.forgetRole) await vault.forget(plan.targetRadio, plan.peer, plan.forgetRole);
       result = {

@@ -6,6 +6,7 @@ import { MS_PER_MINUTE } from '../../shared/timeConstants';
 import { advertForContact, saveContactReadback } from './advertStore';
 import { makeBoardStore } from './boardStore';
 import { makeChannelEvidence } from './channelEvidence';
+import { commandReceipt } from './commandReceipt';
 import { makeContactStore } from './contactStore';
 import { directoryBook } from './directoryBook';
 import { makeDirectReceipts } from './directReceipts';
@@ -1309,6 +1310,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     history,
     accept,
     findAccepted,
+    commandReceipt: (id: string) => commandReceipt(sql, id),
     operation,
     attempts,
     heardRelays: (messageId: string) => heardRelays(sql, messageId),

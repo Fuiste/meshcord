@@ -17,7 +17,10 @@ import { SettingsCommand } from './stationSettings';
 
 /** Executable wire contract shared by the headless station, desktop and terminal. */
 export const STATION_API_VERSION = 1;
-const identifier = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/u));
+export const CommandId = Schema.String.check(
+  Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/u),
+);
+const identifier = CommandId;
 const radioKey = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u));
 const common = { command_id: identifier };
 const target = { ...common, radio_id: radioKey };
@@ -115,6 +118,19 @@ export const StationFailureCode = Schema.Literals([
   'internal',
 ]);
 export type StationFailureCode = typeof StationFailureCode.Type;
+
+/** Client recovery exposes identifiers and observed state, never the original payload. */
+export const CommandReceipt = Schema.Struct({
+  command_id: CommandId,
+  status: Schema.Literals(['missing', 'pending', 'complete', 'failed']),
+  operation_id: Schema.optional(Schema.String),
+  request_id: Schema.optional(Schema.String),
+  artifact_id: Schema.optional(Schema.String),
+  message_id: Schema.optional(Schema.String),
+  evidence: Schema.optional(Schema.String),
+  code: Schema.optional(StationFailureCode),
+});
+export type CommandReceipt = typeof CommandReceipt.Type;
 
 export const StationErrorBody = Schema.Struct({
   error: Schema.Struct({

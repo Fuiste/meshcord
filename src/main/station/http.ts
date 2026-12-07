@@ -3,7 +3,11 @@ import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http
 
 import { Effect, ManagedRuntime, Option, PubSub, Schema } from 'effect';
 
-import { decodeStationCommand, type StationFailureCode } from '../../shared/stationContract';
+import {
+  CommandId,
+  decodeStationCommand,
+  type StationFailureCode,
+} from '../../shared/stationContract';
 import { RoomCredential } from '../../shared/stationRooms';
 import { WifiRevealRequest } from '../../shared/stationWifi';
 import { boardQuery } from './boardApi';
@@ -203,6 +207,15 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
   }
   if (req.method !== 'GET')
     return yield* new StationFailure({ code: 'not_found', message: 'unknown station route' });
+  if (endpoint.response === 'CommandReceipt') {
+    const id = yield* Effect.try({
+      try: () => decodeURIComponent(path.split('/')[3]),
+      catch: () => bad('invalid command id'),
+    });
+    if (url.search || !Schema.is(CommandId)(id)) return yield* bad('invalid command id');
+    json(res, 200, yield* stationIO(() => station.store.commandReceipt(id)));
+    return;
+  }
   if (path === '/v1/profile/archive') {
     const params = yield* Effect.try({
       try: () => query(url, ['kind', 'after', 'limit']),
@@ -236,6 +249,10 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     return;
   }
   if (path === '/v1/boards' || path.startsWith('/v1/boards/')) {
+  if (endpoint.response === 'ArchiveIndex' || endpoint.response === 'ArchiveChunk') {
+    json(res, 200, yield* archiveQuery(url));
+    return;
+  }
     json(res, 200, yield* boardQuery(url));
     return;
   }
