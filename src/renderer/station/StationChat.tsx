@@ -2,7 +2,7 @@ import './reportComposer.css';
 import './receptionLabels.css';
 import './messageAttention.css';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { getByteLength } from '../../shared/mecp/engine';
 import { chatPacketBudget } from '../../shared/mecp/reportDraft';
@@ -65,6 +65,7 @@ export function StationChat({
   removeChannel,
   searchHit,
   visible,
+  recentHistory,
 }: {
   api: StationDesktopApi;
   profile: string;
@@ -78,6 +79,7 @@ export function StationChat({
   removeChannel: () => void;
   searchHit: StationSearchHit | null;
   visible: boolean;
+  recentHistory?: Map<string, StationDesktopHistory>;
 }) {
   const draftKey = 'meshcord.station.draft.' + profile + '.' + conversation.conversation_id;
   const direct = conversation.kind === 'direct';
@@ -101,7 +103,9 @@ export function StationChat({
   const [channelScope, setChannelScope] = useState(() => localStorage.getItem(scopeKey) ?? '');
   const [scopeEditor, setScopeEditor] = useState(false);
   const [before, setBefore] = useState<string | undefined>(searchHit?.message_id);
-  const [history, setHistory] = useState<StationDesktopHistory | null>(null);
+  const [history, setHistory] = useState<StationDesktopHistory | null>(() =>
+    searchHit ? null : (recentHistory?.get(conversation.conversation_id) ?? null),
+  );
   const [failure, setFailure] = useState('');
   const [mediaSelection, setMediaSelection] = useState<'all' | number | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -116,6 +120,11 @@ export function StationChat({
       .history(profile, id, before)
       .then((result) => {
         if (current) {
+          if (recentHistory && !before) {
+            recentHistory.delete(id);
+            recentHistory.set(id, result);
+            if (recentHistory.size > 8) recentHistory.delete(recentHistory.keys().next().value!);
+          }
           setHistory(result);
           if (localStorage.getItem(draftKey) === null) {
             const memberDrafts = new Set(
@@ -145,8 +154,8 @@ export function StationChat({
     return () => {
       current = false;
     };
-  }, [api, profile, id, before, latest, draftKey, visible]);
-  useEffect(() => {
+  }, [api, profile, id, before, latest, draftKey, visible, recentHistory]);
+  useLayoutEffect(() => {
     const transcript = list.current;
     if (visible && transcript && !before && follow.current)
       transcript.scrollTop = transcript.scrollHeight;

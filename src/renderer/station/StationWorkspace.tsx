@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { StationCommand } from '../../shared/stationContract';
 import type {
   StationDesktopApi,
+  StationDesktopHistory,
   StationDesktopSnapshot,
   StationSearchHit,
 } from '../../shared/stationDesktop';
@@ -175,6 +176,7 @@ function StationSession({
   switchProfile: () => void;
   destination?: Destination;
 }) {
+  const [recentHistory] = useState(() => new Map<string, StationDesktopHistory>());
   const [snapshot, setSnapshot] = useState(initial);
   const [chatRevision, setChatRevision] = useState(initial.cursor);
   const [selected, setSelected] = useState<string | null>(
@@ -655,6 +657,7 @@ function StationSession({
         />
         {chosen ? (
           <StationChat
+            recentHistory={recentHistory}
             key={chosen.conversation_id + '|' + (searchHit?.message_id ?? '')}
             searchHit={searchHit}
             api={api}
