@@ -6,9 +6,9 @@ import { Effect, Exit, Scope } from 'effect';
 import { expect, it, vi } from 'vitest';
 
 import { startMeshcoreRadio } from '../../../e2e/fixtures/meshcore-radio';
+import { fixtureStoreClient } from '../../../e2e/fixtures/station-store';
 import { makeRadioRegistry } from './radios';
 import { openStationStore } from './store';
-import type { StationStoreClient } from './storeWorker';
 
 it.each(['manual disconnect', 'unplug', 'station shutdown'])(
   'drains admitted dms and acknowledgements on %s',
@@ -16,13 +16,7 @@ it.each(['manual disconnect', 'unplug', 'station shutdown'])(
     const root = await mkdtemp(join(tmpdir(), 'meshcord-drain-'));
     const scope = Scope.makeUnsafe();
     const db = openStationStore(':memory:');
-    const store = Object.fromEntries(
-      Object.entries(db).map(([name, fn]) => [
-        name,
-        (...args: unknown[]) =>
-          Promise.resolve().then(() => (fn as (...xs: unknown[]) => unknown)(...args)),
-      ]),
-    ) as StationStoreClient;
+    const store = fixtureStoreClient(db);
     const radio = await startMeshcoreRadio();
     const peer = radio.addChatContact(68, 'neighbor');
     let release!: () => void;
