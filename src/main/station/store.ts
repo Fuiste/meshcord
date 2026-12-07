@@ -29,6 +29,7 @@ import { replyOwners } from './replyAttention';
 import { makeScheduleStore } from './scheduleStore';
 import { searchMessages, type SearchPage } from './search';
 import { makeControlJournal, reserveCommand } from './storeControl';
+import { type StoreReadMethod } from './storeReadMethods';
 import { initializeStore } from './storeSchema';
 import {
   type ChannelInput,
@@ -108,12 +109,38 @@ function commandPayload(command: StoreCommand) {
 }
 
 export function openStationStore(databasePath: string, options: StoreOptions = {}) {
+  return makeStationStore(databasePath, options);
+}
+
+/** Hold one WAL snapshot across all the queries that make up a read request. */
+export function openStationReader(databasePath: string) {
+  const db = new DatabaseSync(databasePath, { readOnly: true, allowExtension: false });
+  db.exec('PRAGMA query_only=ON; PRAGMA busy_timeout=3000');
+  const store = makeStationStore(databasePath, {}, db);
+  return {
+    query(method: StoreReadMethod, args: unknown[]) {
+      db.exec('BEGIN');
+      try {
+        const read = store[method] as (...args: unknown[]) => unknown;
+        const result = read(...args);
+        db.exec('COMMIT');
+        return result;
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    },
+    close: store.close,
+  };
+}
+
+function makeStationStore(databasePath: string, options: StoreOptions, reader?: DatabaseSync) {
   const now = options.now ?? Date.now;
   const retention = options.maxEvents ?? 16_384;
   if (!Number.isSafeInteger(retention) || retention < 1) {
     throw new StationStoreError('invalid_input', 'Invalid event retention');
   }
-  const db = new DatabaseSync(databasePath, { allowExtension: false });
+  const db = reader ?? new DatabaseSync(databasePath, { allowExtension: false });
   const statements = new Map<string, StatementSync>();
   function sql(query: string) {
     let stmt = statements.get(query);
@@ -148,7 +175,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
   });
   let instruments: ReturnType<typeof makeInstrumentStore>;
   try {
-    initializeStore(db, randomUUID());
+    if (!reader) initializeStore(db, randomUUID());
     generation = String(sql("SELECT value FROM metadata WHERE key='generation'").get()?.value);
     instruments = makeInstrumentStore({
       sql,
@@ -159,43 +186,44 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         change('directory.updated', radio, null, peer);
       },
     });
-    transaction(() => {
-      instruments.recover();
-      if (!sql("SELECT 1 FROM metadata WHERE key='incidents_indexed'").get()) {
-        for (const row of sql(
-          "SELECT m.*,c.radio_id FROM published_message m JOIN published_conversation c USING(conversation_id) WHERE m.text GLOB 'MECP/*' ORDER BY m.seq",
-        ).iterate())
-          recordIncident(
-            String(row.radio_id),
-            String(row.conversation_id),
-            String(row.sender),
-            String(row.text),
-            Number(row.timestamp),
-            String(row.message_id),
-            row.direction === 'outbound',
-            String(row.frame_id).startsWith('migration:'),
-          );
-        sql("INSERT INTO metadata VALUES('incidents_indexed','1')").run();
-      }
-      if (!sql("SELECT 1 FROM metadata WHERE key='media_offers_indexed'").get()) {
-        for (const m of sql(
-          "SELECT conversation_id,sender,text,timestamp FROM published_message WHERE direction='inbound' AND (text GLOB 'VI1:*' OR text GLOB 'VE3:*') ORDER BY seq",
-        ).iterate())
-          announceMedia(
-            channel(String(m.conversation_id)),
-            String(m.sender),
-            String(m.text),
-            Number(m.timestamp),
-          );
-        sql("INSERT INTO metadata VALUES('media_offers_indexed','1')").run();
-      }
-      sql('UPDATE contact_inventory SET verified=0').run();
-      sql('DELETE FROM early_receipt').run();
-      interrupt();
-      sql(
-        "UPDATE control SET state='failed',code='outcome_unknown',message='Station restarted before command completion' WHERE state='pending' AND command_id NOT IN (SELECT command_id FROM identity_restore)",
-      ).run();
-    });
+    if (!reader)
+      transaction(() => {
+        instruments.recover();
+        if (!sql("SELECT 1 FROM metadata WHERE key='incidents_indexed'").get()) {
+          for (const row of sql(
+            "SELECT m.*,c.radio_id FROM published_message m JOIN published_conversation c USING(conversation_id) WHERE m.text GLOB 'MECP/*' ORDER BY m.seq",
+          ).iterate())
+            recordIncident(
+              String(row.radio_id),
+              String(row.conversation_id),
+              String(row.sender),
+              String(row.text),
+              Number(row.timestamp),
+              String(row.message_id),
+              row.direction === 'outbound',
+              String(row.frame_id).startsWith('migration:'),
+            );
+          sql("INSERT INTO metadata VALUES('incidents_indexed','1')").run();
+        }
+        if (!sql("SELECT 1 FROM metadata WHERE key='media_offers_indexed'").get()) {
+          for (const m of sql(
+            "SELECT conversation_id,sender,text,timestamp FROM published_message WHERE direction='inbound' AND (text GLOB 'VI1:*' OR text GLOB 'VE3:*') ORDER BY seq",
+          ).iterate())
+            announceMedia(
+              channel(String(m.conversation_id)),
+              String(m.sender),
+              String(m.text),
+              Number(m.timestamp),
+            );
+          sql("INSERT INTO metadata VALUES('media_offers_indexed','1')").run();
+        }
+        sql('UPDATE contact_inventory SET verified=0').run();
+        sql('DELETE FROM early_receipt').run();
+        interrupt();
+        sql(
+          "UPDATE control SET state='failed',code='outcome_unknown',message='Station restarted before command completion' WHERE state='pending' AND command_id NOT IN (SELECT command_id FROM identity_restore)",
+        ).run();
+      });
   } catch (error) {
     db.close();
     throw error;
@@ -1119,7 +1147,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
       change('board.updated', radio, null, host);
     },
   });
-  boards.boardInterrupt();
+  if (!reader) boards.boardInterrupt();
   return {
     ...media,
     diagnostics: () => ({

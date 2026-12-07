@@ -2,16 +2,16 @@ import { setImmediate as yieldToRequests } from 'node:timers/promises';
 import { parentPort, workerData } from 'node:worker_threads';
 
 import type { ProfileApply, ProfileImportResult } from '../../shared/stationMigration';
-import { openStationStore } from './store';
+import { openStationReader, openStationStore, type StationStore } from './store';
+import { isStoreReadMethod } from './storeReadMethods';
 import { StationStoreError } from './storeTypes';
 import type { StoreWorkerReply, StoreWorkerRequest } from './storeWorker';
 
 if (!parentPort) throw new Error('Station database entry point requires a worker');
 const port = parentPort;
-const config = workerData as { databasePath: string };
-const store = openStationStore(config.databasePath);
+const config = workerData as { databasePath: string; reader?: boolean };
 let importing: { controller: AbortController; result: Promise<ProfileImportResult> } | undefined;
-async function apply(command: ProfileApply, signal: AbortSignal) {
+async function apply(store: StationStore, command: ProfileApply, signal: AbortSignal) {
   const steps = store.applyProfile.steps(command);
   try {
     for (;;) {
@@ -25,11 +25,11 @@ async function apply(command: ProfileApply, signal: AbortSignal) {
     steps[Symbol.dispose]();
   }
 }
-async function runRequest(request: StoreWorkerRequest) {
+async function runWriteRequest(store: StationStore, request: StoreWorkerRequest) {
   if (request.method === 'applyProfile') {
     if (importing) throw new StationStoreError('busy', 'an import is already running');
     const controller = new AbortController();
-    const result = apply(request.args[0] as ProfileApply, controller.signal);
+    const result = apply(store, request.args[0] as ProfileApply, controller.signal);
     importing = { controller, result };
     try {
       return await result;
@@ -44,10 +44,35 @@ async function runRequest(request: StoreWorkerRequest) {
   const run = store[request.method] as (...args: unknown[]) => unknown;
   return run(...request.args);
 }
+function openEndpoint() {
+  if (config.reader) {
+    const reader = openStationReader(config.databasePath);
+    return {
+      methods: [],
+      run(request: StoreWorkerRequest) {
+        if (request.method === 'close') {
+          reader.close();
+          return;
+        }
+        if (!isStoreReadMethod(request.method)) throw new Error('Unknown station read method');
+        return reader.query(request.method, request.args);
+      },
+    };
+  }
+  const writer = openStationStore(config.databasePath);
+  return {
+    methods: Object.keys(writer) as (keyof StationStore)[],
+    run(request: StoreWorkerRequest) {
+      if (!Object.hasOwn(writer, request.method))
+        throw new Error('Unknown station database method');
+      return runWriteRequest(writer, request);
+    },
+  };
+}
+const endpoint = openEndpoint();
 async function reply(request: StoreWorkerRequest) {
   try {
-    if (!Object.hasOwn(store, request.method)) throw new Error('Unknown station database method');
-    const result = await runRequest(request);
+    const result = await endpoint.run(request);
     port.postMessage({ id: request.id, result } satisfies StoreWorkerReply);
     if (request.method === 'close') port.close();
   } catch (error) {
@@ -65,5 +90,5 @@ port.on('message', (request: StoreWorkerRequest) => {
 });
 port.postMessage({
   ready: true,
-  methods: Object.keys(store) as (keyof typeof store)[],
+  methods: endpoint.methods,
 } satisfies StoreWorkerReply);
