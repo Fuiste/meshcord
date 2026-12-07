@@ -2,7 +2,7 @@
 
 meshcord is a chat-first desktop and command-line client for meshcore radios. the local station owns the radio connection and saves messages while the desktop is closed. open either client with the same profile to see the same conversations, unread counts and send receipts.
 
-[try the visual demo](https://fuiste.github.io/meshcord/) · [download the windows x64 installer](https://github.com/Fuiste/meshcord/releases/download/v2.0.0/meshcord-2.0.0-win-x64-setup.exe) · [portable cli](https://github.com/Fuiste/meshcord/releases/download/v2.0.0/meshcord-cli-2.0.0-win-x64.zip) · [release notes and checksums](https://github.com/Fuiste/meshcord/releases/tag/v2.0.0)
+[try the visual demo](https://fuiste.github.io/meshcord/) · [download the windows x64 installer](https://github.com/Fuiste/meshcord/releases/download/v2.1.0/meshcord-2.1.0-win-x64-setup.exe) · [portable cli](https://github.com/Fuiste/meshcord/releases/download/v2.1.0/meshcord-cli-2.1.0-win-x64.zip) · [release notes and checksums](https://github.com/Fuiste/meshcord/releases/tag/v2.1.0)
 
 ![meshcord channel chat with the conversation list, message timeline and composer](docs/rebuild/assets/station-chat.png)
 
@@ -25,6 +25,6 @@ meshcord is a chat-first desktop and command-line client for meshcore radios. th
 | pin node readings, trace a repeater or follow receiver activity | [node watchlist and map](docs/rebuild/station-contacts.md) · [repeaters](docs/rebuild/station-repeaters.md) · [receiver instruments](docs/rebuild/spectrum.md) |
 | operate a receiver without a desktop window                     | [cli quick start](docs/rebuild/station-preview.md) · [commands and wire contract](docs/rebuild/clients.md)                                                     |
 
-the map includes an offline world overview. import a raster mbtiles pack for detailed coverage in your region. boards need a compatible host. mediamesh needs a supported radio route; photos and audio on a cleartext route can be heard by other receivers. the v2.0 download targets windows x64 and connects local clients under one operating-system account. [capabilities and hardware coverage](docs/rebuild/station-coverage.md)
+the map includes an offline world overview. import a raster mbtiles pack for detailed coverage in your region. boards need a compatible host. mediamesh needs a supported radio route; photos and audio on a cleartext route can be heard by other receivers. the desktop download targets windows x64 and connects local clients under one operating-system account. [capabilities and hardware coverage](docs/rebuild/station-coverage.md)
 
 [operator wiki](docs/rebuild/index.md) · [architecture](ARCHITECTURE.md) · [build and contribute](CONTRIBUTING.md) · [credits](docs/credits.md) · [gpl-3.0-or-later](LICENSE)

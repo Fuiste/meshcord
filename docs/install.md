@@ -2,15 +2,15 @@
 
 ## windows x64
 
-download the [v2.0.0 setup executable](https://github.com/Fuiste/meshcord/releases/download/v2.0.0/meshcord-2.0.0-win-x64-setup.exe). run setup under the windows account that will own the station. the installer supplies the electron app, station service executable and cli runtime. open **meshcord 2** to get started or **meshcord station terminal** to use the cli. [release files](https://github.com/Fuiste/meshcord/releases/tag/v2.0.0)
+download the [v2.1.0 setup executable](https://github.com/Fuiste/meshcord/releases/download/v2.1.0/meshcord-2.1.0-win-x64-setup.exe). run setup under the windows account that will own the station. the installer supplies the electron app, station service executable and cli runtime. open **meshcord 2** to get started or **meshcord station terminal** to use the cli. [release files](https://github.com/Fuiste/meshcord/releases/tag/v2.1.0)
 
-to verify a download, save [SHA256SUMS](https://github.com/Fuiste/meshcord/releases/download/v2.0.0/SHA256SUMS) from the same release. in the downloads folder, run the following command and compare its hash to the line for the setup executable.
+to verify a download, save [SHA256SUMS](https://github.com/Fuiste/meshcord/releases/download/v2.1.0/SHA256SUMS) from the same release. in the downloads folder, run the following command and compare its hash to the line for the setup executable.
 
 ```powershell
-Get-FileHash .\meshcord-2.0.0-win-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\meshcord-2.1.0-win-x64-setup.exe -Algorithm SHA256
 ```
 
-v2.0.0 is unsigned. to update, download the new installer from the project’s [releases](https://github.com/Fuiste/meshcord/releases), verify its checksum, close the desktop and stop running station profiles before setup.
+v2.1.0 is unsigned. to update, download the new installer from the project’s [releases](https://github.com/Fuiste/meshcord/releases), verify its checksum, close the desktop and stop running station profiles before setup.
 
 a meshcore companion with a supported usb serial, windows bluetooth le or tcp connection enables live messaging. use the desktop’s **explore offline** option before attaching hardware. refer to the [desktop walkthrough](rebuild/station-desktop.md) for registration, pairing and send details.
 
@@ -24,7 +24,7 @@ v2 installs alongside the older app. close the old app and copy its full profile
 
 ## use the cli without installing the desktop
 
-extract the [portable windows x64 cli](https://github.com/Fuiste/meshcord/releases/download/v2.0.0/meshcord-cli-2.0.0-win-x64.zip) into a folder you own. open powershell there and start a station.
+extract the [portable windows x64 cli](https://github.com/Fuiste/meshcord/releases/download/v2.1.0/meshcord-cli-2.1.0-win-x64.zip) into a folder you own. open powershell there and start a station.
 
 ```powershell
 .\meshcord.cmd serve --profile field
