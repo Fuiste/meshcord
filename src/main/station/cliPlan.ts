@@ -12,7 +12,7 @@ import { type MediaFilePlan, mediaUsage, planMedia } from './mediaCli';
 import { nodeUsage, planNode } from './nodeCli';
 import { validProfileName } from './profile';
 import { planRadioAccess, radioAccessUsage } from './radioAccessCli';
-import { planRepeater, repeaterUsage } from './repeaterCli';
+import { planRepeater, type RepeaterCredentialPlan, repeaterUsage } from './repeaterCli';
 import { planSchedule, type ScheduleFilePlan, scheduleUsage } from './scheduleCli';
 import { type KeyFilePlan, planSettings, settingsUsage } from './settingsCli';
 
@@ -75,6 +75,7 @@ type CommandPlan =
   | { action: 'inspect-firmware'; file: string; bootloader: boolean }
   | { action: 'export-wifi'; targetRadio: string; file: string }
   | KeyFilePlan
+  | RepeaterCredentialPlan
   | ScheduleFilePlan
   | { action: 'export-selection'; kind: 'waypoint' | 'incident'; id: string; file: string }
   | { action: 'map-pack' | 'map-clear-pack' }

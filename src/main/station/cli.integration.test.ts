@@ -25,14 +25,21 @@ it('shares one radio across independent cli runs, replays offline receives, and 
   const profile = join(root, 'field');
   const folder = join(root, 'bin');
   const fixture = await startMeshcoreRadio();
-  const env = { ...process.env, MESHCORD_STATION_HOME: root };
+  const peer = fixture.addRepeater(88, 'Fixture Ridge');
+  const env = {
+    ...process.env,
+    MESHCORD_STATION_HOME: root,
+    MESHCORD_CLIENT_HOME: join(root, 'client'),
+  };
   const query = <T>(path: string) => stationQuery<T>(profile, path);
+  const call = (args: string[]) =>
+    run(process.execPath, [join(folder, 'meshcord.cjs'), '--profile', 'field', '--json', ...args], {
+      env,
+      windowsHide: true,
+      timeout: 15000,
+    });
   const cli = async <T>(...args: string[]): Promise<T> => {
-    const { stdout } = await run(
-      process.execPath,
-      [join(folder, 'meshcord.cjs'), '--profile', 'field', '--json', ...args],
-      { env, windowsHide: true, timeout: 15000 },
-    );
+    const { stdout } = await call(args);
     return JSON.parse(stdout) as T;
   };
   const open = () =>
@@ -129,7 +136,28 @@ it('shares one radio across independent cli runs, replays offline receives, and 
     await vi.waitFor(async () => {
       expect(await query('/v1/operations/' + sent.operation_id)).toMatchObject({ state: 'heard' });
     });
+    if (process.platform === 'win32') {
+      const remember = call(['repeater', 'login', peer, '--remember', '--password-stdin']);
+      remember.child.stdin!.end('fixture-writer\r\n');
+      const { stdout, stderr } = await remember;
+      expect(JSON.parse(stdout)).toMatchObject({ role: 'readwrite', remembered: true });
+      expect(stdout + stderr).not.toContain('fixture-writer');
+      expect(await cli('repeater', 'login', peer, '--saved', '--role', 'guest')).toMatchObject({
+        role: 'readwrite',
+      });
+    }
     await owner.close();
+    owner = undefined;
+    if (process.platform === 'win32') {
+      expect(await cli('repeater', 'saved', peer, '--radio', radio_id)).toEqual({
+        radio_id,
+        peer_key: peer,
+        roles: ['guest'],
+      });
+      expect(
+        await cli('repeater', 'forget', peer, '--radio', radio_id, '--role', 'guest'),
+      ).toMatchObject({ roles: [] });
+    }
     owner = await open();
     expect(await cli<StationOperation>(...options)).toMatchObject({
       operation_id: sent.operation_id,

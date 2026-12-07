@@ -1,8 +1,16 @@
-import { type RepeaterCommand, repeaterFields } from '../../shared/stationRepeater';
+import {
+  type RepeaterCommand,
+  type RepeaterCredentialRole,
+  repeaterFields,
+} from '../../shared/stationRepeater';
 import { CliUsageError } from './cliExit';
 
 export const repeaterUsage = `  meshcord repeater list --radio <radio>                cached repeater contacts
   meshcord repeater login <peer> [--password-stdin]    request a guest or credentialed session
+  meshcord repeater login <peer> --password-stdin --remember   save the password after a confirmed login
+  meshcord repeater login <peer> --saved --role admin|guest    use one saved password
+  meshcord repeater saved <peer> --radio <radio>       list saved roles on this client
+  meshcord repeater forget <peer> --radio <radio> --role admin|guest
   meshcord repeater logout|status|telemetry <peer>    close access or request fresh readings
   meshcord repeater regions <peer>                     query public channel scopes on a direct route
   meshcord repeater discover|trace <peer>             discover a route or trace that round trip
@@ -11,6 +19,24 @@ export const repeaterUsage = `  meshcord repeater list --radio <radio>          
   meshcord repeater get <peer> <field>                inspect a named setting
   meshcord repeater set <peer> <field> <value> --expect <revision>
   meshcord repeater operation <id>                    inspect a durable remote receipt`;
+
+export type RepeaterCredentialPlan =
+  | {
+      action: 'repeater-credentials';
+      targetRadio: string;
+      peer: string;
+      forgetRole?: RepeaterCredentialRole;
+    }
+  | {
+      action: 'repeater-credential-login';
+      peer: string;
+      credential: { mode: 'remember' } | { mode: 'saved'; role: RepeaterCredentialRole };
+    };
+
+function credentialRole(role: string | boolean | undefined): RepeaterCredentialRole {
+  if (role !== 'admin' && role !== 'guest') throw new CliUsageError('choose --role admin or guest');
+  return role;
+}
 
 export function planRepeater(
   verb: string,
@@ -23,8 +49,9 @@ export function planRepeater(
     'help',
     'radio',
     'json',
-    'command-id',
-    ...(verb === 'login' ? ['password-stdin'] : []),
+    ...(verb === 'saved' || verb === 'forget' ? [] : ['command-id']),
+    ...(verb === 'login' ? ['password-stdin', 'remember', 'saved', 'role'] : []),
+    ...(verb === 'forget' ? ['role'] : []),
     ...(verb === 'set' ? ['expect'] : []),
     ...(verb === 'list' ? ['after'] : []),
   ]);
@@ -61,6 +88,35 @@ export function planRepeater(
       path: '/v1/repeaters/operations/' + encodeURIComponent(peer),
     };
   if (!/^[a-f0-9]{64}$/.test(peer)) throw new CliUsageError('select the full repeater public key');
+  if (verb === 'saved' || verb === 'forget') {
+    if (args.length !== 1 || typeof flags.radio !== 'string')
+      throw new CliUsageError('select one repeater and its receiving radio with --radio <key>');
+    return {
+      action: 'repeater-credentials',
+      targetRadio: flags.radio,
+      peer,
+      ...(verb === 'forget' ? { forgetRole: credentialRole(flags.role) } : {}),
+    } satisfies RepeaterCredentialPlan;
+  }
+  if (verb === 'login') {
+    if (args.length !== 1) throw new CliUsageError('select one repeater for login');
+    if (flags.role !== undefined && !flags.saved)
+      throw new CliUsageError('--role selects a saved repeater password');
+    if (flags.saved && (flags.remember || flags['password-stdin']))
+      throw new CliUsageError('choose a saved password or supply one on stdin');
+    if ((flags.saved || flags.remember) && flags['command-id'] !== undefined)
+      throw new CliUsageError('saved logins and password verification require a fresh command id');
+    if (flags.remember && !flags['password-stdin'])
+      throw new CliUsageError('supply a password with --password-stdin to remember it');
+    if (flags.saved || flags.remember)
+      return {
+        action: 'repeater-credential-login',
+        peer,
+        credential: flags.saved
+          ? { mode: 'saved', role: credentialRole(flags.role) }
+          : { mode: 'remember' },
+      } satisfies RepeaterCredentialPlan;
+  }
   const named = repeaterFields.find((k) => k === field);
   if (verb === 'get' && (!named || args.length !== 2))
     throw new CliUsageError('choose ' + repeaterFields.join(', '));
