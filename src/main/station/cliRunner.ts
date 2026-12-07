@@ -9,6 +9,7 @@ import { StationNegotiation } from '../../shared/stationChatWire';
 import { decodeStationCommand } from '../../shared/stationContract';
 import { archiveBytes } from './archiveClient';
 import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
+import { stationCommands } from './clientCommands';
 import { IncompatibleStation, stationExitStatus } from './cliExit';
 import { cliHelp, CliUsageError, planCli } from './cliPlan';
 import { inspectFirmwareFile } from './firmwareCli';
@@ -26,6 +27,7 @@ import { profileWorker } from './profileTransferFiles';
 import { loginWithRepeaterCredential } from './repeaterClientLogin';
 import { repeaterClientVault } from './repeaterClientVault';
 import { readRoomPassword } from './roomCli';
+import { roomClientCredential } from './roomClientCredentials';
 import { readScheduleDefinition } from './scheduleCli';
 import { deviceSettingNames, readChannelKey, readDeviceSecretFile } from './settingsCli';
 import { runSpectrum } from './spectrumCli';
@@ -138,6 +140,9 @@ export async function runStationCli(
         'map-install-pack',
         'map-clear-pack',
         'repeater-credentials',
+        'pending-commands',
+        'room-client-credential',
+        'dismiss-command',
       ].includes(plan.action)
     )
       await snap();
@@ -174,9 +179,6 @@ export async function runStationCli(
       await runSpectrum(dir, radio, plan, io.signal, (text) => line(io.out, text));
       return io.signal.aborted && plan.view === 'watch' ? 130 : 0;
     }
-    let result: unknown;
-    let exitCode = 0;
-    if (plan.action === 'repeater-credentials') {
     if (plan.action === 'archive-record') {
       for await (const chunk of archiveBytes(
         (path) => stationQuery(dir, path, { signal: io.signal }),
@@ -187,6 +189,42 @@ export async function runStationCli(
       await line(io.out, '');
       return 0;
     }
+    let result: unknown;
+    let exitCode = 0;
+    if (plan.action === 'pending-commands')
+      result = await stationCommands(dir, 'cli').recover(io.signal);
+    if (plan.action === 'room-client-credential') {
+      const radio = await selectedRadio();
+      const command_id = plan.explicitId ? plan.commandId : undefined;
+      const action =
+        plan.kind === 'remember'
+          ? {
+              kind: 'remember' as const,
+              command_id,
+              password: plan.passwordStdin ? await readRoomPassword(io.input ?? process.stdin) : '',
+            }
+          : plan.kind === 'saved'
+            ? { kind: 'saved' as const, command_id }
+            : { kind: plan.kind };
+      const update = await roomClientCredential(
+        plan.profile,
+        dir,
+        radio,
+        plan.peer,
+        action,
+        io.signal,
+      );
+      result = update;
+      if (plan.kind === 'remember' && !update.saved) {
+        await line(io.err, 'room login succeeded. saving the password on this client failed.');
+        exitCode = 1;
+      }
+    }
+    if (plan.action === 'dismiss-command') {
+      await stationCommands(dir, 'cli').dismiss(plan.id);
+      result = { dismissed: plan.id };
+    }
+    if (plan.action === 'repeater-credentials') {
       const vault = repeaterClientVault(plan.profile);
       if (plan.forgetRole) await vault.forget(plan.targetRadio, plan.peer, plan.forgetRole);
       result = {
@@ -324,11 +362,7 @@ export async function runStationCli(
       const radio = await selectedRadio();
       const command = await publishFile(plan, radio, plan.commandId);
       await line(io.err, 'command id ' + JSON.stringify(plan.commandId));
-      result = await stationQuery(dir, '/v1/commands', {
-        method: 'POST',
-        body: JSON.stringify(command),
-        signal: io.signal,
-      });
+      result = await stationCommands(dir, 'cli').send(command, plan.explicitId, io.signal);
     }
     if (plan.action === 'scoped-query') {
       const radio = await selectedRadio();
@@ -372,26 +406,20 @@ export async function runStationCli(
           },
         );
       }
-      result = await stationQuery(dir, '/v1/commands', {
-        method: 'POST',
-        body: JSON.stringify(command),
-        signal: io.signal,
-      });
+      result = await stationCommands(dir, 'cli').send(command, plan.explicitId, io.signal);
     }
     await line(io.out, plan.format === 'json' ? JSON.stringify(result) : printable(result));
     return exitCode;
   } catch (error) {
     // catch-no-log-ok each failure is reported on stderr with a scriptable exit status.
     if (error instanceof UnconfirmedStationCommand) {
-      await line(io.err, error.message);
+      await line(
+        io.err,
+        error.message + ' · inspect with meshcord operation pending --profile ' + plan.profile,
+      );
       return 6;
     }
-    if (io.signal.aborted)
-      return plan.action === 'watch' ||
-        plan.action === 'repeater-credential-login' ||
-        (plan.action === 'spectrum' && plan.view === 'watch')
-        ? 130
-        : 0;
+    if (io.signal.aborted) return 130;
     if (error instanceof IncompatibleStation) {
       await line(io.err, error.message);
       return 7;
