@@ -17,12 +17,14 @@ export function archivedReplyOwners(
 ): Record<string, boolean> {
   if (!ids.length) return {};
   const owners = new Map<string, boolean>();
+  // Start at this page's ids. Most live rows have no donor mapping; stop at that indexed miss.
+  // The subsequent published record and message joins enforce visibility during an import.
   const parents = sql(`WITH children AS MATERIALIZED (
       SELECT c.message_id,c.source_id,c.radio_id,c.conversation_id,m.timestamp,
         r.record->>'$.reply_id' AS target_key,r.record->>'$.reply_preview_sender' AS target_name
-      FROM json_each(?) page CROSS JOIN published_migration_message c ON c.message_id=page.value
-      JOIN published_record r ON r.source_id=c.source_id AND r.kind='messages' AND r.source_key=c.source_key
-      JOIN published_message m ON m.message_id=c.message_id
+      FROM json_each(?) page CROSS JOIN migration_message AS c INDEXED BY archived_reply_child ON c.message_id=page.value
+      CROSS JOIN published_record r ON r.source_id=c.source_id AND r.kind='messages' AND r.source_key=c.source_key
+      CROSS JOIN published_message m ON m.message_id=c.message_id
       WHERE json_type(r.record,'$.reply_id')='integer' AND r.record->>'$.reply_id'>0
     )
     SELECT c.message_id,c.target_name,m.sender,m.direction FROM children c
