@@ -66,6 +66,14 @@ export const scenes = [
         caption: 'look up a node and inspect its route and radio tools.',
         alt: 'station network directory listing contacts and opening details for a selected node',
       },
+      {
+        id: 'readings',
+        name: 'node readings',
+        image: 'station-node-overview',
+        focus: [0.3, 0.46],
+        caption: 'pin the readings you want to follow on your watchlist.',
+        alt: 'a repeater reporting voltage and temperature on separate channels, with voltage pinned',
+      },
     ],
   },
   {
