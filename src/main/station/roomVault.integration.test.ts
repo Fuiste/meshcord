@@ -10,7 +10,9 @@ import { stationQuery } from './clientApi';
 import { openStationApplication } from './http';
 import { acquireLocalStation } from './localServer';
 import { exportStationProfile } from './profileExport';
+import { roomClientCredential } from './roomClientCredentials';
 import { roomVault } from './roomVault';
+import { windowsSecretStorage } from './windowsSecretStorage';
 
 it.skipIf(process.platform !== 'win32')(
   'seals an opted-in room, rejoins only on its pinned radio and forgets it outside the exported database',
@@ -18,6 +20,7 @@ it.skipIf(process.platform !== 'win32')(
     const root = await mkdtemp(join(tmpdir(), 'meshcord-room-save-')),
       profile = join(root, 'field'),
       worker = join(root, 'worker.cjs');
+    vi.stubEnv('MESHCORD_CLIENT_HOME', join(root, 'client'));
     const fixture = await startMeshcoreRadio();
     let station: Awaited<ReturnType<typeof acquireLocalStation>> | undefined;
     const post = <T>(cmd: unknown) =>
@@ -92,6 +95,29 @@ it.skipIf(process.platform !== 'win32')(
       const count = fixture.commands.filter((code) => code === 26).length;
       await connect('again');
       expect(fixture.commands.filter((code) => code === 26)).toHaveLength(count);
+      const locked = {
+        ...windowsSecretStorage,
+        protect: () => Promise.reject(new Error('vault locked')),
+      };
+      await expect(
+        roomClientCredential(
+          'field',
+          profile,
+          radio_id,
+          peer_key,
+          { kind: 'migrate' },
+          undefined,
+          locked,
+        ),
+      ).rejects.toThrow('vault locked');
+      expect((await rooms()).hosts[0].remembered).toBe(true);
+      expect(
+        await roomClientCredential('field', profile, radio_id, peer_key, { kind: 'migrate' }),
+      ).toMatchObject({ saved: true });
+      expect((await rooms()).hosts[0].remembered).toBe(false);
+      expect(
+        await roomClientCredential('field', profile, radio_id, peer_key, { kind: 'status' }),
+      ).toEqual({ saved: true });
       await post({ kind: 'room.forget', radio_id, peer_key, command_id: 'forget' });
       await vi.waitFor(
         async () => {
@@ -107,12 +133,34 @@ it.skipIf(process.platform !== 'win32')(
       await connect('again-after-forget');
       expect((await rooms()).memberships).toEqual([]);
       expect(fixture.commands.filter((code) => code === 26)).toHaveLength(count);
+      expect(
+        await roomClientCredential('field', profile, radio_id, peer_key, { kind: 'saved' }),
+      ).toMatchObject({ saved: true, role: 'readwrite' });
+      const login = {
+        kind: 'remember' as const,
+        command_id: 'cli:user-login',
+        password: password.toString(),
+      };
+      expect(await roomClientCredential('field', profile, radio_id, peer_key, login)).toMatchObject(
+        { saved: true, role: 'readwrite' },
+      );
+      await expect(
+        roomClientCredential('field', profile, radio_id, peer_key, {
+          ...login,
+          password: 'different',
+        }),
+      ).rejects.toThrow('earlier login receipt');
+      expect((await rooms()).hosts[0].remembered).toBe(false);
+      expect(
+        await roomClientCredential('field', profile, radio_id, peer_key, { kind: 'forget' }),
+      ).toEqual({ saved: false });
       await station.close();
       station = undefined;
       expect((await readFile(join(profile, 'station.sqlite'))).includes(password)).toBe(false);
     } finally {
       await station?.close();
       await fixture.close();
+      vi.unstubAllEnvs();
       await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
     }
   },

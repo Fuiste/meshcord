@@ -24,6 +24,7 @@ export const RoomOperation = Schema.Struct({
       forgotten: Schema.optional(Schema.Boolean),
       remembered: Schema.optional(Schema.Boolean),
       role: Schema.optional(role),
+      verification: Schema.optional(Schema.String),
       conversation_id: Schema.optional(Schema.String),
     }),
   ),

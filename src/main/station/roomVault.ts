@@ -1,68 +1,30 @@
-import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { basename, join, win32 } from 'node:path';
+import { link, lstat, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { basename, join, toNamespacedPath } from 'node:path';
 
 import { StationFailure } from './failure';
-import { privateDirectory } from './localPermissions';
+import { type SecretStorage, windowsSecretStorage } from './windowsSecretStorage';
 
 const key = /^[a-f0-9]{64}$/;
-const script = [
-  "$ErrorActionPreference = 'Stop'",
-  'Add-Type -AssemblyName System.Security',
-  '$source = [Console]::OpenStandardInput()',
-  '$buffer = [IO.MemoryStream]::new()',
-  'try { $source.CopyTo($buffer); $inputBytes=$buffer.ToArray()',
-  '$entropy=[Text.Encoding]::UTF8.GetBytes($env:MESHCORD_ROOM_CONTEXT)',
-  '$scope=[Security.Cryptography.DataProtectionScope]::CurrentUser',
-  "if ($env:MESHCORD_ROOM_ACTION -eq 'seal') { $result=[Security.Cryptography.ProtectedData]::Protect($inputBytes,$entropy,$scope) }",
-  'else { $result=[Security.Cryptography.ProtectedData]::Unprotect($inputBytes,$entropy,$scope) }',
-  '$outputStream=[Console]::OpenStandardOutput(); $outputStream.Write($result,0,$result.Length); $outputStream.Flush()',
-  '} finally { if($inputBytes){[Array]::Clear($inputBytes,0,$inputBytes.Length)}; if($result){[Array]::Clear($result,0,$result.Length)}; $buffer.Dispose() }',
-].join('\n');
-export async function protectUserSecret(action: 'seal' | 'open', context: string, value: Buffer) {
-  const windows = process.env.SystemRoot;
-  if (process.platform !== 'win32' || !windows || !win32.isAbsolute(windows))
-    throw new StationFailure({
-      code: 'unsupported',
-      message: 'saved secrets require windows user encryption',
-    });
-  return new Promise<Buffer>((resolve, reject) => {
-    const fail = () => {
-      reject(
-        new StationFailure({
-          code: 'unavailable',
-          message: 'windows could not protect or recover the saved secret',
-        }),
-      );
-    };
-    const child = execFile(
-      win32.join(windows, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
-      ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
-      {
-        windowsHide: true,
-        timeout: 10000,
-        maxBuffer: 8192,
-        encoding: 'buffer',
-        env: { ...process.env, MESHCORD_ROOM_ACTION: action, MESHCORD_ROOM_CONTEXT: context },
-      },
-      (error, stdout) => {
-        if (error) fail();
-        else resolve(stdout);
-      },
-    );
-    child.stdin?.once('error', fail);
-    child.stdin?.end(value);
-  });
-}
-export function roomVault(profileDirectory: string) {
-  const root = join(profileDirectory, 'room-credentials');
+export function roomVault(
+  profileDirectory: string,
+  storage: SecretStorage = windowsSecretStorage,
+  owner: 'station' | 'client' = 'station',
+) {
+  const root = toNamespacedPath(join(profileDirectory, 'room-credentials'));
   function address(radio: string, host: string) {
     if (!key.test(radio) || !key.test(host))
       throw new StationFailure({ code: 'invalid_input', message: 'invalid room identity' });
     const name = radio + '-' + host + '.dpapi';
     const context = createHash('sha256')
-      .update(JSON.stringify(['meshcord-room-v1', basename(profileDirectory), radio, host]))
+      .update(
+        JSON.stringify([
+          owner === 'station' ? 'meshcord-room-v1' : 'meshcord-client-room-v1',
+          basename(profileDirectory),
+          radio,
+          host,
+        ]),
+      )
       .digest('hex');
     return { file: join(root, name), context };
   }
@@ -81,44 +43,71 @@ export function roomVault(profileDirectory: string) {
       .filter((s) => key.test(s))
       .sort();
   }
-  async function save(radio: string, host: string, password: Buffer) {
+  async function save(radio: string, host: string, password: Buffer, replace = true) {
     const { file, context } = address(radio, host);
-    const sealed = await protectUserSecret('seal', context, password);
+    if (password.length > 15 || password.includes(0))
+      throw new Error('room password must fit 15 utf-8 bytes');
+    const sealed = await storage.protect('seal', context, password);
     const temp = file + '.' + randomUUID() + '.tmp';
     try {
-      await privateDirectory(root, true);
-      await writeFile(temp, sealed, { flag: 'wx', mode: 0o600 });
-      await rename(temp, file);
+      await storage.privateDirectory(root, true, 'plain');
+      await writeFile(temp, sealed, { flag: 'wx', mode: 0o600, flush: true });
+      await storage.checkPrivateFile(temp, 'plain');
+      if (replace) await rename(temp, file);
+      else {
+        try {
+          await link(temp, file);
+        } catch (error) {
+          if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
+        }
+      }
     } finally {
       sealed.fill(0);
       await rm(temp, { force: true });
     }
   }
-  async function read(radio: string, host: string) {
+  async function sealedPassword(radio: string, host: string) {
     const { file, context } = address(radio, host);
-    await privateDirectory(root, false);
+    await storage.privateDirectory(root, false, 'plain');
     const info = await lstat(file);
     if (!info.isFile() || info.size < 1 || info.size > 8192)
       throw new Error('invalid saved room credential');
-    const sealed = await readFile(file);
+    await storage.checkPrivateFile(file, 'plain');
+    return { sealed: await readFile(file), context };
+  }
+  async function readVersioned(radio: string, host: string) {
+    const { sealed, context } = await sealedPassword(radio, host);
     try {
-      const password = await protectUserSecret('open', context, sealed);
+      const password = await storage.protect('open', context, sealed);
       if (password.length > 15 || password.includes(0)) {
         password.fill(0);
         throw new Error('invalid saved room password');
       }
-      return password;
+      return { password, version: createHash('sha256').update(sealed).digest('hex') };
     } finally {
       sealed.fill(0);
     }
   }
-  async function forget(radio: string, host: string) {
+  async function read(radio: string, host: string) {
+    return (await readVersioned(radio, host)).password;
+  }
+  async function forget(radio: string, host: string, expectedVersion?: string) {
     const { file } = address(radio, host);
     if ((await list(radio)).includes(host)) {
-      await privateDirectory(root, false);
+      if (expectedVersion !== undefined) {
+        const { sealed } = await sealedPassword(radio, host);
+        const version = createHash('sha256').update(sealed).digest('hex');
+        sealed.fill(0);
+        if (version !== expectedVersion)
+          throw new StationFailure({
+            code: 'conflict',
+            message: 'station credential changed during migration; it was kept',
+          });
+      }
+      await storage.privateDirectory(root, false);
       await rm(file, { force: true });
     }
   }
-  return { list, save, read, forget };
+  return { list, save, read, readVersioned, forget };
 }
 export type RoomVault = ReturnType<typeof roomVault>;

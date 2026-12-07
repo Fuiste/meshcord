@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { StationDesktopApi, StationDesktopSnapshot } from '../../shared/stationDesktop';
-import type { RoomDirectory, RoomOperation } from '../../shared/stationRoomDesktop';
+import type {
+  RoomClientAction,
+  RoomDirectory,
+  RoomOperation,
+} from '../../shared/stationRoomDesktop';
 import { radioChoices } from './radioChoices';
 import { describeFailure } from './StationWorkspace';
 
@@ -211,7 +215,46 @@ function RoomMembership({
   const [query, setQuery] = useState(0),
     [watching, setWatching] = useState(false);
   const password = useRef<HTMLInputElement>(null);
-  const [remember, setRemember] = useState(false);
+  const [storage, setStorage] = useState('once'),
+    [clientSaved, setClientSaved] = useState(false),
+    [credentialNotice, setCredentialNotice] = useState('');
+  useEffect(() => {
+    let current = true;
+    void api.roomClientCredential(profile, radio, host.peer_key, { kind: 'status' }).then(
+      (state) => {
+        if (current) setClientSaved(state.saved);
+      },
+      () => {
+        if (current)
+          setCredentialNotice('saved passwords are unavailable. enter a password to join once.');
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, profile, radio, host.peer_key]);
+  const clientAction = async (action: RoomClientAction) => {
+    setWorking(true);
+    setCredentialNotice('');
+    setFailure('');
+    try {
+      const state = await api.roomClientCredential(profile, radio, host.peer_key, action);
+      setClientSaved(state.saved);
+      if (state.operation_id) {
+        localStorage.setItem(key, state.operation_id);
+        setOperation(state.operation_id);
+      }
+      if (action.kind === 'remember' && !state.saved)
+        setCredentialNotice('login confirmed. the client could not save this password.');
+      if (action.kind === 'migrate')
+        setCredentialNotice('password verified on this client. unattended rejoin is off.');
+    } catch (cause) {
+      // catch-no-log-ok The operator can supply a one-time password when protected storage is locked.
+      setCredentialNotice(describeFailure(cause));
+    } finally {
+      setWorking(false);
+    }
+  };
   useEffect(() => {
     if (!operation) return;
     let active = true,
@@ -252,6 +295,10 @@ function RoomMembership({
       return;
     }
     if (password.current) password.current.value = '';
+    if (join && !mode && storage === 'client') {
+      await clientAction({ kind: 'remember', password: secret ?? '' });
+      return;
+    }
     setWorking(true);
     setFailure('');
     setResult(null);
@@ -268,7 +315,7 @@ function RoomMembership({
                   credential_mode:
                     mode === 'saved'
                       ? ('saved' as const)
-                      : remember
+                      : storage === 'station'
                         ? ('remember' as const)
                         : undefined,
                 }
@@ -315,15 +362,18 @@ function RoomMembership({
             />
           </label>
           <label>
-            <input
-              type="checkbox"
-              checked={remember}
+            password storage
+            <select
+              value={storage}
               disabled={locked}
-              onChange={(e) => {
-                setRemember(e.target.checked);
+              onChange={(event) => {
+                setStorage(event.target.value);
               }}
-            />{' '}
-            remember and rejoin on this computer
+            >
+              <option value="once">use once</option>
+              <option value="client">remember on this client</option>
+              <option value="station">save on station for unattended rejoin</option>
+            </select>
           </label>
           <p>use a guest password or leave blank if the host allows guest access.</p>
           <button disabled={locked} className="station-primary">
@@ -331,15 +381,41 @@ function RoomMembership({
           </button>
         </form>
       )}
-      {host.remembered && (
+      {clientSaved && (
         <div className="board-actions">
           {!role && (
+            <button disabled={locked} onClick={() => void clientAction({ kind: 'saved' })}>
+              join with client password
+            </button>
+          )}
+          <button
+            disabled={working || watching}
+            onClick={() => void clientAction({ kind: 'forget' })}
+          >
+            forget client password
+          </button>
+        </div>
+      )}
+      {credentialNotice && <p role="status">{credentialNotice}</p>}
+      {host.remembered && (
+        <div className="board-actions">
+          <span>
+            the station rejoins this room while the client is closed. moving the password here
+            disables unattended rejoin.
+          </span>
+          <button
+            disabled={working || watching}
+            onClick={() => void clientAction({ kind: 'migrate' })}
+          >
+            move station password to this client
+          </button>
+          {!role && (
             <button disabled={locked} onClick={() => void act(true, 'saved')}>
-              join with saved password
+              join with station password
             </button>
           )}
           <button disabled={working || watching} onClick={() => void act(false, 'forget')}>
-            forget saved password
+            forget station password
           </button>
         </div>
       )}

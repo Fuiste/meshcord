@@ -1,8 +1,8 @@
 import type { StatementSync } from 'node:sqlite';
 
 import type { StationCommand, StationFailureCode } from '../../shared/stationContract';
-import { isNodeObservation, projectNodeReceipt } from './nodeProjection';
 import { bluetoothLocator } from './bluetoothLocator';
+import { isNodeObservation, projectNodeReceipt } from './nodeProjection';
 import {
   type StationConversation,
   type StationDevice,
@@ -82,6 +82,12 @@ function payload(command: Control) {
         ...(command.credential_mode ? [command.credential_mode] : []),
       ]);
     case 'room.forget':
+      return JSON.stringify([
+        command.kind,
+        command.radio_id,
+        command.peer_key,
+        ...(command.expected_version ? [command.expected_version] : []),
+      ]);
     case 'room.leave':
       return JSON.stringify([command.kind, command.radio_id, command.peer_key]);
     case 'chat.open_direct':

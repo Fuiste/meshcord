@@ -137,6 +137,33 @@ it('shares one radio across independent cli runs, replays offline receives, and 
       expect(await query('/v1/operations/' + sent.operation_id)).toMatchObject({ state: 'heard' });
     });
     if (process.platform === 'win32') {
+      const room = (
+        await cli<{ hosts: { peer_key: string }[] }>('room', 'list', '--radio', radio_id)
+      ).hosts[0].peer_key;
+      const roomLogin = call([
+        'room',
+        'login',
+        room,
+        '--remember',
+        '--password-stdin',
+        '--radio',
+        radio_id,
+      ]);
+      roomLogin.child.stdin!.end('fixture-writer\r\n');
+      const roomOutput = await roomLogin;
+      expect(JSON.parse(roomOutput.stdout)).toMatchObject({ role: 'readwrite', saved: true });
+      expect(roomOutput.stdout + roomOutput.stderr).not.toContain('fixture-writer');
+      expect(
+        (await cli<{ hosts: { remembered?: boolean }[] }>('room', 'list', '--radio', radio_id))
+          .hosts[0].remembered,
+      ).toBe(false);
+      expect(await cli('room', 'login', room, '--saved', '--radio', radio_id)).toMatchObject({
+        role: 'readwrite',
+        saved: true,
+      });
+      expect(await cli('room', 'forget-local', room, '--radio', radio_id)).toEqual({
+        saved: false,
+      });
       const remember = call(['repeater', 'login', peer, '--remember', '--password-stdin']);
       remember.child.stdin!.end('fixture-writer\r\n');
       const { stdout, stderr } = await remember;

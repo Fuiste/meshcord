@@ -63,7 +63,9 @@ the host grants read-only, read-and-write or administrator access. **open room c
 
 the cli uses `room list`, `room login <host-key>`, `room leave <host-key>` and `room operation <operation-id>`. select the receiver with `--radio <radio-key>`. supply a password on standard input with `--password-stdin`. passwords do not enter the command journal.
 
-choose **remember and rejoin on this computer** to save a successful login under your windows account. after reconnecting the same radio, meshcord requests a fresh grant from that room. **forget saved password** removes the saved login. **leave** ends the active membership. the cli equivalents are `room login --remember`, `room login --saved` and `room forget`, each followed by the host key. [windows user data protection](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata)
+choose **use once** to join without saving a password. **remember on this client** saves a successful login under your windows account for both the desktop and the cli. use `room login <host-key> --remember --password-stdin` to save, `room login <host-key> --saved` to join again, or `room forget-local <host-key>` to remove the client copy. one-time login remains available when protected storage is locked. [windows user data protection](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata)
+
+choose **save on station for unattended rejoin** if the station should join the room when the client is closed. the cli equivalent adds `--unattended` to `--remember`. existing v2.1 station passwords keep that behavior on upgrade. **move station password to this client**, or `room migrate <host-key>`, verifies the protected client copy before disabling unattended rejoin. **leave room** ends the session and disables unattended rejoin. **forget station password**, or `room forget <host-key>`, disables unattended rejoin while keeping the current session open.
 
 ## use a board
 
