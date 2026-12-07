@@ -1,38 +1,18 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import { expect, it } from 'vitest';
 
+import { writeCapture } from './fixtures/profileCapture';
 import { exportStationProfile } from './profileExport';
 import { openStationStore } from './store';
 
 const radio = '01000000' + '00'.repeat(28),
   peer = '02000000' + '00'.repeat(28);
 function capture(dir: string, count: number, prefix: string) {
-  const source = 'ff'.repeat(32),
-    id = randomUUID(),
-    hash = createHash('sha256').update(source);
-  const db = new DatabaseSync(join(dir, 'imports', id + '.sqlite'));
-  try {
-    db.exec(
-      'CREATE TABLE capture(seq INTEGER PRIMARY KEY,kind,source_key,radio_id,record);CREATE TABLE manifest(json);BEGIN',
-    );
-    const insert = db.prepare(
-      'INSERT INTO capture(kind,source_key,radio_id,record) VALUES(?,?,?,?)',
-    );
-    const add = (
-      kind: string,
-      key: string,
-      receiver: string | null,
-      record: Record<string, unknown>,
-    ) => {
-      const body = JSON.stringify(record);
-      insert.run(kind, key, receiver, body);
-      hash.update(JSON.stringify([kind, key, receiver, body]));
-    };
+  return writeCapture(dir, 'ff'.repeat(32), (add) => {
     add('radio_evidence', radio, radio, { public_key: radio });
     add('contacts', '2', null, { node_id: 2, public_key: peer, adv_name: 'peer' });
     for (let i = 0; i < count; i++)
@@ -45,15 +25,7 @@ function capture(dir: string, count: number, prefix: string) {
         to_node: i % 2 === 0 ? 0 : 1,
         timestamp: 1700000000 + i,
       });
-    const digest = hash.digest('hex');
-    db.prepare('INSERT INTO manifest VALUES(?)').run(
-      JSON.stringify({ source_id: source, capture_id: id, digest }),
-    );
-    db.exec('COMMIT');
-    return { kind: 'profile.apply' as const, command_id: randomUUID(), capture_id: id, digest };
-  } finally {
-    db.close();
-  }
+  });
 }
 
 it.each(['resume', 'replace'] as const)(
@@ -61,7 +33,6 @@ it.each(['resume', 'replace'] as const)(
   async (mode) => {
     const dir = mkdtempSync(join(tmpdir(), 'meshcord-publish-'));
     const file = join(dir, 'station.sqlite');
-    mkdirSync(join(dir, 'imports'));
     let store = openStationStore(file);
     const probe = new DatabaseSync(file, { readOnly: true });
     try {

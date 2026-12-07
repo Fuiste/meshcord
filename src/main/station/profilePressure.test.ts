@@ -1,5 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -8,6 +7,7 @@ import { build } from 'esbuild';
 import { expect, it } from 'vitest';
 
 import { encodeData, envelopeText } from '../../shared/meshcordMedia/wire';
+import { writeCapture } from './fixtures/profileCapture';
 import { startStationStoreWorker } from './storeWorker';
 
 it('resumes an interrupted import while readers, live messages, a dm ack and a media packet share the worker', async () => {
@@ -15,23 +15,14 @@ it('resumes an interrupted import while readers, live messages, a dm ack and a m
   const database = join(directory, 'station.sqlite');
   const worker = join(directory, 'store.cjs');
   const radio = '11'.repeat(32),
-    peer = '22'.repeat(32),
-    capture = randomUUID();
+    peer = '22'.repeat(32);
   const count = 8192,
     source = '33'.repeat(32);
   let store: Awaited<ReturnType<typeof startStationStoreWorker>> | undefined;
   try {
-    await mkdir(join(directory, 'imports'));
-    const donor = new DatabaseSync(join(directory, 'imports', capture + '.sqlite'));
-    const hash = createHash('sha256').update(source);
-    let digest: string;
-    try {
-      donor.exec(
-        'CREATE TABLE capture(seq INTEGER PRIMARY KEY,kind,source_key,radio_id,record); CREATE TABLE manifest(json); BEGIN',
-      );
-      const insert = donor.prepare("INSERT INTO capture VALUES(?,'messages',?,?,?)");
+    const command = writeCapture(directory, source, (add) => {
       for (let i = 1; i <= count; i++) {
-        const record = JSON.stringify({
+        add('messages', String(i), radio, {
           payload: 'history ' + String(i),
           channel_idx: 4,
           channel_key: 'old',
@@ -39,23 +30,9 @@ it('resumes an interrupted import while readers, live messages, a dm ack and a m
           sender_id: 2,
           timestamp: i,
         });
-        insert.run(i, String(i), radio, record);
-        hash.update(JSON.stringify(['messages', String(i), radio, record]));
       }
-      digest = hash.digest('hex');
-      donor
-        .prepare('INSERT INTO manifest VALUES(?)')
-        .run(JSON.stringify({ source_id: source, capture_id: capture, digest }));
-      donor.exec('COMMIT');
-    } finally {
-      donor.close();
-    }
-    const command = {
-      kind: 'profile.apply' as const,
-      capture_id: capture,
-      command_id: randomUUID(),
-      digest,
-    };
+    });
+    const capture = command.capture_id;
     await build({
       entryPoints: [resolve('src/main/station/storeWorkerEntry.ts')],
       platform: 'node',

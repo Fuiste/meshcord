@@ -30,6 +30,8 @@ the default run completed five background media transfers. the software comparis
 
 ## december 7 import under live traffic
 
+run `node scripts/bench-station-import.mjs` from the repository root to reproduce the overlap benchmark in a temporary station profile.
+
 a synthetic donor supplied 100,000 messages across eight channels. two clients repeatedly paged history and archive metadata while a third submitted a numbered live frame, waited for its store-worker reply, then paused 12 ms. the number of frames varies with import duration. latency here includes worker admission and a durable write. [repeatable overlap regression](../../src/main/station/profilePressure.test.ts) · [publication and export regression](../../src/main/station/profilePublication.test.ts)
 
 | sqlite layout                        | numbered frames stored | live write p95 | longest live write |
