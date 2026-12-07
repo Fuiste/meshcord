@@ -20,6 +20,6 @@ start with [installation and upgrades](../install.md). one station manages each 
 
 [build and contribute](../../CONTRIBUTING.md) · [architecture](../../ARCHITECTURE.md) · [wire api](clients.md#wire-interface) · [package checks](windows-package.md) · [test evidence](verification.md)
 
-the [effect and platform roadmap](effect-roadmap.md) proposes the sequence for reliability fixes, shared clients, native platforms and remote access.
+the [effect and platform roadmap](effect-roadmap.md) covers windows reliability, the shared desktop and cli contract, and the boundaries a future port will use.
 
 the [product requirements](prd.md), [desktop studies](desktop.md) and [architecture design](architecture.md) preserve design history, including future work. the [1.x documentation archive](https://github.com/Fuiste/meshcord/tree/095e5dfae136dc7344304ea06ed01290b0d5e0f3/docs) covers the older app.
