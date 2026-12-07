@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { constants, createReadStream, createWriteStream } from 'node:fs';
+import { copyFile, mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -25,10 +25,17 @@ const old = join(scratch, 'v21');
 const current = resolve(process.argv[3] || 'release/station/win-unpacked/resources/station');
 const profile = 'upgrade';
 
-async function cli(runtime, ...args) {
+async function fileHash(path) {
+  const digest = createHash('sha256');
+  for await (const bytes of createReadStream(path)) digest.update(bytes);
+  return digest.digest('hex');
+}
+
+const cli = (runtime, ...args) => cliFor(profile, runtime, ...args);
+async function cliFor(targetProfile, runtime, ...args) {
   const { stdout } = await exec(
     join(runtime, 'node.exe'),
-    [join(runtime, 'meshcord.cjs'), ...args, '--profile', profile, '--json'],
+    [join(runtime, 'meshcord.cjs'), ...args, '--profile', targetProfile, '--json'],
     { env, windowsHide: true, timeout: 15000 },
   );
   return JSON.parse(stdout);
@@ -46,10 +53,10 @@ async function eventually(check, ms = 12000) {
   }
 }
 
-async function withStation(runtime, run) {
+async function withStation(runtime, run, targetProfile = profile) {
   const child = spawn(
     join(runtime, 'node.exe'),
-    [join(runtime, 'meshcord.cjs'), 'serve', '--profile', profile],
+    [join(runtime, 'meshcord.cjs'), 'serve', '--profile', targetProfile],
     { env, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] },
   );
   let diagnostic = '';
@@ -62,13 +69,13 @@ async function withStation(runtime, run) {
   });
   try {
     await Promise.race([
-      eventually(() => cli(runtime, 'station', 'status')),
+      eventually(() => cliFor(targetProfile, runtime, 'station', 'status')),
       exit.then(() => {
         throw new Error('station exited during startup: ' + diagnostic);
       }),
     ]);
     await run();
-    await cli(runtime, 'station', 'stop');
+    await cliFor(targetProfile, runtime, 'station', 'stop');
     await eventually(() => assert.notEqual(child.exitCode, null));
     assert.equal(await exit, 0, diagnostic);
   } finally {
@@ -84,9 +91,7 @@ try {
     if (!response.ok) throw Error('v2.1.0 asset download failed: ' + response.status);
     await pipeline(response.body, createWriteStream(zip, { flags: 'wx' }));
   }
-  const digest = createHash('sha256');
-  for await (const bytes of createReadStream(zip)) digest.update(bytes);
-  assert.equal(digest.digest('hex'), hash, 'published v2.1.0 portable cli checksum');
+  assert.equal(await fileHash(zip), hash, 'published v2.1.0 portable cli checksum');
   await mkdir(old);
   await exec('tar.exe', ['-xf', zip, '-C', old], { windowsHide: true, timeout: 90000 });
   const harness = join(scratch, 'fixture.cjs');
@@ -114,7 +119,8 @@ try {
     () => assert.fail('desktop attempted to launch another station'),
     () => join(profiles, profile),
   );
-  let thread, ids, cursor;
+  const backup = join(scratch, 'before-upgrade.sqlite');
+  let thread, ids, cursor, backupHash;
   try {
     await withStation(old, async () => {
       const { device_id } = await cli(old, 'radio', 'add-tcp', '127.0.0.1', String(radio.port));
@@ -153,6 +159,10 @@ try {
         1,
       );
       cursor = before.cursor;
+      const archive = await cli(old, 'profile', 'export', backup);
+      backupHash = await fileHash(backup);
+      assert.equal(backupHash, archive.sha256);
+      assert.equal((await stat(backup)).size, archive.bytes);
       console.log('v2.1 station accepted the current cli read command and desktop history client');
     });
     await withStation(current, async () => {
@@ -206,6 +216,48 @@ try {
         'current station preserved both message ids, the unread watermark and the v2.1 replay cursor; v2.1 cli read and wrote successfully',
       );
     });
+    const restored = 'rollback';
+    const rollbackDirectory = join(profiles, restored);
+    // Let the released station create its current-user-only Windows profile.
+    await withStation(
+      old,
+      async () => {
+        const empty = await cliFor(restored, old, 'station', 'status');
+        assert.deepEqual(empty.conversations, []);
+      },
+      restored,
+    );
+    assert.ok(
+      !(await readdir(rollbackDirectory)).some((name) =>
+        /^station\.sqlite-(wal|shm|journal)$/.test(name),
+      ),
+    );
+    await rename(
+      join(rollbackDirectory, 'station.sqlite'),
+      join(rollbackDirectory, 'empty.sqlite'),
+    );
+    assert.equal(await fileHash(backup), backupHash);
+    await copyFile(backup, join(rollbackDirectory, 'station.sqlite'), constants.COPYFILE_EXCL);
+    await withStation(
+      old,
+      async () => {
+        const state = await cliFor(restored, old, 'station', 'status');
+        const row = state.conversations.find(
+          (item) => item.conversation_id === thread.conversation_id,
+        );
+        assert.equal(row.radio_id, thread.radio_id);
+        assert.equal(row.unread_count, 1);
+        const page = await cliFor(restored, old, 'chat', 'history', thread.conversation_id);
+        assert.deepEqual(
+          page.messages.map((message) => message.message_id).sort(),
+          [...ids].sort(),
+        );
+        console.log(
+          'restored the verified pre-upgrade export with v2.1; both original message ids and the original read watermark matched',
+        );
+      },
+      restored,
+    );
   } finally {
     desktop.cancelWatch();
     await radio.close();
