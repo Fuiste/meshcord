@@ -31,6 +31,15 @@ const kinds = {
 const kindName = (key: string) =>
   Object.hasOwn(kinds, key) ? kinds[key as keyof typeof kinds] : key.replaceAll('_', ' ');
 
+function formatRecord(preview: string) {
+  try {
+    return JSON.stringify(JSON.parse(preview), null, 2);
+  } catch {
+    // catch-no-log-ok the original text remains readable for legacy archive formats.
+    return preview;
+  }
+}
+
 export function ProfileTransfer({ api, profile }: { api: StationDesktopApi; profile: string }) {
   const [preview, setPreview] = useState<ProfilePreview | null>(null),
     [receipt, setReceipt] = useState<ProfileImportResult | null>(null);
@@ -199,31 +208,34 @@ export function ProfileTransfer({ api, profile }: { api: StationDesktopApi; prof
         {archive && (
           <div className="profile-archive">
             {archive.rows.length === 0 && <p>no preserved records of this type</p>}
-            {archive.rows.map((row) => (
-              <details key={row.seq}>
-                <summary>
-                  {kindName(row.kind)} · {row.source_key} ·{' '}
-                  {row.radio_id?.slice(0, 12) ?? 'unresolved'}
-                </summary>
-                <pre>{row.preview}</pre>
-                {new TextEncoder().encode(row.preview).byteLength < row.bytes && (
-                  <button
-                    disabled={busy}
-                    onClick={() => {
-                      void perform(() =>
-                        api.saveArchiveRecord(
-                          profile,
-                          kind === 'conflicts' ? 'conflicts' : 'records',
-                          row.seq,
-                        ),
-                      );
-                    }}
-                  >
-                    save full record · {row.bytes.toLocaleString()} bytes
-                  </button>
-                )}
-              </details>
-            ))}
+            {archive.rows.map((row) => {
+              const truncated = new TextEncoder().encode(row.preview).byteLength < row.bytes;
+              return (
+                <details key={row.seq}>
+                  <summary>
+                    {kindName(row.kind)} · {row.source_key} ·{' '}
+                    {row.radio_id?.slice(0, 12) ?? 'unresolved'}
+                  </summary>
+                  <pre>{truncated ? row.preview + '…' : formatRecord(row.preview)}</pre>
+                  {truncated && (
+                    <button
+                      disabled={busy}
+                      onClick={() => {
+                        void perform(() =>
+                          api.saveArchiveRecord(
+                            profile,
+                            kind === 'conflicts' ? 'conflicts' : 'records',
+                            row.seq,
+                          ),
+                        );
+                      }}
+                    >
+                      save full record · {row.bytes.toLocaleString()} bytes
+                    </button>
+                  )}
+                </details>
+              );
+            })}
             {archive.next !== null && (
               <button
                 disabled={busy}
