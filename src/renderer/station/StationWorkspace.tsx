@@ -233,15 +233,15 @@ function StationSession({
           if (!mounted) return;
           const policy = notificationPolicy(profile);
           if (!reconnect && policy.enabled) {
-            const changes = notificationChanges(prior.conversations, fresh.conversations);
+            const notices = notificationChanges(prior.conversations, fresh.conversations, changes);
             const visible =
               document.hasFocus() &&
               document.querySelector('.station-chat')?.getClientRects().length
                 ? visibleConversation.current
                 : null;
             const tasks = [
-              ...changes.clear.map((id) => api.clearNotifications(profile, id)),
-              ...changes.notify
+              ...notices.clear.map((id) => api.clearNotifications(profile, id)),
+              ...notices.notify
                 .filter((row) => row.conversation_id !== visible)
                 .map((row) =>
                   api.notify(profile, row.conversation_id, row.last_message_id!, policy.contents),
