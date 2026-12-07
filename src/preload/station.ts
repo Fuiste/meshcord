@@ -41,6 +41,12 @@ contextBridge.exposeInMainWorld('station', {
     ipcRenderer.invoke('station:incident', profile, radio, id, before),
   repeaterRole: (profile, radio, peer) =>
     ipcRenderer.invoke('station:repeater-role', profile, radio, peer),
+  repeaterSavedRoles: (profile, radio, peer) =>
+    ipcRenderer.invoke('station:repeater-saved-roles', profile, radio, peer),
+  repeaterForgetPassword: (profile, radio, peer, role) =>
+    ipcRenderer.invoke('station:repeater-forget-password', profile, radio, peer, role),
+  repeaterCredentialLogin: (profile, radio, peer, options) =>
+    ipcRenderer.invoke('station:repeater-credential-login', profile, radio, peer, options),
   nodePaths: (profile, radio, peer) =>
     ipcRenderer.invoke('station:node-paths', profile, radio, peer),
   repeaterAction: (profile, command, password) =>

@@ -59,9 +59,41 @@ export const RepeaterOperation = Schema.Struct({
   message: Schema.NullOr(Schema.String),
 });
 export type RepeaterOperation = typeof RepeaterOperation.Type;
+export const RepeaterCredentialRole = Schema.Literals(['admin', 'guest']);
+export type RepeaterCredentialRole = typeof RepeaterCredentialRole.Type;
+export const RepeaterCredentialLogin = Schema.Union([
+  Schema.Struct({ mode: Schema.Literal('saved'), role: RepeaterCredentialRole }),
+  Schema.Struct({
+    mode: Schema.Literal('remember'),
+    password: Schema.NonEmptyString.check(Schema.isMaxLength(15)),
+  }),
+]);
+export type RepeaterCredentialLogin = typeof RepeaterCredentialLogin.Type;
+export interface RepeaterCredentialLoginResult {
+  operation_id: string;
+  role: 'admin' | 'readonly' | 'readwrite';
+  remembered?: boolean;
+}
 export interface RepeaterDesktopApi {
   nodePaths(profile: string, radio: string, peer: string): Promise<NodePaths>;
   repeaterAction(profile: string, cmd: RepeaterCommand, password?: string): Promise<void>;
   repeaterOperation(profile: string, id: string): Promise<RepeaterOperation>;
   repeaterRole(profile: string, radio: string, peer: string): Promise<string | null>;
+  repeaterSavedRoles(
+    profile: string,
+    radio: string,
+    peer: string,
+  ): Promise<readonly RepeaterCredentialRole[]>;
+  repeaterForgetPassword(
+    profile: string,
+    radio: string,
+    peer: string,
+    role: RepeaterCredentialRole,
+  ): Promise<void>;
+  repeaterCredentialLogin(
+    profile: string,
+    radio: string,
+    peer: string,
+    options: RepeaterCredentialLogin,
+  ): Promise<RepeaterCredentialLoginResult>;
 }

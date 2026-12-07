@@ -7,9 +7,20 @@ import {
   RepeaterOperation,
 } from '../../shared/stationRepeater';
 import { stationQuery } from './clientApi';
+import { loginWithRepeaterCredential } from './repeaterClientLogin';
+import { repeaterClientVault } from './repeaterClientVault';
 
 const key = /^[a-f0-9]{64}$/;
 export const desktopRepeaters = (profilePath: (profile: string) => string): RepeaterDesktopApi => ({
+  repeaterSavedRoles(profile, radio, peer) {
+    return repeaterClientVault(profile).roles(radio, peer);
+  },
+  repeaterForgetPassword(profile, radio, peer, role) {
+    return repeaterClientVault(profile).forget(radio, peer, role);
+  },
+  repeaterCredentialLogin(profile, radio, peer, options) {
+    return loginWithRepeaterCredential(profile, profilePath(profile), radio, peer, options);
+  },
   async nodePaths(profile, radio, peer) {
     if (!key.test(radio) || !key.test(peer)) throw new Error('invalid repeater identity');
     return Schema.decodeUnknownSync(NodePaths)(

@@ -15,7 +15,11 @@ import type { BoardSection } from '../../shared/stationBoardDesktop';
 import type { WindowSpan } from '../../shared/stationInstruments';
 import { ExportSelection } from '../../shared/stationInterchange';
 import { webLink } from '../../shared/stationLinks';
-import type { RepeaterCommand } from '../../shared/stationRepeater';
+import type {
+  RepeaterCommand,
+  RepeaterCredentialLogin,
+  RepeaterCredentialRole,
+} from '../../shared/stationRepeater';
 import type { RoomCommand } from '../../shared/stationRooms';
 import { contrastRatio } from '../../shared/wcagContrast';
 import { fetchLinkPreview } from '../fetchLinkPreview';
@@ -221,6 +225,27 @@ export function registerStationWindow() {
     guard(event);
     return client.repeaterRole(profile, radio, peer);
   });
+  ipcMain.handle(
+    'station:repeater-saved-roles',
+    (event, profile: string, radio: string, peer: string) => {
+      guard(event);
+      return client.repeaterSavedRoles(profile, radio, peer);
+    },
+  );
+  ipcMain.handle(
+    'station:repeater-forget-password',
+    (event, profile: string, radio: string, peer: string, role: RepeaterCredentialRole) => {
+      guard(event);
+      return client.repeaterForgetPassword(profile, radio, peer, role);
+    },
+  );
+  ipcMain.handle(
+    'station:repeater-credential-login',
+    (event, profile: string, radio: string, peer: string, options: RepeaterCredentialLogin) => {
+      guard(event);
+      return client.repeaterCredentialLogin(profile, radio, peer, options);
+    },
+  );
   ipcMain.handle('station:node-paths', (event, profile: string, radio: string, peer: string) => {
     guard(event);
     return client.nodePaths(profile, radio, peer);
