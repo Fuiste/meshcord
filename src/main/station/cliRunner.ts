@@ -21,6 +21,8 @@ import { exportMedia, publishFile } from './mediaCli';
 import { stationDirectory } from './profile';
 import { stageLegacyProfile } from './profileCapture';
 import { exportStationProfile } from './profileExport';
+import { downloadProfile, previewProfile } from './profileTransferClient';
+import { profileWorker } from './profileTransferFiles';
 import { loginWithRepeaterCredential } from './repeaterClientLogin';
 import { repeaterClientVault } from './repeaterClientVault';
 import { readRoomPassword } from './roomCli';
@@ -288,8 +290,34 @@ export async function runStationCli(
         body: '{}',
         signal: io.signal,
       });
-    if (plan.action === 'profile-preview') result = await stageLegacyProfile(plan.path, dir);
-    if (plan.action === 'profile-export') result = await exportStationProfile(dir, plan.path);
+    if (plan.action === 'profile-preview' || plan.action === 'profile-export') {
+      // Preserve the local offline file commands when no station is running.
+      const online = await snap().then(
+        (snapshot) => snapshot.capabilities?.includes('profile.stream.v1') === true,
+        (cause: unknown) => {
+          if (
+            cause instanceof Error &&
+            'code' in cause &&
+            (cause.code === 'ENOENT' || cause.code === 'ECONNREFUSED')
+          )
+            return false;
+          throw cause;
+        },
+      );
+      if (plan.action === 'profile-preview')
+        result = online
+          ? await previewProfile(
+              dir,
+              plan.path,
+              profileWorker(process.execPath, io.workerPath),
+              io.signal,
+            )
+          : await stageLegacyProfile(plan.path, dir);
+      else
+        result = online
+          ? await downloadProfile(dir, plan.path, io.signal)
+          : await exportStationProfile(dir, plan.path);
+    }
     if (plan.action === 'media-export')
       result = await exportMedia(dir, plan.id, plan.file, io.signal);
     if (plan.action === 'media-publish') {

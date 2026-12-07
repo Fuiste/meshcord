@@ -1,7 +1,5 @@
-import { execFile } from 'node:child_process';
 import { open, unlink } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
-import { promisify } from 'node:util';
 
 import { Schema } from 'effect';
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
@@ -11,6 +9,8 @@ import { archiveBytes, archiveIndex } from '../station/archiveClient';
 import { stationQuery } from '../station/clientApi';
 import { stationRuntime } from '../station/desktopClient';
 import { stationDirectory } from '../station/profile';
+import { downloadProfile, previewProfile } from '../station/profileTransferClient';
+import { profileWorker } from '../station/profileTransferFiles';
 
 const exportReport = Schema.Struct({
   bytes: Schema.Int,
@@ -29,25 +29,21 @@ async function transferFile(
   };
   window.once('closed', cancel);
   try {
-    const { stdout } = await promisify(execFile)(
-      node,
-      [entry, '--json', '--profile', profile, 'profile', action, path],
-      {
-        signal: controller.signal,
-        windowsHide: true,
-        timeout: 600000,
-        maxBuffer: 1024 * 1024,
-        encoding: 'utf8',
-      },
+    const directory = stationDirectory(profile);
+    const worker = profileWorker(node, entry);
+    const station = await stationQuery<{ capabilities?: string[] }>(
+      directory,
+      '/v1/snapshot?limit=1',
+      { signal: controller.signal },
     );
-    return JSON.parse(stdout) as unknown;
-  } catch (cause) {
-    // catch-no-log-ok surface only the transfer diagnostic in the initiating window
-    const diagnostic =
-      cause && typeof cause === 'object' && 'stderr' in cause && typeof cause.stderr === 'string'
-        ? cause.stderr.trim().split('\n').at(-1)
-        : null;
-    throw new Error(diagnostic?.slice(0, 500) || 'profile transfer did not complete', { cause });
+    if (!station.capabilities?.includes('profile.stream.v1')) {
+      return action === 'preview'
+        ? await worker('preview', path, directory, controller.signal)
+        : await worker('export', directory, path, controller.signal);
+    }
+    return action === 'preview'
+      ? await previewProfile(directory, path, worker, controller.signal)
+      : await downloadProfile(directory, path, controller.signal);
   } finally {
     window.off('closed', cancel);
   }
@@ -150,7 +146,9 @@ export function registerStationTransfers(guard: (event: IpcMainInvokeEvent) => v
         });
         if (choice.canceled || !choice.filePath) return;
         const controller = new AbortController();
-        const cancel = () => controller.abort();
+        const cancel = () => {
+          controller.abort();
+        };
         window.once('closed', cancel);
         try {
           const output = await open(choice.filePath, 'wx', 0o600);

@@ -174,6 +174,7 @@ export interface Route {
   input?: Schema.Constraint;
   authorization?: 'stationToken';
   events?: boolean;
+  binary?: 'upload' | 'download';
 }
 const get = (path: string, response: WireName, query: readonly string[] = []): Route => ({
   method: 'get',
@@ -191,6 +192,8 @@ const post = (path: string, body: WireName, response: WireName, accepted?: WireN
 });
 /** A leading ! marks mandatory query input. Literal siblings precede parameterized paths. */
 export const stationRoutes: readonly Route[] = [
+  { ...get('profile/export', 'Empty'), binary: 'download' },
+  { ...post('profile/captures/{capture}', 'Empty', 'Ready'), binary: 'upload' },
   get('identity-backups', 'IdentityArchives'),
   get('devices/{device_id}/identity', 'DeviceIdentity'),
   get('openapi.json', 'OpenApi'),

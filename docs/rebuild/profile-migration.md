@@ -6,6 +6,8 @@ on windows, type `%APPDATA%` into file explorer’s address bar. look in the old
 
 ## terminal
 
+with a running station, the client reads the donor in an isolated process and uploads a capture over the authenticated local connection. exporting streams a consistent sqlite snapshot to the filename you choose. the client verifies the byte count and sha256 before publishing the file. transfers support up to 4 gib. a canceled download leaves an existing destination intact.
+
 start the station in one terminal.
 
 ```powershell
@@ -31,7 +33,7 @@ for a large board cache, run `meshcord profile archive --kind board_cache --inde
 
 preview reads committed sqlite data, including its write-ahead log, and the supported board, draft and preference keys in chromium local storage. it opens working copies in a private staging folder. changes during a copy or an outstanding rollback journal require a new preview after the donor closes. inspect `counts`, `scopes` and `warnings` before applying. the server accepts only the capture id and digest. file paths stay on the client machine hosting the selected station.
 
-apply verifies the digest in the same transaction that records the import. repeating a command or a capture returns its receipt. a new preview from the same donor directory adds new records, counts identical ones, and archives conflicting revisions. the original archive row remains accessible. the path identifies the source, so moving the donor creates a separate source. archive pages use the returned `next` with `--after`.
+apply copies a capture in restartable batches, verifies the staged digest and publishes the archive, history and receipt in one station transaction. after a station restart, run apply again with the same capture and digest. repeating a command or a capture returns its receipt. a new preview from the same donor directory adds new records, counts identical ones, and archives conflicting revisions. the original archive row remains accessible. the path identifies the source, so moving the donor creates a separate source. archive pages use the returned `next` with `--after`.
 
 | data                    | where it goes                                                                                                                                                                                                                                               |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

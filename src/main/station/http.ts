@@ -9,9 +9,9 @@ import {
   type StationFailureCode,
 } from '../../shared/stationContract';
 import { repeaterReceiptEndpoint } from '../../shared/stationNodeEndpoints';
-import { archiveQuery } from './archiveApi';
 import { RoomCredential } from '../../shared/stationRooms';
 import { WifiRevealRequest } from '../../shared/stationWifi';
+import { archiveQuery } from './archiveApi';
 import { boardQuery } from './boardApi';
 import { commandHttpStatus } from './commandReplies';
 import { contactQuery } from './contactHttp';
@@ -22,6 +22,8 @@ import { mediaQuery } from './mediaApi';
 import { monitorQuery } from './monitorApi';
 import { nodeQuery } from './nodeApi';
 import { stationOpenApi } from './openApi';
+import { profileWorker } from './profileTransferFiles';
+import { profileTransfers } from './profileTransferHttp';
 import { lookupRoute } from './routeCatalog';
 import { Station } from './service';
 import type { StationEvent } from './storeTypes';
@@ -155,7 +157,11 @@ const events = Effect.fn('Station.events')(function* (
   }
 }, Effect.scoped);
 
-const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res: ServerResponse) {
+const dispatch = Effect.fn('Station.http')(function* (
+  req: IncomingMessage,
+  res: ServerResponse,
+  transfer: ReturnType<typeof profileTransfers>,
+) {
   const url = yield* Effect.try({
     try: () => new URL(req.url ?? '/', 'http://localhost'),
     catch: () => bad('invalid url'),
@@ -165,6 +171,10 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
   const endpoint = lookupRoute(req.method, path);
   if (!endpoint)
     return yield* new StationFailure({ code: 'not_found', message: 'unknown station route' });
+  if (endpoint.binary) {
+    yield* stationIO((signal) => transfer(req, res, url, signal));
+    return;
+  }
   if (endpoint.response === 'OpenApi') {
     if (url.search) return yield* bad('openapi takes no parameters');
     json(res, 200, stationOpenApi());
@@ -238,6 +248,10 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     return;
   }
   if (path === '/v1/events') return yield* events(req, res, url);
+  if (endpoint.response === 'ArchiveIndex' || endpoint.response === 'ArchiveChunk') {
+    json(res, 200, yield* archiveQuery(url));
+    return;
+  }
   if (path.startsWith('/v1/nodes/')) {
     json(res, 200, yield* nodeQuery(url));
     return;
@@ -251,10 +265,6 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     return;
   }
   if (path === '/v1/boards' || path.startsWith('/v1/boards/')) {
-  if (endpoint.response === 'ArchiveIndex' || endpoint.response === 'ArchiveChunk') {
-    json(res, 200, yield* archiveQuery(url));
-    return;
-  }
     json(res, 200, yield* boardQuery(url));
     return;
   }
@@ -485,6 +495,7 @@ export async function openStationApplication(
     await runtime.dispose();
     throw cause;
   }
+  const transfer = profileTransfers(profileDirectory, profileWorker(process.execPath, workerPath));
   const handler: RequestListener = (req, res) => {
     const abort = new AbortController();
     const cancel = () => {
@@ -512,7 +523,7 @@ export async function openStationApplication(
                 more_outstanding: outstanding.length > 200,
               });
             })
-          : dispatch(req, res)
+          : dispatch(req, res, transfer)
         ).pipe(
           Effect.catch((error) =>
             Effect.sync(() => {

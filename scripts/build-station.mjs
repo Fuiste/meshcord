@@ -9,6 +9,7 @@ const { metafile } = await build({
   entryPoints: {
     meshcord: 'src/main/station/cli.ts',
     'station-store-worker': 'src/main/station/storeWorkerEntry.ts',
+    'station-profile-worker': 'src/main/station/profileTransferWorker.ts',
   },
   platform: 'node',
   target: 'node24',

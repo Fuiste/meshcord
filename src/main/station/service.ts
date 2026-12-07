@@ -68,7 +68,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
       ...(yield* conversations(options)),
       ...(yield* inventory()),
       api_version: STATION_API_VERSION,
-      capabilities: ['bluetooth.discovery.v1'],
+      capabilities: ['profile.stream.v1', 'command.receipt.v1', 'bluetooth.discovery.v1'],
     };
   });
   const command = Effect.fn('Station.command')(function* (

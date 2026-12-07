@@ -170,7 +170,8 @@ export async function acquireLocalStation(
         handshakeTimeout: 5000,
         maxHeaderSize: 8 * 1024,
         headersTimeout: 10000,
-        requestTimeout: 30000,
+        // Large, authenticated captures can take several minutes to upload.
+        requestTimeout: 10 * 60_000,
       },
       (request, response) => {
         const presented = Buffer.from(request.headers.authorization ?? '');
@@ -187,6 +188,15 @@ export async function acquireLocalStation(
             }),
           );
           return;
+        }
+        if (request.method === 'POST' && !request.url?.startsWith('/v1/profile/captures/')) {
+          const deadline = setTimeout(() => request.destroy(), 30_000);
+          deadline.unref();
+          const received = () => {
+            clearTimeout(deadline);
+          };
+          request.once('end', received);
+          request.once('close', received);
         }
         app!.handler(request, response);
       },
