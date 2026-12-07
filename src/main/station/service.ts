@@ -5,11 +5,11 @@ import { Context, Effect, Layer, PubSub } from 'effect';
 
 import { STATION_API_VERSION, type StationCommand } from '../../shared/stationContract';
 import { makeBoards } from './boardService';
+import { resolveBluetoothHandle, StationBluetooth } from './bluetoothProvider';
 import { asFailure, StationFailure, stationIO } from './failure';
 import { makeHostCredentials } from './hostCredentials';
 import { makeIdentities } from './identityService';
 import { makeMediaCommands } from './mediaService';
-import { pairBluetooth, scanBluetooth } from './meshcoreBluetooth';
 import { validateMeshcoreTcpTarget } from './meshcoreLink';
 import { listMeshcoreSerialPorts } from './meshcoreSerial';
 import { makeOutbox } from './outbox';
@@ -34,6 +34,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
     PubSub.publishUnsafe(wake, undefined);
   };
   const radios = yield* makeRadioRegistry(store, changed, profileDirectory);
+  const bluetoothProvider = yield* StationBluetooth;
   const submit = makeOutbox(store, radios, changed);
   const media = makeMediaCommands(store, radios, submit, changed);
   const board = yield* makeBoards(store, radios, changed);
@@ -67,6 +68,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
       ...(yield* conversations(options)),
       ...(yield* inventory()),
       api_version: STATION_API_VERSION,
+      capabilities: ['bluetooth.discovery.v1'],
     };
   });
   const command = Effect.fn('Station.command')(function* (
@@ -149,10 +151,16 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
         return yield* submit(request);
       case 'radio.add_serial':
       case 'radio.add_ble':
+      case 'radio.add_bluetooth':
       case 'radio.add_tcp':
       case 'chat.open_direct':
       case 'chat.mute':
       case 'chat.read': {
+        if (request.kind === 'radio.add_bluetooth')
+          yield* Effect.try({
+            try: () => resolveBluetoothHandle(bluetoothProvider, request.endpoint),
+            catch: asFailure,
+          });
         if (request.kind === 'radio.add_tcp')
           yield* Effect.try({
             try: () => {
@@ -170,6 +178,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
         return entry.result;
       }
       case 'radio.pair_ble':
+      case 'radio.pair_bluetooth':
       case 'radio.connect':
       case 'contacts.refresh':
       case 'contacts.save_advert':
@@ -183,8 +192,18 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
           });
         }
         const execute = Effect.gen(function* () {
-          if (request.kind === 'radio.pair_ble')
-            return yield* stationIO((signal) => pairBluetooth(request.address, signal));
+          if (request.kind === 'radio.pair_ble' || request.kind === 'radio.pair_bluetooth') {
+            const endpoint =
+              request.kind === 'radio.pair_ble'
+                ? { provider: 'windows', handle: request.address }
+                : request.endpoint;
+            yield* stationIO((signal) =>
+              bluetoothProvider.pair(resolveBluetoothHandle(bluetoothProvider, endpoint), signal),
+            );
+            return request.kind === 'radio.pair_ble'
+              ? { address: request.address, paired: true }
+              : { endpoint, paired: true };
+          }
           if (request.kind === 'contacts.refresh') return yield* radios.refresh(request.radio_id);
           if (request.kind === 'contacts.save_advert') {
             const raw = yield* stationIO(() =>
@@ -238,8 +257,13 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
       direct_confidentiality: 'unencrypted' as const,
     };
   });
+  const bluetoothDiscovery = () => stationIO((signal) => bluetoothProvider.scan(signal));
   const bluetooth = Effect.fn('Station.bluetooth')(function* () {
-    return yield* stationIO((signal) => scanBluetooth(signal));
+    if (bluetoothProvider.id !== 'windows') return { devices: [] };
+    const { devices } = yield* bluetoothDiscovery();
+    return {
+      devices: devices.map(({ endpoint, ...device }) => ({ ...device, address: endpoint.handle })),
+    };
   });
   return {
     store,
@@ -252,6 +276,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
     serialPorts,
     mediaRoute,
     bluetooth,
+    bluetoothDiscovery,
     repeaters,
     identities,
     inspectIdentity: radios.inspectIdentity,

@@ -1,5 +1,5 @@
 import type { MediaDesktopApi } from './meshcordMedia/station';
-import type { BluetoothScan } from './stationBluetooth';
+import type { BluetoothChoices } from './stationBluetooth';
 import type { BoardDesktopApi } from './stationBoardDesktop';
 import type {
   StationConversationRow,
@@ -69,7 +69,7 @@ export interface StationDesktopApi
     device: string,
   ): Promise<{ radio_id: string; device_id: string }>;
   revealWifi(profile: string, radio: string): Promise<string>;
-  bluetooth(profile: string): Promise<BluetoothScan>;
+  bluetooth(profile: string): Promise<BluetoothChoices>;
   radioSettings(profile: string, radio: string): Promise<RadioSettings>;
   deviceSetting(profile: string, radio: string, key: string): Promise<DeviceValue>;
   contacts(profile: string, radio: string, query: StationContactQuery): Promise<StationContactPage>;

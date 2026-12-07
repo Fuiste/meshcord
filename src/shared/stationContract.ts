@@ -1,7 +1,7 @@
 import { Option, Schema } from 'effect';
 
 import { MediaFetch, MediaPublish } from './meshcordMedia/station';
-import { BluetoothAddress } from './stationBluetooth';
+import { BluetoothAddress, BluetoothEndpoint } from './stationBluetooth';
 import { BoardCommand } from './stationBoards';
 import { ChannelScope } from './stationChannelScope';
 import { DirectoryCommand } from './stationDirectory';
@@ -48,6 +48,16 @@ export const StationCommand = Schema.Union([
   MediaFetch,
   Schema.Struct({ ...common, kind: Schema.Literal('radio.add_ble'), address: BluetoothAddress }),
   Schema.Struct({ ...common, kind: Schema.Literal('radio.pair_ble'), address: BluetoothAddress }),
+  Schema.Struct({
+    ...common,
+    kind: Schema.Literal('radio.add_bluetooth'),
+    endpoint: BluetoothEndpoint,
+  }),
+  Schema.Struct({
+    ...common,
+    kind: Schema.Literal('radio.pair_bluetooth'),
+    endpoint: BluetoothEndpoint,
+  }),
   RoomCommand,
   SettingsCommand,
   RepeaterCommand,

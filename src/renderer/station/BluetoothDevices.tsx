@@ -1,31 +1,45 @@
 import { useState } from 'react';
 
-import type { BluetoothScan } from '../../shared/stationBluetooth';
+import type { BluetoothChoices } from '../../shared/stationBluetooth';
 import { describeFailure, type RunCommand } from './StationWorkspace';
+
+type Device = BluetoothChoices['devices'][number];
+const keyOf = (device: Device) =>
+  'endpoint' in device
+    ? JSON.stringify([device.endpoint.provider, device.endpoint.handle])
+    : device.address;
+const selectDevice = (device: Device, pair: boolean) =>
+  'endpoint' in device
+    ? {
+        kind: pair ? ('radio.pair_bluetooth' as const) : ('radio.add_bluetooth' as const),
+        endpoint: device.endpoint,
+      }
+    : {
+        kind: pair ? ('radio.pair_ble' as const) : ('radio.add_ble' as const),
+        address: device.address,
+      };
 
 export function BluetoothDevices({
   discover,
   run,
   disabled,
 }: {
-  discover: () => Promise<BluetoothScan>;
+  discover: () => Promise<BluetoothChoices>;
   run: RunCommand;
   disabled: boolean;
 }) {
-  const [scan, setScan] = useState<BluetoothScan | null>(null);
-  const [address, setAddress] = useState('');
+  const [scan, setScan] = useState<BluetoothChoices | null>(null);
+  const [key, setKey] = useState('');
   const [scanning, setScanning] = useState(false);
   const [failure, setFailure] = useState('');
-  const selected = scan?.devices.find((device) => device.address === address);
+  const selected = scan?.devices.find((device) => keyOf(device) === key);
   const search = async () => {
     setScanning(true);
     setFailure('');
     try {
       const result = await discover();
       setScan(result);
-      setAddress((value) =>
-        result.devices.some((device) => device.address === value) ? value : '',
-      );
+      setKey((value) => (result.devices.some((device) => keyOf(device) === value) ? value : ''));
     } catch (cause) {
       // catch-no-log-ok show scanner and permission errors next to the bluetooth selector
       setFailure(describeFailure(cause));
@@ -52,15 +66,16 @@ export function BluetoothDevices({
             bluetooth companion
             <select
               disabled={disabled || scanning}
-              value={address}
+              value={key}
               onChange={(event) => {
-                setAddress(event.target.value);
+                setKey(event.target.value);
               }}
             >
               <option value="">choose a companion</option>
               {scan.devices.map((device) => (
-                <option value={device.address} key={device.address}>
-                  {device.name || 'unnamed companion'} · {device.address} ·{' '}
+                <option value={keyOf(device)} key={keyOf(device)}>
+                  {device.name || 'unnamed companion'} ·{' '}
+                  {'endpoint' in device ? device.endpoint.handle : device.address} ·{' '}
                   {device.paired ? 'paired' : 'unpaired'}
                   {device.nearby ? ' · nearby' : ''}
                 </option>
@@ -72,19 +87,17 @@ export function BluetoothDevices({
               className="station-primary"
               disabled={scanning || disabled}
               onClick={async () => {
-                if (await run({ kind: 'radio.pair_ble', address: selected.address }))
-                  await search();
+                if (await run(selectDevice(selected, true))) await search();
               }}
             >
-              pair with windows
+              pair companion
             </button>
           ) : (
             <button
               className="station-primary"
               disabled={scanning || disabled || !selected}
               onClick={async () => {
-                if (selected && (await run({ kind: 'radio.add_ble', address: selected.address })))
-                  setAddress('');
+                if (selected && (await run(selectDevice(selected, false)))) setKey('');
               }}
             >
               add bluetooth companion

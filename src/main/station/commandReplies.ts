@@ -1,5 +1,6 @@
 import { Schema } from 'effect';
 
+import { BluetoothEndpoint } from '../../shared/stationBluetooth';
 import { BoardActivity, BoardHosts } from '../../shared/stationBoardWire';
 import { StationConversationRow, StationSnapshot } from '../../shared/stationChatWire';
 import type { StationCommand } from '../../shared/stationContract';
@@ -20,6 +21,7 @@ export const commandReplySchemas = {
   RegisteredDevice: StationSnapshot.fields.devices.value,
   Connected: Schema.Struct({ radio_id: id, connected: Schema.Boolean }),
   Paired: Schema.Struct({ address: id, paired: Schema.Literal(true) }),
+  PairedEndpoint: Schema.Struct({ endpoint: BluetoothEndpoint, paired: Schema.Literal(true) }),
   RefreshedContacts: Schema.Struct({ radio_id: id, count: Schema.Int }),
   SavedContact: Schema.Struct({ radio_id: id, peer_key: id, saved: Schema.Literal(true) }),
   SavedIdentity: Schema.Struct({ radio_id: id, saved: Schema.Literal(true) }),
@@ -70,6 +72,8 @@ export const commandReplies = {
   'radio.add_tcp': 'RegisteredDevice',
   'radio.add_serial': 'RegisteredDevice',
   'radio.pair_ble': 'Paired',
+  'radio.add_bluetooth': 'RegisteredDevice',
+  'radio.pair_bluetooth': 'PairedEndpoint',
   'radio.connect': 'Connected',
   'radio.disconnect': 'Connected',
   'radio.configure': 'ConfiguredRadio',

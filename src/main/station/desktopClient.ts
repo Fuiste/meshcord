@@ -6,7 +6,7 @@ import { Schema } from 'effect';
 import { app } from 'electron';
 
 import { MediaContent, MediaPage, MediaRoute } from '../../shared/meshcordMedia/station';
-import { BluetoothScan } from '../../shared/stationBluetooth';
+import { BluetoothDiscovery, BluetoothScan } from '../../shared/stationBluetooth';
 import { StationContactPage, StationContactQuery } from '../../shared/stationContacts';
 import { decodeStationCommand } from '../../shared/stationContract';
 import {
@@ -212,6 +212,14 @@ export function createDesktopClient(
       }
     },
     async bluetooth(profile: string) {
+      try {
+        return Schema.decodeUnknownSync(BluetoothDiscovery)(
+          await stationQuery(profilePath(profile), '/v1/bluetooth/discovery'),
+        );
+      } catch (cause) {
+        // Older v1 stations expose only the Windows address-based discovery route.
+        if (!(cause instanceof StationRemoteError && cause.code === 'not_found')) throw cause;
+      }
       return Schema.decodeUnknownSync(BluetoothScan)(
         await stationQuery(profilePath(profile), '/v1/bluetooth'),
       );

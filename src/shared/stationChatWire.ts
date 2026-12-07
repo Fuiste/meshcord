@@ -63,6 +63,7 @@ export const StationSnapshot = Schema.Struct({
   incident_revision: Schema.optional(Schema.Int),
   node_revision: Schema.optional(Schema.Int),
   api_version: Schema.Literal(1),
+  capabilities: Schema.optional(Schema.Array(Schema.String)),
   cursor: Schema.String,
   conversations: Schema.Array(StationConversationRow),
   unread_groups: Schema.optional(
@@ -81,6 +82,7 @@ export const StationSnapshot = Schema.Struct({
 export type StationSnapshot = typeof StationSnapshot.Type;
 export const StationNegotiation = Schema.Struct({
   api_version: StationSnapshot.fields.api_version,
+  capabilities: StationSnapshot.fields.capabilities,
   cursor: StationSnapshot.fields.cursor,
   radios: Schema.Array(Schema.Struct({ radio_id: radio.fields.radio_id })),
 });

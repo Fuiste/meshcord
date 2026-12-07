@@ -2,11 +2,12 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { Effect, Exit, Scope, Semaphore } from 'effect';
 
+import { storedBluetoothEndpoint } from './bluetoothLocator';
+import { resolveBluetoothHandle, StationBluetooth } from './bluetoothProvider';
 import { scopeRecovery } from './channelScope';
 import { asFailure, StationFailure, stationIO } from './failure';
 import { startInstrument } from './instrumentCollector';
 import { authenticatedMediaFetch, makeMediaReceiver } from './mediaService';
-import { openMeshcoreBluetooth } from './meshcoreBluetooth';
 import { openMeshcoreSerial } from './meshcoreSerial';
 import type { MeshcoreHandlers } from './meshcoreSession';
 import {
@@ -44,10 +45,14 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
   const acquireClaims = radioClaims(profileDirectory);
   const admission = yield* Semaphore.make(1);
   const live = new Map<string, ConnectedRadio>();
+  const bluetooth = yield* StationBluetooth;
 
   function companion(device: StationDevice, handlers: MeshcoreHandlers) {
     return device.transport === 'ble'
-      ? openMeshcoreBluetooth(device, handlers)
+      ? Effect.try({
+          try: () => resolveBluetoothHandle(bluetooth, storedBluetoothEndpoint(device.address)),
+          catch: asFailure,
+        }).pipe(Effect.flatMap((handle) => bluetooth.open(handle, handlers)))
       : device.transport === 'serial'
         ? openMeshcoreSerial(device, handlers)
         : openMeshcoreTcp(device, handlers);

@@ -33,6 +33,8 @@ release the serial port in the previous client. use `meshcord radio ports --prof
 
 ## connect over bluetooth on windows x64
 
+scripts can use `radio bluetooth --handles` to discover a provider and its opaque device handle. pass them unchanged to `radio pair-ble <handle> --provider <provider>` or `radio add-ble <handle> --provider <provider>`. the station advertises this interface as `bluetooth.discovery.v1`. windows address registrations continue to resolve to the same saved device.
+
 run `radio bluetooth` to scan for nearby meshcore or nordic uart advertisements and list bluetooth low energy devices already paired in windows. check the name and address on the companion. if it is unpaired, use `radio pair-ble <address>` and finish the windows pairing prompt. use `radio add-ble <address>`, then `radio connect <device-id>` with the id returned by registration. the station verifies the meshcore identity and pins its full public key to the registered endpoint. you can also initiate pairing in windows bluetooth settings.
 
 the station owns the gatt connection while desktop and cli clients come and go. pairing and scanning are explicit actions. reconnecting uses the saved endpoint. a dropped connection during a send produces an unknown outcome until evidence arrives. compatibility with a particular companion, firmware and windows adapter needs a physical exchange. [meshcore companion protocol](https://github.com/meshcore-dev/MeshCore/wiki/Companion-Radio-Protocol) · [windows gatt client](https://learn.microsoft.com/en-us/windows/apps/develop/devices-sensors/gatt-client)

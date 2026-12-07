@@ -8,7 +8,7 @@ import {
 } from '../../shared/meshcordMedia/station';
 import { ActivityPage, StopReceipt } from '../../shared/stationActivity';
 import { ArchiveChunk, ArchiveIndex, ArchivePage } from '../../shared/stationArchiveWire';
-import { BluetoothScan } from '../../shared/stationBluetooth';
+import { BluetoothDiscovery, BluetoothScan } from '../../shared/stationBluetooth';
 import { BoardActivity, BoardCachedPage, BoardHosts } from '../../shared/stationBoardWire';
 import {
   StationHistory,
@@ -99,6 +99,7 @@ export const wireSchemas = {
   BoardHosts,
 
   BluetoothScan,
+  BluetoothDiscovery,
   SerialPorts: StationSerialPorts,
   RadioSettings,
   DeviceValue,
@@ -194,6 +195,7 @@ export const stationRoutes: readonly Route[] = [
   get('radios', 'Inventory'),
   get('serial-ports', 'SerialPorts'),
   get('bluetooth', 'BluetoothScan'),
+  get('bluetooth/discovery', 'BluetoothDiscovery'),
   post('commands', 'Command', 'CommandResult', 'ChatOperation'),
   get('commands/{id}/receipt', 'CommandReceipt'),
   post('stop', 'Empty', 'StopReceipt'),

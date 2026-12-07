@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { Effect } from 'effect';
 
+import { bluetoothLocator, storedBluetoothEndpoint } from './bluetoothLocator';
 import { StationFailure, stationIO } from './failure';
 import { privateDirectory } from './localPermissions';
 import type { StationDevice } from './storeTypes';
@@ -14,7 +15,7 @@ function endpoint(device: StationDevice) {
     case 'serial':
       return ['serial', process.platform === 'win32' ? device.path.toUpperCase() : device.path];
     case 'ble':
-      return ['ble', device.address.toLowerCase()];
+      return ['ble', bluetoothLocator(storedBluetoothEndpoint(device.address))];
     default:
       return ['tcp', device.host.toLowerCase(), device.port];
   }

@@ -1,6 +1,8 @@
 import { parseArgs } from 'node:util';
 
 import type { reportDraft } from '../../shared/mecp/reportDraft';
+import { Schema } from 'effect';
+import { BluetoothEndpoint } from '../../shared/stationBluetooth';
 import { isChannelScope } from '../../shared/stationChannelScope';
 import type { StationCommand } from '../../shared/stationContract';
 import { boardUsage, planBoard } from './boardCli';
@@ -17,6 +19,8 @@ import { planSchedule, type ScheduleFilePlan, scheduleUsage } from './scheduleCl
 import { type KeyFilePlan, planSettings, settingsUsage } from './settingsCli';
 
 const options = {
+  handles: { type: 'boolean' },
+  provider: { type: 'string' },
   index: { type: 'boolean' },
   remember: { type: 'boolean' },
   saved: { type: 'boolean' },
@@ -105,7 +109,9 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord serve                              start the station in this terminal
   meshcord station status                     inspect the current station
   meshcord radio add-tcp <host> <port>         register a tcp companion
-  meshcord radio bluetooth                    scan for nearby or paired bluetooth devices
+  meshcord radio bluetooth [--handles]        scan for devices or provider-specific handles
+  meshcord radio add-ble <handle> --provider <provider>   register a discovered endpoint
+  meshcord radio pair-ble <handle> --provider <provider>  pair a discovered endpoint
   meshcord radio pair-ble <address>            request Windows pairing for one device
   meshcord radio add-ble <address>             register a bluetooth companion
   meshcord station diagnostics                inspect the station process and database counts
@@ -373,8 +379,9 @@ export function planCli(args: string[], newId: () => string) {
       'chat send': ['radio', 'text', 'command-id', 'scope'],
       'chat retry': ['radio', 'attempt', 'command-id'],
       'chat read': ['radio', 'through', 'command-id'],
-      'radio add-ble': ['command-id'],
-      'radio pair-ble': ['command-id'],
+      'radio bluetooth': ['handles'],
+      'radio add-ble': ['command-id', 'provider'],
+      'radio pair-ble': ['command-id', 'provider'],
       'radio connect': ['command-id'],
       'radio disconnect': ['radio', 'command-id'],
       'radio add-serial': ['command-id'],
@@ -489,9 +496,26 @@ export function planCli(args: string[], newId: () => string) {
       case 'radio list':
         return { action: 'query', path: '/v1/radios' };
       case 'radio bluetooth':
-        return { action: 'query', path: '/v1/bluetooth' };
+        return {
+          action: 'query',
+          path: values.handles ? '/v1/bluetooth/discovery' : '/v1/bluetooth',
+        };
       case 'radio add-ble':
       case 'radio pair-ble': {
+        if (values.provider !== undefined) {
+          const endpoint = { provider: values.provider, handle: argument };
+          if (!Schema.is(BluetoothEndpoint)(endpoint))
+            throw new CliUsageError('choose a provider and handle from radio bluetooth --handles');
+          return {
+            action: 'mutate',
+            needsRadio: false,
+            command: () => ({
+              kind: verb === 'add-ble' ? 'radio.add_bluetooth' : 'radio.pair_bluetooth',
+              command_id: commandId,
+              endpoint,
+            }),
+          };
+        }
         const address = argument.replace(/[:-]/g, '').toLowerCase();
         if (!/^[0-9a-f]{12}$/.test(address))
           throw new CliUsageError('choose a bluetooth address from radio bluetooth');

@@ -287,9 +287,13 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     );
     return;
   }
-  if (path === '/v1/bluetooth') {
+  if (path === '/v1/bluetooth' || path === '/v1/bluetooth/discovery') {
     if (url.searchParams.size) return yield* bad('scan takes no parameters');
-    json(res, 200, yield* station.bluetooth());
+    json(
+      res,
+      200,
+      path === '/v1/bluetooth' ? yield* station.bluetooth() : yield* station.bluetoothDiscovery(),
+    );
     return;
   }
   if (path === '/v1/diagnostics' || path.startsWith('/v1/monitor/')) {

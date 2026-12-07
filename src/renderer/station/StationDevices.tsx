@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import type { BluetoothScan } from '../../shared/stationBluetooth';
+import type { BluetoothChoices } from '../../shared/stationBluetooth';
 import type { StationDesktopSnapshot, StationSerialPorts } from '../../shared/stationDesktop';
 import type { RadioSettings } from '../../shared/stationSettings';
 import { BluetoothDevices } from './BluetoothDevices';
@@ -26,7 +26,7 @@ export function StationDevices({
   disabled: boolean;
   run: RunCommand;
   listPorts: () => Promise<StationSerialPorts>;
-  discover: () => Promise<BluetoothScan>;
+  discover: () => Promise<BluetoothChoices>;
   readSettings: (radio: string) => Promise<RadioSettings>;
   readDevice: ReadDeviceSetting;
   revealWifi: (radio: string) => Promise<string>;

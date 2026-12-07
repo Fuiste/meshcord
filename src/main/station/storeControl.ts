@@ -2,6 +2,7 @@ import type { StatementSync } from 'node:sqlite';
 
 import type { StationCommand, StationFailureCode } from '../../shared/stationContract';
 import { isNodeObservation, projectNodeReceipt } from './nodeProjection';
+import { bluetoothLocator } from './bluetoothLocator';
 import {
   type StationConversation,
   type StationDevice,
@@ -21,6 +22,8 @@ type Control = Extract<
       | 'radio.add_tcp'
       | 'radio.add_serial'
       | 'radio.add_ble'
+      | 'radio.add_bluetooth'
+      | 'radio.pair_bluetooth'
       | 'radio.pair_ble'
       | 'radio.connect'
       | 'radio.disconnect'
@@ -36,6 +39,7 @@ type Remote = Extract<
       | 'radio.connect'
       | 'radio.disconnect'
       | 'radio.pair_ble'
+      | 'radio.pair_bluetooth'
       | 'contacts.refresh'
       | 'contacts.save_advert'
       | 'room.login'
@@ -93,6 +97,9 @@ function payload(command: Control) {
     case 'radio.add_ble':
     case 'radio.pair_ble':
       return JSON.stringify([command.kind, command.address]);
+    case 'radio.add_bluetooth':
+    case 'radio.pair_bluetooth':
+      return JSON.stringify([command.kind, command.endpoint.provider, command.endpoint.handle]);
     case 'radio.connect':
       return JSON.stringify([command.kind, command.device_id]);
     case 'radio.disconnect':
@@ -190,6 +197,12 @@ export function makeControlJournal({
     switch (command.kind) {
       case 'radio.add_ble':
         return register({ device_id: deviceId, transport: 'ble', address: command.address });
+      case 'radio.add_bluetooth':
+        return register({
+          device_id: deviceId,
+          transport: 'ble',
+          address: bluetoothLocator(command.endpoint),
+        });
       case 'radio.add_serial':
         return register({ device_id: deviceId, transport: 'serial', path: command.path });
       case 'radio.add_tcp':
