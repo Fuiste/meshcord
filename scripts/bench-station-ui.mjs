@@ -27,6 +27,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url))),
 const packagePath = resolve(
   process.env.MESHCORD_BENCH_PACKAGE ?? join(root, 'release/station/win-unpacked'),
 );
+const softwareCompositor = process.env.MESHCORD_BENCH_SOFTWARE === '1';
 const sampleCount = Number(process.env.MESHCORD_BENCH_SAMPLES ?? 200);
 const soakMinutes = Number(process.env.MESHCORD_BENCH_SOAK_MINUTES ?? 0);
 const soakCycles = Number(process.env.MESHCORD_BENCH_SOAK_CYCLES ?? 20);
@@ -197,7 +198,10 @@ try {
   watch.stderr.resume();
   app = await electron.launch({
     executablePath: join(pack, 'meshcord-station.exe'),
-    args: ['--user-data-dir=' + join(home, 'desktop')],
+    args: [
+      '--user-data-dir=' + join(home, 'desktop'),
+      ...(softwareCompositor ? ['--disable-gpu'] : []),
+    ],
     env,
   });
   const page = await app.firstWindow();
@@ -360,6 +364,7 @@ try {
             concurrent,
             token: t,
             paint: observed.ns,
+            marker_to_capture: observed.markerToCaptureMs,
             id: observed.id,
           });
       }
@@ -417,6 +422,8 @@ try {
       },
       verified_dom_message_ids: samples.every((s) => (s.kind === 'cached' ? s.ids : !!s.id)),
       environment: {
+        compositor: softwareCompositor ? 'software' : 'default',
+        gpu_compositing: await app.evaluate(({ app }) => app.getGPUFeatureStatus().gpu_compositing),
         package_sha256: await sha(join(pack, 'resources', 'app.asar')),
         station_sha256: await sha(entry),
         node: native.stdout,
@@ -440,6 +447,13 @@ try {
       );
       result.timings['commit_to_presented' + suffix] = metric(
         rows.filter((s) => s.kind === 'inbound').map((s) => s.ms),
+      );
+      const inbound = rows.filter((row) => row.kind === 'inbound');
+      result.timings['commit_to_visible_marker' + suffix] = metric(
+        inbound.map((row) => row.ms - row.marker_to_capture),
+      );
+      result.timings['visible_marker_to_capture' + suffix] = metric(
+        inbound.map((row) => row.marker_to_capture),
       );
       result.timings['receive_to_commit' + suffix] = metric(
         rows.filter((s) => s.kind === 'inbound').map((s) => s.ingest),

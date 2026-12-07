@@ -73,6 +73,7 @@ export async function installPaintProbe(app, page, legacy = false) {
       const { token } = expected;
       window.meshcordBenchObserved = {
         token,
+        readyAt: Date.now(),
         id: (legacy ? row.dataset.chatMessageKey : row.dataset.messageId) ?? null,
         conversation: chat.dataset.conversationId ?? null,
       };
@@ -116,6 +117,7 @@ export async function installPaintProbe(app, page, legacy = false) {
     });
     win.webContents.beginFrameSubscription(false, (image) => {
       const ns = process.hrtime.bigint();
+      const capturedAt = Date.now();
       const pixel = image.crop({ x: 4, y: 4, width: 1, height: 1 }).toBitmap();
       if (
         pixel[0] === 178 &&
@@ -128,7 +130,7 @@ export async function installPaintProbe(app, page, legacy = false) {
       if (pixel[0] !== 179 || pixel[2] < 1) return;
       const token = ((pixel[2] - 1) << 8) | pixel[1];
       if (clocks.has(token)) return;
-      clocks.set(token, ns.toString());
+      clocks.set(token, { ns: ns.toString(), capturedAt });
     });
     globalThis.meshcordBenchClocks = clocks;
   });
@@ -166,14 +168,18 @@ export async function observeFrameScenario(app, page, metric) {
 export async function untilPaint(app, page, spec) {
   const deadline = Date.now() + 8000;
   while (Date.now() < deadline) {
-    const ns = await app.evaluate(
+    const frame = await app.evaluate(
       (_e, token) => globalThis.meshcordBenchClocks.get(token) ?? null,
       spec.token,
     );
-    if (ns) {
+    if (frame) {
       const observed = await page.evaluate(() => window.meshcordBenchObserved);
       if (observed?.token !== spec.token) throw Error('visible row and compositor token disagree');
-      return { ns: BigInt(ns), ...observed };
+      return {
+        ns: BigInt(frame.ns),
+        markerToCaptureMs: frame.capturedAt - observed.readyAt,
+        ...observed,
+      };
     }
     await new Promise((done) => setTimeout(done, 5));
   }
