@@ -28,6 +28,8 @@ the candidate used the same 100,000-message fixture, desktop and concurrent cli 
 
 the default run completed five background media transfers. the software comparison used the identical binary with chromium’s `--disable-gpu` launch argument and reported software compositing. to reproduce that comparison set `MESHCORD_BENCH_SOFTWARE=1` in the benchmark process. recorded package sha256 values were `e3844ff0b163bc6d768ed21acdf487eb100c0e136c84529568406a355a130b8f` for `app.asar` and `cb3ed07a902ecca791d754cc63141ae1569acd08574c16c6d1262aff2ff45f46` for the station bundle.
 
+the same candidate ran twenty map and profile-switch cycles, then replayed simulated radio traffic for thirty minutes with a desktop and cli attached. the station stored all **1,834** distinct injected messages and all **458** raw packet observations. it finished with zero pending sends. the cli observed 3,669 change or checkpoint records. the station recorded a peak of 2 subscriptions, 2,369 requests, 9,836,660 response-body bytes, and a peak store queue depth of 4. the probe covered the station, its sqlite writer and its reader. across steady replay samples, whole-process-tree private memory ranged from 525.2 to 543.7 mib. [endurance method](#reproduce-the-endurance-run)
+
 ## december 7 import under live traffic
 
 run `node scripts/bench-station-import.mjs` from the repository root to reproduce the overlap benchmark in a temporary station profile.

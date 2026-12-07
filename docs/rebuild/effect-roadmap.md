@@ -18,9 +18,9 @@ the desktop and cli share the node-history, repeater-command and receipt definit
 
 ## windows acceptance
 
-the final source passed formatting, lint, three typescript configurations, documentation link checks and 693 tests. five packaged desktop scenarios passed in an isolated run. the extracted installer exercised the bundled cli, native bindings, voice codec and station lifecycle. the published v2.1 cli and the candidate interoperated in both directions. restoring the verified pre-upgrade backup in v2.1 recovered the original message identities and read position.
+the final source passed formatting, lint, three typescript configurations, documentation link checks and 693 tests. five packaged desktop scenarios passed in an isolated run. one concurrent run timed out hovering a channel action while another desktop smoke test was active. the full isolated repeat used the same package. the extracted installer exercised the bundled cli, native bindings, voice codec and station lifecycle. the published v2.1 cli and the candidate interoperated in both directions. restoring the verified pre-upgrade backup in v2.1 recovered the original message identities and read position.
 
-two release checks remain open. the default windows compositor missed the inbound frame gate here, including under background media. the software compositor passed all four 100 ms p95 gates. actual installer registration, upgrade and uninstall run on a clean github-hosted windows machine. the local rehearsal extracted the installer and used disposable station and desktop profiles. [measurement results](station-desktop-measurements.md) · [hosted installer gate](../../scripts/check-station-windows-install.ps1)
+two release checks remain open. the default windows compositor missed the inbound frame gate here, including under background media. the software compositor passed all four 100 ms p95 gates. installer registration, upgrade and uninstall still need a clean github-hosted windows run. the local rehearsal extracted the installer and used disposable station and desktop profiles. [measurement results](station-desktop-measurements.md) · [hosted installer gate](../../scripts/check-station-windows-install.ps1)
 
 ## who owns what
 
