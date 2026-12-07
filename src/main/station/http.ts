@@ -26,7 +26,6 @@ import { profileWorker } from './profileTransferFiles';
 import { profileTransfers } from './profileTransferHttp';
 import { lookupRoute } from './routeCatalog';
 import { Station } from './service';
-import type { StationEvent } from './storeTypes';
 import { windowsBluetoothLayer } from './windowsBluetoothProvider';
 
 const statuses: Record<StationFailureCode, number> = {
@@ -130,6 +129,9 @@ const events = Effect.fn('Station.events')(function* (
   let cursor =
     after ?? header ?? (yield* stationIO(() => station.store.snapshot({ limit: 1 }))).cursor;
   let page = yield* stationIO(() => station.store.events(cursor, { limit: 128 }));
+  const replayThrough = page.replay_through;
+  let replaying = cursor !== replayThrough;
+  let sent = cursor;
   res.writeHead(200, {
     'content-type': 'text/event-stream',
     'cache-control': 'no-store',
@@ -138,18 +140,30 @@ const events = Effect.fn('Station.events')(function* (
   res.flushHeaders();
   while (true) {
     if (page.events.length) {
-      const batch = page.events.filter((e: StationEvent) => !radio_id || e.radio_id === radio_id);
-      for (const event of batch)
-        yield* writeStream(
-          res,
-          'id: ' + event.cursor + '\nevent: change\ndata: ' + JSON.stringify(event) + '\n\n',
-        );
+      let filtered = false;
+      for (const event of page.events) {
+        if (!radio_id || event.radio_id === radio_id) {
+          const record = { ...event, previous_cursor: sent, replayed: replaying };
+          yield* writeStream(
+            res,
+            'id: ' + event.cursor + '\nevent: change\ndata: ' + JSON.stringify(record) + '\n\n',
+          );
+          sent = event.cursor;
+        } else filtered = true;
+        if (event.cursor === replayThrough) replaying = false;
+      }
       cursor = page.cursor;
-      if (batch.length !== page.events.length)
+      if (filtered) {
         yield* writeStream(
           res,
-          'id: ' + cursor + '\nevent: checkpoint\ndata: ' + JSON.stringify({ cursor }) + '\n\n',
+          'id: ' +
+            cursor +
+            '\nevent: checkpoint\ndata: ' +
+            JSON.stringify({ cursor, previous_cursor: sent }) +
+            '\n\n',
         );
+        sent = cursor;
+      }
     } else {
       const ping = yield* PubSub.take(sub).pipe(Effect.timeoutOption('15 seconds'));
       if (Option.isNone(ping)) yield* writeStream(res, ': keepalive\n\n');

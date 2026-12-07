@@ -102,7 +102,16 @@ it('shares one radio across independent cli runs, replays offline receives, and 
     expect(first.value).toMatchObject({
       kind: 'message.created',
       conversation_id: alpha.conversation_id,
+      previous_cursor: list.cursor,
+      replayed: true,
     });
+    fixture.receiveChannel(0, 'Field unit: live arrival', 125);
+    for await (const change of stream) {
+      if (change.kind !== 'message.created') continue;
+      expect(change.replayed).toBe(false);
+      expect(change.conversation_id).not.toBe(alpha.conversation_id);
+      break;
+    }
     stop.abort();
     await stream.return(undefined);
     const options = [

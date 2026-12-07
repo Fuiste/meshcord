@@ -129,6 +129,7 @@ export async function* readChangePages(
   });
   const decoder = new TextDecoder();
   let pending = '';
+  let cursor = after;
   try {
     await checkResponse(response);
     if (notifyAttach) yield [{ kind: 'checkpoint', cursor: after }];
@@ -148,7 +149,17 @@ export async function* readChangePages(
           else if (line.startsWith('event: ')) event = line.slice(7);
           else if (line.startsWith('data: ')) data = line.slice(6);
         }
-        if (data) changes.push(decodeEvent(data, event, id));
+        if (data) {
+          const decoded = decodeEvent(data, event, id);
+          if (decoded.cursor === cursor && decoded.kind !== 'checkpoint') continue;
+          if (decoded.previous_cursor !== undefined && decoded.previous_cursor !== cursor)
+            throw new StationRemoteError(
+              'resync_required',
+              'station event stream has a cursor gap',
+            );
+          changes.push(decoded);
+          cursor = decoded.cursor;
+        }
       }
       if (pending.length > 16 * 1024) throw new Error('station event exceeds the size limit');
       if (changes.length) yield changes;

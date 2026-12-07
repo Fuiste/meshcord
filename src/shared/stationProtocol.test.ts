@@ -40,6 +40,36 @@ it('decodes a split utf-8 event and releases the response when a consumer detach
   await pages.return(undefined);
   expect(stream.close).toHaveBeenCalledTimes(1);
 });
+it('skips a duplicate, advances across a filtered checkpoint, and requests resync for a missing event', async () => {
+  const change = (cursor: string, previous_cursor: string) => {
+    const data = {
+      cursor,
+      previous_cursor,
+      radio_id: 'r',
+      conversation_id: 'c',
+      entity_id: 'm',
+      kind: 'message.created',
+    };
+    return 'id: ' + cursor + '\nevent: change\ndata: ' + JSON.stringify(data) + '\n\n';
+  };
+  const stream = response(
+    change('one', 'start') +
+      change('one', 'start') +
+      'id: hidden\nevent: checkpoint\ndata: {"cursor":"hidden","previous_cursor":"one"}\n\n' +
+      change('three', 'hidden') +
+      change('five', 'missing'),
+  );
+  const pages = readChangePages(
+    () => Promise.resolve(stream),
+    'start',
+    new AbortController().signal,
+    'r',
+  );
+  for (const cursor of ['one', 'hidden', 'three'])
+    expect((await pages.next()).value).toMatchObject([{ cursor }]);
+  await expect(pages.next()).rejects.toMatchObject({ code: 'resync_required' });
+  expect(stream.close).toHaveBeenCalledOnce();
+});
 it('round-trips the node history contract and rejects repeated or reversed input', () => {
   const p = {
     radio: '12'.repeat(32),

@@ -4205,6 +4205,10 @@
         "type": "object",
         "properties": {
           "cursor": { "type": "string", "minLength": 1 },
+          "previous_cursor": {
+            "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }]
+          },
+          "replayed": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
           "kind": {
             "type": "string",
             "enum": [
@@ -4229,7 +4233,10 @@
       },
       "CheckpointEvent": {
         "type": "object",
-        "properties": { "cursor": { "type": "string", "minLength": 1 } },
+        "properties": {
+          "cursor": { "type": "string", "minLength": 1 },
+          "previous_cursor": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] }
+        },
         "required": ["cursor"],
         "additionalProperties": true
       },

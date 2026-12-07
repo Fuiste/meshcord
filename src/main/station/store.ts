@@ -1095,7 +1095,11 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     const result = items.map(
       ({ seq, ...row }) => ({ ...row, cursor: cursor(Number(seq)) }) as unknown as StationEvent,
     );
-    return { events: result, cursor: result.at(-1)?.cursor ?? after };
+    return {
+      events: result,
+      cursor: result.at(-1)?.cursor ?? after,
+      replay_through: cursor(Number(bounds?.high)),
+    };
   }
 
   const directory = makeContactStore({
