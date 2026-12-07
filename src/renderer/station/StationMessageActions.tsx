@@ -1,13 +1,45 @@
 import './messageActions.css';
 
-import { useEffect, useRef, useState } from 'react';
+import {
+  type ComponentPropsWithRef,
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 
 import { MESHCORE_OPEN_REACTION_EMOJIS } from '../../shared/meshcoreOpenReactionWire';
 import { StationIcon } from './StationIcon';
-import type { ChatRow } from './stationMessageWire';
+import { type ChatRow, signalText } from './stationMessageWire';
 
 const emoji = [...new Set(MESHCORE_OPEN_REACTION_EMOJIS)];
+
+const ToolbarReady = createContext(false);
+
+export function StationMessageArticle({
+  children,
+  touchActions,
+  ...article
+}: ComponentPropsWithRef<'article'> & { touchActions: boolean }) {
+  const [visited, setVisited] = useState(false);
+  const ready = visited || touchActions;
+  // Keep an opened toolbar mounted when its reaction dialog takes focus outside the article.
+  function reveal() {
+    setVisited(true);
+  }
+  return (
+    <article
+      {...article}
+      onPointerEnter={ready ? undefined : reveal}
+      onFocus={ready ? undefined : reveal}
+      tabIndex={touchActions ? undefined : 0}
+    >
+      <ToolbarReady value={ready}>{children}</ToolbarReady>
+    </article>
+  );
+}
 
 function ReactionPicker({ onPick, close }: { onPick: (glyph: string) => void; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -53,7 +85,8 @@ export function StationMessageActions({
   message,
   enabled,
   canReply,
-  report,
+  author,
+  budget,
   reply,
   react,
   ack,
@@ -64,13 +97,17 @@ export function StationMessageActions({
   enabled: boolean;
   canReply: boolean;
   details: () => void;
-  report: string | null;
+  author: string;
+  budget: number;
   reply: () => void;
   react: (glyph: string) => void;
   ack: (wire: string) => void;
   copy: (text: string) => void;
 }) {
   const [picking, setPicking] = useState(false);
+  const ready = useContext(ToolbarReady);
+  if (!ready) return null;
+  const report = signalText(message, author, budget);
   return (
     <div className="station-message-actions" role="group" aria-label="message actions">
       <button

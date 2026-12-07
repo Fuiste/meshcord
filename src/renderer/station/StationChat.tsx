@@ -24,16 +24,10 @@ import { RemoveChannelButton } from './RemoveChannelButton';
 import { StationAvatar } from './StationAvatar';
 import { StationIcon } from './StationIcon';
 import { StationMedia } from './StationMedia';
-import { StationMessageActions } from './StationMessageActions';
+import { StationMessageActions, StationMessageArticle } from './StationMessageActions';
 import { StationMessageDetails } from './StationMessageDetails';
 import { StationMessageText } from './StationMessageText';
-import {
-  type ChatRow,
-  reactionParents,
-  reactionText,
-  replyPrefix,
-  signalText,
-} from './stationMessageWire';
+import { type ChatRow, reactionParents, reactionText, replyPrefix } from './stationMessageWire';
 import { StationReportComposer } from './StationReportComposer';
 import { describeFailure, type RunCommand } from './StationWorkspace';
 import { useClockFormat } from './useClockFormat';
@@ -224,6 +218,7 @@ export function StationChat({
     () => presentChatTimeline(messages, localName, history?.reply_owners),
     [messages, localName, history?.reply_owners],
   );
+  const touchActions = window.matchMedia?.('(hover: none)').matches ?? false;
   const highlighted = useRef<HTMLElement>(null);
   useEffect(() => {
     if (history && viewingMatch) highlighted.current?.scrollIntoView({ block: 'nearest' });
@@ -409,8 +404,9 @@ export function StationChat({
               const reaction = parseMeshcoreOpenReactionWire(m.text);
               const parent = reaction ? parents.get(reaction.targetHash) : undefined;
               return (
-                <article
+                <StationMessageArticle
                   key={m.message_id}
+                  touchActions={touchActions}
                   className="station-message"
                   data-message-id={m.message_id}
                   data-direction={m.direction}
@@ -437,7 +433,8 @@ export function StationChat({
                           setInspected(m);
                         }}
                         enabled={canTransmit && !disabled && scopeValid}
-                        report={signalText(m, authorOf(m), budget)}
+                        author={authorOf(m)}
+                        budget={budget}
                         reply={() => {
                           chooseReply(replyPrefix(m, authorOf(m)));
                           document.getElementById('station-compose')?.focus();
@@ -572,7 +569,7 @@ export function StationChat({
                       )}
                     </div>
                   </div>
-                </article>
+                </StationMessageArticle>
               );
             })}
           </div>

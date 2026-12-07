@@ -59,6 +59,42 @@ it('keeps a legacy message visible when its timestamp exceeds the calendar range
   expect(row.querySelector('time, .station-date')).toBeNull();
 });
 
+it('mounts the message toolbar on pointer or keyboard interest', async () => {
+  openChat(
+    Array.from({ length: 60 }, (_, index) => ({
+      ...inbound,
+      message_id: 'message-' + String(index),
+    })),
+  );
+  const rows = await screen.findAllByRole('article');
+  expect(rows).toHaveLength(60);
+  const transcript = screen.getByRole('region', { name: 'message history' });
+  expect(transcript.querySelectorAll('.station-message-actions button')).toHaveLength(0);
+  fireEvent.pointerEnter(rows[0]);
+  expect(within(rows[0]).getByRole('button', { name: 'copy message' })).toBeVisible();
+  expect(transcript.querySelectorAll('.station-message-actions button')).toHaveLength(5);
+  expect(rows[1]).toHaveAttribute('tabindex', '0');
+  fireEvent.focus(rows[1]);
+  expect(within(rows[1]).getByRole('button', { name: 'react to message' })).toBeVisible();
+  expect(transcript.querySelectorAll('.station-message-actions button')).toHaveLength(10);
+  fireEvent.click(within(rows[1]).getByRole('button', { name: 'reply to message' }));
+  expect(screen.getByText('replying to lookout')).toBeVisible();
+  expect(screen.getByRole('textbox', { name: 'message Public' })).toHaveFocus();
+  fireEvent.click(screen.getByRole('button', { name: 'cancel reply' }));
+});
+
+it('shows the actions immediately on a device without hover', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(hover: none)' }));
+  try {
+    openChat([inbound]);
+    const row = await screen.findByRole('article');
+    expect(within(row).getByRole('button', { name: 'message details' })).toBeVisible();
+    expect(row).not.toHaveAttribute('tabindex');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('uses receipt time for day dividers and grouping, keeping the sender clock in details', async () => {
   openChat([
     {
@@ -93,6 +129,7 @@ it('uses receipt time for day dividers and grouping, keeping the sender clock in
   expect(
     screen.getByRole('region', { name: 'message history' }).querySelectorAll('.station-date'),
   ).toHaveLength(1);
+  fireEvent.focus(first);
   fireEvent.click(within(first).getByRole('button', { name: 'message details' }));
   const inspector = within(screen.getByRole('complementary', { name: 'message inspector' }));
   expect(inspector.getByText(new Date(future).toLocaleString())).toBeVisible();
