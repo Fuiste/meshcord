@@ -7,6 +7,7 @@ import { expect, it } from 'vitest';
 
 import { encodeMeshcoreGroupText } from '../../shared/meshcoreGroupText';
 import { restoreRetainedReadings } from './archiveReception';
+import { revertTimeline } from './fixtures/version25Timeline';
 import { meshcoreSentGroupDigest } from './meshcoreRepeat';
 import { openStationStore } from './store';
 
@@ -61,6 +62,7 @@ it('upgrades retained repeat packets using their complete outbound digest and pr
     db.close();
     const old = new DatabaseSync(path);
     try {
+      revertTimeline(old);
       old.exec('DROP TABLE air_reading; DROP TABLE air_message; PRAGMA user_version=22;');
     } finally {
       old.close();
@@ -85,6 +87,7 @@ it('upgrades retained repeat packets using their complete outbound digest and pr
     db.close();
     const v23 = new DatabaseSync(path);
     try {
+      revertTimeline(v23);
       v23.exec('ALTER TABLE air_reading DROP COLUMN relay_prefix; PRAGMA user_version=23;');
       // Retention can discard the raw path while a message still has its measured reception.
       v23.prepare('DELETE FROM rf_packet WHERE observed_at=?').run(now + 2);

@@ -1,8 +1,17 @@
 import { Schema } from 'effect';
 
+import type { NodePaths } from './stationPaths';
+
 const id = Schema.String.check(Schema.isPattern(/^[-a-zA-Z0-9_.:]{1,128}$/u));
 const key = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u));
 const target = { command_id: id, radio_id: key, peer_key: key };
+export const maintenanceKinds = [
+  'repeater.advert',
+  'repeater.sync_clock',
+  'repeater.reboot',
+  'repeater.access_list',
+] as const;
+export type RepeaterMaintenanceKind = (typeof maintenanceKinds)[number];
 export const repeaterFields = [
   'name',
   'flood.max',
@@ -24,6 +33,8 @@ export const RepeaterCommand = Schema.Union([
       'repeater.regions',
       'repeater.discover',
       'repeater.trace',
+      'node.telemetry',
+      ...maintenanceKinds,
     ]),
   }),
   Schema.Struct({
@@ -49,6 +60,7 @@ export const RepeaterOperation = Schema.Struct({
 });
 export type RepeaterOperation = typeof RepeaterOperation.Type;
 export interface RepeaterDesktopApi {
+  nodePaths(profile: string, radio: string, peer: string): Promise<NodePaths>;
   repeaterAction(profile: string, cmd: RepeaterCommand, password?: string): Promise<void>;
   repeaterOperation(profile: string, id: string): Promise<RepeaterOperation>;
   repeaterRole(profile: string, radio: string, peer: string): Promise<string | null>;

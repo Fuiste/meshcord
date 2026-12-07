@@ -113,6 +113,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
       }
       return store
         .receiveDirect({
+          observed_at: frame.observedAt,
           reception: companionReception(frame.pathLength, frame.snr),
           radio_id: frame.radioId,
           peer_prefix: frame.peerPrefix,
@@ -132,6 +133,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     const text = separator > 0 ? frame.text.slice(separator + 2) : frame.text;
     return store
       .receive({
+        observed_at: frame.observedAt,
         reception: companionReception(frame.pathLength, frame.snr),
         conversation_id: channel.conversation_id,
         group_digest: frame.groupDigest,

@@ -39,7 +39,18 @@ export function StationMessageDetails({
               ? 'received message'
               : 'sent message'}
         </h3>
-        <p>{new Date(row.timestamp).toLocaleString()}</p>
+        <dl>
+          {row.observed_at !== undefined && (
+            <>
+              <dt>recorded locally</dt>
+              <dd>
+                {row.observed_at === null ? 'unknown' : new Date(row.observed_at).toLocaleString()}
+              </dd>
+            </>
+          )}
+          <dt>sender time</dt>
+          <dd>{new Date(row.timestamp).toLocaleString()}</dd>
+        </dl>
       </section>
       {attempt && (
         <section>

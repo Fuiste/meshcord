@@ -25,6 +25,7 @@ export const instrumentSchema = `
 `;
 
 interface Dependencies {
+  directoryChanged?: (radio: string, peer: string) => void;
   sql: (query: string) => StatementSync;
   transaction: <A>(run: () => A) => A;
   now: () => number;
@@ -52,7 +53,13 @@ function numericCursor(value: string) {
   return parsed;
 }
 
-export function makeInstrumentStore({ sql, transaction, now, generation }: Dependencies) {
+export function makeInstrumentStore({
+  sql,
+  transaction,
+  now,
+  generation,
+  directoryChanged,
+}: Dependencies) {
   function receiver(id: string) {
     const row = sql('SELECT state FROM rf_receiver WHERE radio_id=?').get(id);
     return row ? (JSON.parse(String(row.state)) as Receiver) : null;
@@ -100,8 +107,10 @@ export function makeInstrumentStore({ sql, transaction, now, generation }: Depen
     const points = sampleEvidence(r, input);
     for (const point of points) {
       append(r, point);
-      if (point.kind === 'packet' && input.kind === 'packet' && input.raw)
-        recordPacket(sql, { ...point, raw: input.raw });
+      if (point.kind === 'packet' && input.kind === 'packet' && input.raw) {
+        const peer = recordPacket(sql, { ...point, raw: input.raw });
+        if (peer) directoryChanged?.(point.radio_id, peer);
+      }
     }
     write(r);
     return true;

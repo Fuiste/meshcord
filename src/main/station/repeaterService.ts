@@ -24,10 +24,12 @@ export const makeRepeaters = Effect.fn('Repeaters.initialize')(function* (
     const work = Effect.gen(function* () {
       const entry = yield* radios.selected(cmd.radio_id);
       const peer = yield* stationIO(() => store.contact(cmd.radio_id, cmd.peer_key));
-      if (!peer.active || peer.type !== 2)
+      const supported =
+        cmd.kind === 'node.telemetry' ? peer.type === 1 || peer.type === 4 : peer.type === 2;
+      if (!peer.active || !supported)
         return yield* new StationFailure({
           code: 'invalid_input',
-          message: 'Select an active repeater contact',
+          message: 'Select a compatible contact in the radio inventory',
         });
       if (cmd.kind === 'repeater.login') {
         if (credential?.radio !== cmd.radio_id || credential.peer !== cmd.peer_key)

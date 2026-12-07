@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 
 import {
+  maintenanceKinds,
   type RepeaterCommand,
   type RepeaterDesktopApi,
   repeaterFields,
 } from '../../shared/stationRepeater';
-import { describeFailure } from './StationWorkspace';
+import { describeFailure } from './describeFailure';
+import { RepeaterMaintenance } from './RepeaterMaintenance';
+import { RepeaterNeighbors } from './RepeaterNeighbors';
+import { requestRepeaterOperation } from './repeaterReceipt';
+import type { NodePane } from './StationNodeInspector';
 
 const writable = ['name', 'flood.max', 'loop.detect'] as const;
 function object(value: unknown): Record<string, unknown> {
@@ -26,6 +31,8 @@ const statsFields: Record<string, string> = {
   n_direct_dups: 'duplicate direct packets',
 };
 function Readings({ result }: { result: Record<string, unknown> }) {
+  if (result.field === 'neighbors' && typeof result.value === 'string')
+    return <RepeaterNeighbors reply={result.value} />;
   if (Array.isArray(result.regions)) {
     const names = result.regions.filter((name): name is string => typeof name === 'string');
     return names.length ? (
@@ -38,7 +45,7 @@ function Readings({ result }: { result: Record<string, unknown> }) {
       <p>the repeater reported no public regions</p>
     );
   }
-  if (result.route) {
+  if (result.route && !result.trace) {
     const route = object(result.route);
     return (
       <dl>
@@ -142,6 +149,8 @@ export function StationRepeater({
   peer,
   connected,
   inInventory,
+  pane,
+  onObserved,
 }: {
   api: RepeaterDesktopApi;
   profile: string;
@@ -149,12 +158,15 @@ export function StationRepeater({
   peer: string;
   connected: boolean;
   inInventory: boolean;
+  pane: NodePane;
+  onObserved: () => void;
 }) {
   const [role, setRole] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState('');
   const [error, setError] = useState('');
   const [observations, setObservations] = useState<Observations>({});
+  const [maintenance, setMaintenance] = useState<Record<string, unknown>>({});
   const [setting, setSetting] = useState<Record<string, unknown>>({});
   const [field, setField] = useState<(typeof repeaterFields)[number]>('name');
   const [value, setValue] = useState('');
@@ -179,7 +191,7 @@ export function StationRepeater({
   }, [api, profile, radio, peer, available]);
 
   const writableField = writable.find((key) => key === field);
-  async function submit(kind: Kind, traceAfterDiscovery = false) {
+  async function submit(kind: Kind, options: { trace?: boolean; field?: typeof field } = {}) {
     const controller = session.current;
     if (!controller || controller.signal.aborted || busy.current || !available) return;
     const signal = controller.signal;
@@ -194,32 +206,33 @@ export function StationRepeater({
         value,
         expected_revision: setting.revision,
       };
-    } else if (kind === 'repeater.get') command = { ...common, kind, field };
+    } else if (kind === 'repeater.get')
+      command = { ...common, kind, field: options.field ?? field };
     else command = { ...common, kind };
     async function execute(cmd: RepeaterCommand, credential?: string) {
       setPending(cmd.kind.slice('repeater.'.length));
-      await api.repeaterAction(profile, cmd, credential);
-      while (!signal.aborted) {
-        const result = await api.repeaterOperation(profile, cmd.command_id);
-        if (signal.aborted) return;
-        if (result.state === 'failed') throw new Error(result.message ?? 'repeater request failed');
-        if (result.state === 'complete') {
-          const reading = object(result.result);
-          if (Object.hasOwn(observationLabels, cmd.kind))
-            setObservations((old) => ({ ...old, [cmd.kind]: reading }));
-          if (cmd.kind === 'repeater.get' || cmd.kind === 'repeater.set') {
-            setSetting(reading);
-            if (typeof reading.value === 'string') setValue(reading.value);
-          }
-          if (cmd.kind === 'repeater.login' || cmd.kind === 'repeater.logout') {
-            setRole(typeof reading.role === 'string' ? reading.role : null);
-            setSetting({});
-          }
-          return;
+      const result = await requestRepeaterOperation(api, profile, cmd, signal, credential);
+      if (!result || signal.aborted) return;
+      const reading = object(result.result);
+      if (Object.hasOwn(observationLabels, cmd.kind))
+        setObservations((old) => ({ ...old, [cmd.kind]: reading }));
+      if (cmd.kind === 'repeater.get' || cmd.kind === 'repeater.set') {
+        setSetting(reading);
+        if (typeof reading.value === 'string') setValue(reading.value);
+      }
+      if (cmd.kind === 'repeater.login' || cmd.kind === 'repeater.logout') {
+        setRole(typeof reading.role === 'string' ? reading.role : null);
+        setSetting({});
+        setMaintenance({});
+      }
+      if (maintenanceKinds.some((kind) => kind === cmd.kind)) {
+        setMaintenance(reading);
+        if (cmd.kind === 'repeater.reboot') {
+          setSetting({});
+          setRole(null);
+          const grant = await api.repeaterRole(profile, radio, peer);
+          if (!signal.aborted) setRole(grant);
         }
-        await new Promise<void>((done) => {
-          setTimeout(done, 600);
-        });
       }
     }
     busy.current = true;
@@ -228,7 +241,7 @@ export function StationRepeater({
     setPassword('');
     try {
       await execute(command, credential);
-      if (traceAfterDiscovery && !signal.aborted)
+      if (options.trace && !signal.aborted)
         await execute({ ...common, command_id: crypto.randomUUID(), kind: 'repeater.trace' });
     } catch (cause) {
       // catch-no-log-ok The repeater's response is displayed next to the requested action.
@@ -237,13 +250,21 @@ export function StationRepeater({
       if (!signal.aborted) {
         busy.current = false;
         setPending('');
+        if (Object.hasOwn(observationLabels, kind)) onObserved();
       }
     }
   }
+  if (pane === 'identity') return null;
   return (
     <section className="station-repeater" aria-label="repeater management">
       <header>
-        <h3>repeater controls</h3>
+        <h3>
+          {pane === 'paths'
+            ? 'route requests'
+            : pane === 'manage'
+              ? 'repeater management'
+              : 'live readings'}
+        </h3>
         <small>
           {role && available ? 'access · ' + role : available ? 'signed out' : 'offline'}
         </small>
@@ -283,25 +304,59 @@ export function StationRepeater({
         ) : (
           <button onClick={() => void submit('repeater.logout')}>log out</button>
         )}
-        <button onClick={() => void submit('repeater.regions')}>query public regions</button>
+        {pane === 'manage' && (
+          <button onClick={() => void submit('repeater.regions')}>query public regions</button>
+        )}
       </fieldset>
-      <fieldset disabled={Boolean(pending) || !available || !role}>
-        <legend>live diagnostics</legend>
-        <div className="station-repeater-actions">
-          <button onClick={() => void submit('repeater.status')}>request status</button>
-          <button onClick={() => void submit('repeater.telemetry')}>request telemetry</button>
-          <button onClick={() => void submit('repeater.discover')}>discover route</button>
-          <button onClick={() => void submit('repeater.discover', true)}>
-            discover and trace path
-          </button>
-        </div>
-      </fieldset>
+      {pane !== 'manage' && (
+        <fieldset disabled={Boolean(pending) || !available || !role}>
+          <legend className="station-net-sr">
+            {pane === 'paths' ? 'route commands' : 'live diagnostics'}
+          </legend>
+          <div className="station-repeater-actions">
+            {pane === 'overview' ? (
+              <>
+                <button onClick={() => void submit('repeater.status')}>request status</button>
+                <button onClick={() => void submit('repeater.telemetry')}>request telemetry</button>
+              </>
+            ) : (
+              <>
+                <button onClick={() => void submit('repeater.discover')}>discover route</button>
+                <button onClick={() => void submit('repeater.discover', { trace: true })}>
+                  discover and trace path
+                </button>
+              </>
+            )}
+          </div>
+        </fieldset>
+      )}
       {pending && <p role="status">{pending} · awaiting radio response…</p>}
       {error && <p role="alert">{error}</p>}
       {Object.entries(observationLabels).map(([kind, label]) => {
-        const reading = observations[kind as Kind];
+        const view =
+          kind === 'repeater.regions'
+            ? 'manage'
+            : kind === 'repeater.trace' || kind === 'repeater.discover'
+              ? 'paths'
+              : 'overview';
+        const reading = view === pane && observations[kind as Kind];
         return (
-          reading && (
+          reading &&
+          (view === 'overview' ? (
+            <section className="station-repeater-receipt" key={kind} aria-label={label}>
+              <details>
+                <summary>
+                  {label} reply{' '}
+                  {typeof reading.observed_at === 'number' && (
+                    <time dateTime={new Date(reading.observed_at).toISOString()}>
+                      {new Date(reading.observed_at).toLocaleTimeString()}
+                    </time>
+                  )}
+                </summary>
+                <Readings result={reading} />
+              </details>
+            </section>
+          ) : (
             <section className="station-repeater-observation" key={kind} aria-label={label}>
               <header>
                 <h4>{label}</h4>
@@ -313,12 +368,30 @@ export function StationRepeater({
               </header>
               <Readings result={reading} />
             </section>
-          )
+          ))
         );
       })}
-      {role === 'admin' && available && (
+      {pane === 'manage' && role !== 'admin' && available && (
+        <p>administrator access is required to inspect settings and perform maintenance.</p>
+      )}
+      {pane === 'manage' && role !== 'admin' && typeof maintenance.message === 'string' && (
+        <p role="status">{maintenance.message}</p>
+      )}
+      {pane === 'manage' && role === 'admin' && available && (
+        <RepeaterMaintenance disabled={Boolean(pending)} run={submit} result={maintenance} />
+      )}
+      {pane === 'manage' && role === 'admin' && available && (
         <fieldset disabled={Boolean(pending)}>
           <legend>remote settings</legend>
+          <button
+            onClick={() => {
+              setField('neighbors');
+              setSetting({});
+              void submit('repeater.get', { field: 'neighbors' });
+            }}
+          >
+            inspect neighbors
+          </button>
           <label>
             repeater setting
             <select

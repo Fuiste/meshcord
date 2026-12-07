@@ -37,7 +37,7 @@ export interface MeshcoreAck {
   readonly roundTripMs: number;
 }
 
-function decodeContact(row: Buffer): MeshcoreStationContact {
+export function decodeContact(row: Buffer): MeshcoreStationContact {
   if (row.length < 136) throw new Error('Truncated MeshCore contact');
   const key = row.subarray(1, 33);
   if (key.every((byte) => byte === 0)) throw new Error('Missing MeshCore contact public key');

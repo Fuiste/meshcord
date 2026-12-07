@@ -1,6 +1,7 @@
 import type { StatementSync } from 'node:sqlite';
 
 import type { StationCommand, StationFailureCode } from '../../shared/stationContract';
+import { isNodeObservation, projectNodeReceipt } from './nodeProjection';
 import {
   type StationConversation,
   type StationDevice,
@@ -16,6 +17,7 @@ type Control = Extract<
       | 'chat.mute'
       | 'chat.open_direct'
       | 'contacts.refresh'
+      | 'contacts.save_advert'
       | 'radio.add_tcp'
       | 'radio.add_serial'
       | 'radio.add_ble'
@@ -35,6 +37,7 @@ type Remote = Extract<
       | 'radio.disconnect'
       | 'radio.pair_ble'
       | 'contacts.refresh'
+      | 'contacts.save_advert'
       | 'room.login'
       | 'room.leave'
       | 'room.forget';
@@ -81,6 +84,8 @@ function payload(command: Control) {
       return JSON.stringify([command.kind, command.radio_id, command.peer_key]);
     case 'contacts.refresh':
       return JSON.stringify([command.kind, command.radio_id]);
+    case 'contacts.save_advert':
+      return JSON.stringify([command.kind, command.radio_id, command.peer_key]);
     case 'radio.add_tcp':
       return JSON.stringify([command.kind, command.host, command.port]);
     case 'radio.add_serial':
@@ -158,7 +163,14 @@ export function makeControlJournal({
   }
 
   function completeControl(id: string, result: unknown) {
-    return transaction(() => finish(id, { state: 'complete', result }));
+    return transaction(() => {
+      const entry = finish(id, { state: 'complete', result });
+      if (isNodeObservation(result)) {
+        const row = sql('SELECT payload FROM control WHERE command_id=?').get(id);
+        if (row) projectNodeReceipt(sql, id, String(row.payload), result);
+      }
+      return entry;
+    });
   }
 
   function failControl(id: string, code: StationFailureCode, message: string) {

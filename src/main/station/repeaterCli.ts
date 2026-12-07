@@ -6,6 +6,8 @@ export const repeaterUsage = `  meshcord repeater list --radio <radio>          
   meshcord repeater logout|status|telemetry <peer>    close access or request fresh readings
   meshcord repeater regions <peer>                     query public channel scopes on a direct route
   meshcord repeater discover|trace <peer>             discover a route or trace that round trip
+  meshcord repeater access-list|advert|sync-clock|reboot <peer>  admin controls; advert is zero-hop
+  meshcord contacts telemetry <peer>                  request companion or sensor readings
   meshcord repeater get <peer> <field>                inspect a named setting
   meshcord repeater set <peer> <field> <value> --expect <revision>
   meshcord repeater operation <id>                    inspect a durable remote receipt`;
@@ -29,6 +31,21 @@ export function planRepeater(
   for (const key of Object.keys(flags))
     if (!allowed.has(key)) throw new CliUsageError('unsupported repeater option');
   const [peer, field, value] = args;
+  const simple = new Map<string, Exclude<RepeaterCommand['kind'], 'repeater.get' | 'repeater.set'>>(
+    [
+      ['login', 'repeater.login'],
+      ['logout', 'repeater.logout'],
+      ['status', 'repeater.status'],
+      ['telemetry', 'repeater.telemetry'],
+      ['regions', 'repeater.regions'],
+      ['discover', 'repeater.discover'],
+      ['trace', 'repeater.trace'],
+      ['access-list', 'repeater.access_list'],
+      ['advert', 'repeater.advert'],
+      ['sync-clock', 'repeater.sync_clock'],
+      ['reboot', 'repeater.reboot'],
+    ],
+  );
   if (verb === 'list' && !args.length)
     return {
       action: 'scoped-query' as const,
@@ -55,11 +72,7 @@ export function planRepeater(
       !/^[a-f0-9]{64}$/.test(flags.expect))
   )
     throw new CliUsageError('supply a writable repeater field, value and --expect revision');
-  if (
-    !['get', 'set'].includes(verb) &&
-    (!['login', 'logout', 'status', 'telemetry', 'regions', 'discover', 'trace'].includes(verb) ||
-      args.length !== 1)
-  )
+  if (!['get', 'set'].includes(verb) && (!simple.has(verb) || args.length !== 1))
     throw new CliUsageError('invalid repeater command');
   return {
     action: 'mutate' as const,
@@ -76,20 +89,7 @@ export function planRepeater(
           value,
           expected_revision: flags.expect as string,
         };
-      if (verb === 'regions') return { ...common, kind: 'repeater.regions' };
-      const kind =
-        verb === 'login'
-          ? 'repeater.login'
-          : verb === 'logout'
-            ? 'repeater.logout'
-            : verb === 'status'
-              ? 'repeater.status'
-              : verb === 'discover'
-                ? 'repeater.discover'
-                : verb === 'trace'
-                  ? 'repeater.trace'
-                  : 'repeater.telemetry';
-      return { ...common, kind };
+      return { ...common, kind: simple.get(verb)! };
     },
   };
 }

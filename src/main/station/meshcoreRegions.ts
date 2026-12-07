@@ -30,9 +30,82 @@ function decodeRegions(frame: Buffer) {
   };
 }
 
-/** Only the selected repeater's matching tagged reply can complete this request. */
-export function regionLookup(link: MeshcoreLink) {
+function decodeAccessList(frame: Buffer) {
+  if (frame.length < 6 || (frame.length - 6) % 7 !== 0) throw fail('Invalid repeater access list');
+  const entries = [];
+  for (let offset = 6; offset < frame.length; offset += 7) {
+    entries.push({
+      prefix: frame.subarray(offset, offset + 6).toString('hex'),
+      permissions: frame[offset + 6],
+    });
+  }
+  return { observed_at: Date.now(), entries };
+}
+
+/** The companion shares a tagged binary reply slot across these two request types. */
+export function repeaterBinaryQueries(link: MeshcoreLink) {
   let pending: { tag?: number; done: (value: Buffer | Error) => void } | undefined;
+  async function read(peer: string, request: 'regions' | 'acl', route?: Discovery) {
+    let done: (value: Buffer | Error) => void = () => {};
+    const reply = new Promise<Buffer | Error>((resolve) => {
+      done = resolve;
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const sent = await link.serialize(async () => {
+        const key = Buffer.from(peer, 'hex');
+        const contact = await link.request(
+          Buffer.concat([Buffer.from([30]), key]),
+          (code) => code === 3,
+        );
+        if (contact.length < 100 || !key.equals(contact.subarray(1, 33)) || contact[33] !== 2)
+          throw fail('Select a repeater stored on this radio');
+        const outbound = meshcoreRadioContactRoute(contact[35]);
+        if (request === 'regions' && (!outbound || outbound.hopCount * outbound.hashSizeBytes > 64))
+          throw fail('The repeater needs a known direct route');
+        if (request === 'regions' && outbound?.hopCount && !route)
+          throw fail('Discover the return route before querying a multi-hop repeater');
+        const back = route?.inbound;
+        const hops = Buffer.from(back?.hops.join('') ?? '', 'hex');
+        const path = back ? ((back.hash_bytes - 1) << 6) | back.hops.length : 0;
+        pending = { done };
+        return link.request(
+          request === 'regions'
+            ? Buffer.concat([Buffer.from([57]), key, Buffer.from([1, path]), hops])
+            : Buffer.concat([Buffer.from([50]), key, Buffer.from([5, 0, 0])]),
+          (code) => code === 6,
+          true,
+          (frame) => {
+            // A USB read may contain both the SENT receipt and the binary response.
+            if (
+              frame[0] === 6 &&
+              frame.length === 10 &&
+              (request === 'acl' || frame[1] === 0) &&
+              pending
+            ) {
+              const tag = frame.readUInt32LE(2);
+              if (tag !== 0) pending.tag = tag;
+            }
+            return false;
+          },
+        );
+      });
+      if (!pending?.tag || (request === 'regions' && sent[1] !== 0))
+        throw fail('Companion supplied no correlated binary request receipt', 'unknown');
+      timer = setTimeout(
+        () => {
+          done(fail('No tagged repeater reply before timeout', 'unknown'));
+        },
+        Math.min(120_000, Math.max(12_000, sent.readUInt32LE(6) + 5_000)),
+      );
+      const value = await reply;
+      if (value instanceof Error) throw value;
+      return value;
+    } finally {
+      pending = undefined;
+      if (timer) clearTimeout(timer);
+    }
+  }
   return {
     accept(frame: Buffer) {
       if (frame[0] !== 0x8c || !pending) return false;
@@ -41,61 +114,10 @@ export function regionLookup(link: MeshcoreLink) {
       return true;
     },
     close() {
-      pending?.done(fail('Radio disconnected during region lookup', 'unknown'));
+      pending?.done(fail('Radio disconnected during repeater lookup', 'unknown'));
     },
-    async read(peer: string, route?: Discovery) {
-      let done: (value: Buffer | Error) => void = () => {};
-      const reply = new Promise<Buffer | Error>((resolve) => {
-        done = resolve;
-      });
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        const sent = await link.serialize(async () => {
-          const key = Buffer.from(peer, 'hex');
-          const contact = await link.request(
-            Buffer.concat([Buffer.from([30]), key]),
-            (code) => code === 3,
-          );
-          if (contact.length < 100 || !key.equals(contact.subarray(1, 33)) || contact[33] !== 2)
-            throw fail('Select a repeater stored on this radio');
-          const outbound = meshcoreRadioContactRoute(contact[35]);
-          if (!outbound || outbound.hopCount * outbound.hashSizeBytes > 64)
-            throw fail('The repeater needs a known direct route');
-          if (outbound.hopCount && !route)
-            throw fail('Discover the return route before querying a multi-hop repeater');
-          const back = route?.inbound;
-          const hops = Buffer.from(back?.hops.join('') ?? '', 'hex');
-          const path = back ? ((back.hash_bytes - 1) << 6) | back.hops.length : 0;
-          pending = { done };
-          return link.request(
-            Buffer.concat([Buffer.from([57]), key, Buffer.from([1, path]), hops]),
-            (code) => code === 6,
-            true,
-            (frame) => {
-              // A USB read may contain both the SENT receipt and the binary response.
-              if (frame[0] === 6 && frame.length === 10 && frame[1] === 0 && pending) {
-                const tag = frame.readUInt32LE(2);
-                if (tag !== 0) pending.tag = tag;
-              }
-              return false;
-            },
-          );
-        });
-        if (!pending?.tag || sent[1] !== 0)
-          throw fail('Companion supplied no correlated direct region receipt', 'unknown');
-        timer = setTimeout(
-          () => {
-            done(fail('No tagged region reply before timeout', 'unknown'));
-          },
-          Math.min(120_000, Math.max(12_000, sent.readUInt32LE(6) + 5_000)),
-        );
-        const value = await reply;
-        if (value instanceof Error) throw value;
-        return decodeRegions(value);
-      } finally {
-        pending = undefined;
-        if (timer) clearTimeout(timer);
-      }
-    },
+    readRegions: async (peer: string, route?: Discovery) =>
+      decodeRegions(await read(peer, 'regions', route)),
+    readAccessList: async (peer: string) => decodeAccessList(await read(peer, 'acl')),
   };
 }

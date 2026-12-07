@@ -82,6 +82,11 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
         if ('kind' in result) return yield* submit(result, Effect.void, request.incident_id);
         return result;
       }
+      case 'node.pin': {
+        const result = yield* stationIO(() => store.nodePin(request));
+        changed();
+        return result;
+      }
       case 'friend.set':
       case 'team.save':
       case 'team.link':
@@ -101,6 +106,11 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
       case 'channel.configure':
         return yield* settings.apply(request);
       case 'repeater.login':
+      case 'node.telemetry':
+      case 'repeater.advert':
+      case 'repeater.sync_clock':
+      case 'repeater.reboot':
+      case 'repeater.access_list':
       case 'repeater.logout':
       case 'repeater.get':
       case 'repeater.set':
@@ -162,6 +172,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
       case 'radio.pair_ble':
       case 'radio.connect':
       case 'contacts.refresh':
+      case 'contacts.save_advert':
       case 'radio.disconnect': {
         const reserved = yield* stationIO(() => store.beginControl(request));
         if (!reserved.created) {
@@ -175,6 +186,20 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
           if (request.kind === 'radio.pair_ble')
             return yield* stationIO((signal) => pairBluetooth(request.address, signal));
           if (request.kind === 'contacts.refresh') return yield* radios.refresh(request.radio_id);
+          if (request.kind === 'contacts.save_advert') {
+            const raw = yield* stationIO(() =>
+              store.contactAdvert(request.radio_id, request.peer_key),
+            );
+            const entry = yield* radios.selected(request.radio_id);
+            const row = yield* stationIO(() =>
+              entry.session.saveAdvert(request.radio_id, request.peer_key, raw),
+            );
+            yield* stationIO(() =>
+              store.saveContactReadback(request.radio_id, request.peer_key, row),
+            );
+            changed();
+            return { radio_id: request.radio_id, peer_key: request.peer_key, saved: true };
+          }
           if (request.kind === 'radio.disconnect') {
             yield* radios.disconnect(request.radio_id);
             return { radio_id: request.radio_id, connected: false };

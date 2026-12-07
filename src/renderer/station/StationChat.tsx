@@ -17,9 +17,9 @@ import type {
   StationSearchHit,
 } from '../../shared/stationDesktop';
 import { chatterIdentity } from './chatterContour';
+import { presentChatTimeline } from './chatTimeline';
 import { conversationLabel } from './conversationLabel';
 import { ConversationMute } from './ConversationMute';
-import { mentionMatcher, presentMessage } from './messageAttention';
 import { RemoveChannelButton } from './RemoveChannelButton';
 import { StationAvatar } from './StationAvatar';
 import { StationIcon } from './StationIcon';
@@ -38,12 +38,6 @@ import { StationReportComposer } from './StationReportComposer';
 import { describeFailure, type RunCommand } from './StationWorkspace';
 import { useClockFormat } from './useClockFormat';
 
-const day = new Intl.DateTimeFormat(undefined, {
-  weekday: 'short',
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-});
 const states: Record<string, string> = {
   accepted: 'queued',
   dispatching: 'sending',
@@ -217,10 +211,10 @@ export function StationChat({
     return page;
   }, [history, viewingMatch, searchHit]);
   const localName = radio || history?.local_radio_name;
-  const presentations = useMemo(() => {
-    const matcher = mentionMatcher(localName);
-    return messages.map((m) => presentMessage(m, matcher, history?.reply_owners?.[m.message_id]));
-  }, [messages, localName, history?.reply_owners]);
+  const timeline = useMemo(
+    () => presentChatTimeline(messages, localName, history?.reply_owners),
+    [messages, localName, history?.reply_owners],
+  );
   const highlighted = useRef<HTMLElement>(null);
   useEffect(() => {
     if (history && viewingMatch) highlighted.current?.scrollIntoView({ block: 'nearest' });
@@ -275,6 +269,7 @@ export function StationChat({
       if (localStorage.getItem(replyKey) === reply) chooseReply('');
       setBefore(undefined);
       follow.current = true;
+      if (list.current) list.current.scrollTop = list.current.scrollHeight;
     }
   }
   return (
@@ -389,21 +384,19 @@ export function StationChat({
                 {history ? 'no messages in this channel yet' : 'loading messages…'}
               </p>
             )}
-            {messages.map((m, index) => {
-              const prior = messages[index - 1];
-              const date = day.format(m.timestamp);
-              const newDay = !prior || day.format(prior.timestamp) !== date;
-              const grouped =
-                !!prior &&
-                !newDay &&
-                prior.sender === m.sender &&
-                prior.direction === m.direction &&
-                m.timestamp >= prior.timestamp &&
-                m.timestamp - prior.timestamp < 300000;
+            {timeline.map((entry) => {
+              const {
+                message: m,
+                quoted,
+                parts,
+                attention,
+                heading,
+                grouped,
+                displayClock,
+              } = entry;
               const author = m.direction === 'outbound' ? 'you' : m.sender || 'unknown sender';
               const evidence = m.latest_attempt;
               const media = parseEnvelope(m.text);
-              const { quoted, parts, attention } = presentations[index];
               const reaction = parseMeshcoreOpenReactionWire(m.text);
               const parent = reaction ? parents.get(reaction.targetHash) : undefined;
               return (
@@ -424,7 +417,7 @@ export function StationChat({
                   {viewingMatch && searchHit?.message_id === m.message_id && (
                     <small>search match</small>
                   )}
-                  {newDay && <div className="station-date">{date}</div>}
+                  {heading && <div className="station-date">{heading}</div>}
                   <div className="station-msg-layout">
                     {!grouped && <StationAvatar identity={chatterIdentity(m, conversation)} />}
                     <div className="station-msg-body">
@@ -455,14 +448,26 @@ export function StationChat({
                       {!grouped && (
                         <header>
                           <strong>{author}</strong>{' '}
-                          <time dateTime={new Date(m.timestamp).toISOString()}>
-                            {time.format(m.timestamp)}
-                          </time>
+                          {displayClock && (
+                            <time
+                              dateTime={displayClock.toISOString()}
+                              title={
+                                m.observed_at === null
+                                  ? 'sender time · ' + new Date(m.timestamp).toLocaleString()
+                                  : undefined
+                              }
+                            >
+                              {m.observed_at === null && 'sent '}
+                              {time.format(displayClock)}
+                            </time>
+                          )}
                         </header>
                       )}
                       <p
                         aria-label={
-                          grouped ? author + ' at ' + time.format(m.timestamp) : undefined
+                          grouped && displayClock
+                            ? author + ' at ' + time.format(displayClock)
+                            : undefined
                         }
                       >
                         {attention && (

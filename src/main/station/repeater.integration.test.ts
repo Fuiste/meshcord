@@ -19,6 +19,7 @@ it('matches repeater login, status, telemetry and tagged CLI readback to full ho
     worker = join(root, 'db.cjs');
   const fixture = await startMeshcoreRadio(),
     peer = fixture.addRepeater(88, 'Fixture Ridge');
+  const sensor = fixture.addSensor(93, 'Creek Gauge');
   let station: Awaited<ReturnType<typeof acquireLocalStation>> | undefined;
   const post = <T>(command: unknown) =>
     stationQuery<T>(profile, '/v1/commands', { method: 'POST', body: JSON.stringify(command) });
@@ -87,6 +88,8 @@ it('matches repeater login, status, telemetry and tagged CLI readback to full ho
     expect((await submit(['login', peer], 'bad-fixture')).receipt.state).toBe('failed');
     expect((await submit(['login', peer], '')).receipt.result).toMatchObject({ role: 'readonly' });
     expect((await submit(['get', peer, 'name'])).receipt.state).toBe('failed');
+    expect((await submit(['reboot', peer])).receipt.state).toBe('failed');
+    expect((await submit(['access-list', peer])).receipt.state).toBe('failed');
     expect((await submit(['trace', peer])).receipt.state).toBe('failed');
     expect((await submit(['discover', peer])).receipt.result).toMatchObject({
       route: {
@@ -109,6 +112,13 @@ it('matches repeater login, status, telemetry and tagged CLI readback to full ho
       },
     });
     expect(
+      await stationQuery(profile, '/v1/repeaters/' + radio_id + '/' + peer + '/paths'),
+    ).toMatchObject([
+      { kind: 'trace', state: 'complete', route: { outbound: { hops: ['1112'] } } },
+      { kind: 'discovery', state: 'complete' },
+      { kind: 'trace', state: 'failed', requested_at: expect.any(Number) },
+    ]);
+    expect(
       (await submit(['set', peer, 'name', 'Evening Ridge', '--expect', '0'.repeat(64)])).receipt
         .state,
     ).toBe('failed');
@@ -116,6 +126,15 @@ it('matches repeater login, status, telemetry and tagged CLI readback to full ho
       role: 'admin',
     });
     const read = await submit(['get', peer, 'name']);
+    expect((await submit(['advert', peer])).receipt.result).toMatchObject({
+      outcome: 'acknowledged',
+    });
+    expect((await submit(['sync-clock', peer])).receipt.result).toMatchObject({
+      outcome: 'acknowledged',
+    });
+    expect((await submit(['access-list', peer])).receipt.result).toMatchObject({
+      entries: [{ prefix: '110000000000', permissions: 3 }],
+    });
     expect(read.receipt.result.value).toBe('Fixture Ridge');
     expect((await submit(['status', peer])).receipt.result).toMatchObject({
       stats: { batt_milli_volts: 4180, noise_floor: -114, total_up_time_secs: 86400 },
@@ -127,6 +146,41 @@ it('matches repeater login, status, telemetry and tagged CLI readback to full ho
         { kind: 'temperature', values: { value: 18.7 } },
       ],
     });
+    const nodeBase = '/v1/nodes/' + radio_id + '/' + peer;
+    const observations = await stationQuery<{ series: { series_id: string; metric: string }[] }>(
+      profile,
+      nodeBase + '/observations',
+    );
+    const temperature = observations.series.find((row) => row.metric === 'temperature')!;
+    const callsBefore = fixture.commands.length;
+    await post({
+      kind: 'node.pin',
+      command_id: 'node-pin',
+      radio_id,
+      peer_key: peer,
+      series_id: temperature.series_id,
+      pinned: true,
+    });
+    expect(
+      await stationQuery(
+        profile,
+        nodeBase + '/history?' + new URLSearchParams({ series: temperature.series_id }).toString(),
+      ),
+    ).toMatchObject({
+      series: { metric: 'temperature', value: 18.7, pinned: true },
+      samples: [{ value: 18.7 }],
+    });
+    await post({
+      kind: 'friend.set',
+      command_id: 'favorite-node',
+      radio_id,
+      peer_key: peer,
+      pinned: true,
+    });
+    expect(await stationQuery(profile, '/v1/nodes/' + radio_id + '/watchlist')).toMatchObject({
+      nodes: [{ peer_key: peer, pins: [{ series_id: temperature.series_id, value: 18.7 }] }],
+    });
+    expect(fixture.commands).toHaveLength(callsBefore);
     const written = await submit([
       'set',
       peer,
@@ -145,6 +199,41 @@ it('matches repeater login, status, telemetry and tagged CLI readback to full ho
     ).toBe('failed');
     expect((await submit(['logout', peer])).receipt.result).toMatchObject({ role: null });
     expect((await submit(['telemetry', peer])).receipt.state).toBe('failed');
+    await submit(['login', peer], 'fixture-admin');
+    const reboot = await submit(['reboot', peer]);
+    expect(reboot.receipt.result).toMatchObject({ outcome: 'submitted' });
+    const sentBeforeReplay = fixture.commands.length;
+    expect(await post(reboot.command)).toMatchObject({ state: 'complete' });
+    expect(fixture.commands).toHaveLength(sentBeforeReplay);
+    expect(await stationQuery(profile, '/v1/repeaters/' + radio_id + '/' + peer + '/role')).toEqual(
+      { role: null },
+    );
+    const sensorPlan = planCli(
+      ['contacts', 'telemetry', sensor, '--radio', radio_id],
+      () => 'sensor-read',
+    );
+    if (sensorPlan.action !== 'mutate') throw new Error('expected sensor request');
+    await post(sensorPlan.command(radio_id));
+    await expect
+      .poll(() => stationQuery(profile, '/v1/repeaters/operations/sensor-read'))
+      .toMatchObject({
+        state: 'complete',
+        result: {
+          readings: [
+            { channel: 7, kind: 'altitude', values: { value: -32 } },
+            { channel: 12, kind: 'temperature', values: { value: 9.3 } },
+          ],
+        },
+      });
+    expect(
+      await stationQuery(profile, '/v1/nodes/' + radio_id + '/' + sensor + '/observations'),
+    ).toMatchObject({
+      status_at: null,
+      series: expect.arrayContaining([
+        expect.objectContaining({ channel: 7, value: -32 }),
+        expect.objectContaining({ channel: 12, value: 9.3 }),
+      ]),
+    });
     const db = new DatabaseSync(join(profile, 'station.sqlite'), { readOnly: true });
     try {
       expect(JSON.stringify(db.prepare('SELECT * FROM control').all())).not.toMatch(

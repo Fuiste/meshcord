@@ -61,6 +61,7 @@ export const StationSnapshot = Schema.Struct({
   directory_radios: Schema.optional(Schema.Array(Schema.String)),
   directory_revision: Schema.optional(nullable),
   incident_revision: Schema.optional(Schema.Int),
+  node_revision: Schema.optional(Schema.Int),
   api_version: Schema.Literal(1),
   cursor: Schema.String,
   conversations: Schema.Array(StationConversationRow),
@@ -105,6 +106,7 @@ export const StationHistory = Schema.Struct({
         }),
       ),
       timestamp: Schema.Finite,
+      observed_at: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
       direction: Schema.Literals(['inbound', 'outbound']),
       latest_attempt: Schema.NullOr(
         Schema.Struct({
@@ -128,6 +130,7 @@ export const StationSearchResults = Schema.Struct({
       sender: Schema.String,
       text: Schema.String,
       timestamp: Schema.Finite,
+      observed_at: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
       direction: Schema.Literals(['inbound', 'outbound']),
     }),
   ),

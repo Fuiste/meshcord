@@ -1,8 +1,34 @@
 # contacts and direct messages
 
-to take one reported position into an offline mapping app, select the contact under **map** or **network** and choose **export waypoint (.gpx)**. choose a new file. the gpx 1.1 waypoint includes the selected name, latitude and longitude. its description identifies the last advert time when available. contacts without coordinates have no export action. the cli equivalent is `meshcord map export-point <contact-key> <new-file.gpx> --radio <receiver-key>`.
+open **network → contacts**, choose the receiving radio and select a node. filter by name, public key, node type or inventory. **overview** shows the last advert and saved readings. **identity** shows the full public key. the inspector identifies which nodes are in the radio inventory and which are retained locally.
 
-this file exchange is available with retained data while the radio is disconnected. live cot streams, tak client certificates, remote relay and two-way chat from the earlier gateway need a separately qualified network service. [1.x gateway reference](https://github.com/Fuiste/meshcord/blob/095e5dfae136dc7344304ea06ed01290b0d5e0f3/docs/tak.md)
+## favorites and readings
+
+choose **add to favorites**, then open **network → favorites · watchlist**. use the pin beside a reading to show its latest value and receipt time on that node’s card. select the pinned value to open its history. favorites and pins belong to the selected radio and stay available after disconnect.
+
+readings are grouped by source and sensor channel. two temperature sensors on the same node keep separate histories. change the display between metric and imperial when the readings support it. a measured zero appears as zero. a missing sensor field in a complete telemetry reply appears as a gap. a timeout preserves the last reading and its original time.
+
+opening a node or chart reads the station database. to sample a sensor node, connect its companion and choose **request sensor readings** in **overview**. for a companion contact, the same control is under **identity**. the node must be in the connected radio’s inventory, and its firmware and sharing permissions determine what it returns. repeater requests have their own login and controls. [manage a repeater](station-repeaters.md)
+
+```sh
+meshcord node watchlist --radio <radio-key>
+meshcord node observations <peer-key> --radio <radio-key>
+meshcord node history <peer-key> <series-id> --radio <radio-key>
+meshcord node pin <peer-key> <series-id> --radio <radio-key>
+meshcord node unpin <peer-key> <series-id> --radio <radio-key>
+meshcord contacts telemetry <peer-key> --radio <radio-key>
+```
+
+copy a `series_id` from `node observations`. history returns up to 500 samples in chronological order. `--since` and `--until` accept inclusive unix milliseconds. successful status and telemetry receipts saved by earlier station versions are included when available. `contacts telemetry` sends a radio request and returns an operation id.
+
+## direct messages and permissions
+
+to save a recently heard node, set the inventory filter to **heard locally**, select the node and choose **save to radio**. this action needs the connected receiving radio and a retained, signature-verified advert for the full peer key. meshcord imports that advert and checks the companion’s address book for the exact key before showing success. the monitoring window retains raw packets for up to one hour, subject to its packet limit.
+
+```sh
+meshcord contacts list --inventory heard --radio <radio-key>
+meshcord contacts save <peer-key> --radio <radio-key>
+```
 
 connect a companion, then run `meshcord contacts list`. add `--radio <full-key>` when multiple radios are connected or to read a disconnected radio's cached directory. `--search` matches a name or public-key prefix. `--located` selects contacts with reported coordinates. a page contains a continuation token for `--after`.
 
@@ -15,7 +41,7 @@ meshcord chat send <conversation-id> --radio <radio-key> --text "hello"
 meshcord operation get <operation-id>
 ```
 
-in **network → contacts**, select the contact and open **contact permissions**. each grant controls a single permission on that radio. the choices are basic telemetry, location, environment and remote cli access. location and environment grants take effect under the companion's telemetry sharing policy. granting remote cli allows this peer to issue supported commands to the companion.
+under **identity → contact permissions**, each grant controls one permission on that radio. the choices are basic telemetry, location, environment and remote cli access. location and environment grants take effect under the companion's telemetry sharing policy. granting remote cli allows this peer to issue supported commands to the companion.
 
 the cli takes the current numeric `flags` from `contacts get` (0–255). the station checks the full contact key, changes one bit and reads the flags back. if the flags changed elsewhere, refresh and review the current state before trying again. [companion protocol implementation](https://github.com/meshcore-dev/MeshCore/blob/companion-v1.19.0/examples/companion_radio/MyMesh.cpp)
 
@@ -28,6 +54,10 @@ after the companion accepts a direct send, `awaiting_ack` means the station has 
 http clients use `GET /v1/contacts?radio=<key>` and `GET /v1/contacts/<peer-key>?radio=<key>`. mutations use `POST /v1/commands`. operation ids, history pages, unread counts and direct conversation ids are shared by the cli and desktop.
 
 ## network and offline map
+
+to take a reported position into an offline mapping app, select the contact under **map** or **network** and choose **export waypoint (.gpx)**. choose a new file. the gpx 1.1 waypoint includes the selected name, latitude and longitude, plus the last advert time when available. the cli equivalent is `meshcord map export-point <contact-key> <new-file.gpx> --radio <receiver-key>`.
+
+this file exchange works with retained data while the radio is disconnected. live cot streams, tak client certificates, remote relay and two-way chat from the earlier gateway need a separately qualified network service. [1.x gateway reference](https://github.com/Fuiste/meshcord/blob/095e5dfae136dc7344304ea06ed01290b0d5e0f3/docs/tak.md)
 
 network lists all retained contacts for the selected radio, including stations with no position. map queries contacts within its current geographic bounds. select a marker or a row to inspect the full key, coordinates and last reported advert. arrow keys pan the focused map, the zoom buttons change scale, and **fit stations** frames all reported locations. the table, paging and chat actions work with the keyboard. disconnecting the radio leaves the cached directory available.
 

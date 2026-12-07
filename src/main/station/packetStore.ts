@@ -2,6 +2,7 @@ import type { StatementSync } from 'node:sqlite';
 
 import { parseMeshCoreRfPacket } from '../../shared/meshcoreRfPacketParse';
 import type { PacketDetail, PacketPage, PathGraph } from '../../shared/stationPackets';
+import { rememberAdvert } from './advertStore';
 import { StationStoreError } from './storeTypes';
 
 export const packetSchema = `
@@ -51,7 +52,7 @@ export function recordPacket(sql: Sql, s: Sample) {
     for (let i = 0; i < bytes.length; i += parsed.pathHashSizeBytes)
       hops.push(bytes.subarray(i, i + parsed.pathHashSizeBytes).toString('hex'));
   }
-  sql(
+  const recorded = sql(
     'INSERT INTO rf_packet SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM rf_detail WHERE radio_id=? AND seq=?)',
   ).run(
     s.radio_id,
@@ -68,6 +69,8 @@ export function recordPacket(sql: Sql, s: Sample) {
     s.radio_id,
     s.seq,
   );
+  if (recorded.changes && parsed.ok && parsed.advert)
+    return rememberAdvert(sql, s.radio_id, s.seq, s.observed_at, raw, parsed);
 }
 export function packetQueries(sql: Sql, now: () => number) {
   function packetPage(radio: string, before?: number, limit = 50, kind?: string): PacketPage {

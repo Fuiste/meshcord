@@ -13,7 +13,7 @@ import {
   disposeUserData,
   launchApp,
   type LaunchedApp,
-  repoRoot,
+  stationTestRuntime,
 } from './electronApp';
 import { startMeshcoreRadio } from './fixtures/meshcore-radio';
 import { verifyStationChatter } from './fixtures/station-chat-reception';
@@ -27,15 +27,12 @@ test('row actions transmit measured acknowledgements, replies and reactions to t
   const radio = await startMeshcoreRadio();
   const peer = radio.addChatContact(51, 'Juniper');
   const repeater = radio.addRepeater(73, 'ridge lookout');
-  const server = spawn(
-    process.execPath,
-    [join(repoRoot, 'dist-electron/station/meshcord.cjs'), 'serve'],
-    {
-      env: { ...process.env, MESHCORD_STATION_HOME: home },
-      windowsHide: true,
-      stdio: 'ignore',
-    },
-  );
+  const { runtime, cli } = stationTestRuntime();
+  const server = spawn(runtime, [cli, 'serve'], {
+    env: { ...process.env, MESHCORD_STATION_HOME: home },
+    windowsHide: true,
+    stdio: 'ignore',
+  });
   const exited = once(server, 'exit');
   let app: LaunchedApp | undefined;
   try {

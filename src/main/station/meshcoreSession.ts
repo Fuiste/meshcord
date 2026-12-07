@@ -32,6 +32,7 @@ import { groupReading, meshcoreSentGroupDigest } from './meshcoreRepeat';
 import { repeaterLink } from './meshcoreRepeater';
 import { roomLink } from './meshcoreRooms';
 import { channelRotation, nextInboxFrame, queuedSlot } from './meshcoreRotation';
+import { advertImporter } from './meshcoreSaveAdvert';
 import { radioAdmin, selfQuery } from './meshcoreSettings';
 import { type MeshcoreRadioStats, pollMeshcoreStats } from './meshcoreStats';
 import type { MeshcoreByteTransport } from './meshcoreTransport';
@@ -69,6 +70,7 @@ export interface MeshcoreSession extends ReturnType<typeof meshcoreMediaTranspor
   readonly rooms: ReturnType<typeof roomLink>;
   readonly repeaters: ReturnType<typeof repeaterLink>;
   setContactPermission(command: ContactPermission): Promise<number>;
+  saveAdvert(radio: string, peer: string, raw: Uint8Array | null): Promise<MeshcoreStationContact>;
   contacts(): Promise<readonly MeshcoreStationContact[]>;
   sendDirect(
     publicKey: string,
@@ -166,6 +168,10 @@ export async function connectMeshcoreTransport(
 
   function receive(frame: Buffer, observedAt: number): void {
     if (terminal || changingIdentity) return;
+    if (frame[0] === 0x8a) {
+      adverts.accept(frame);
+      return;
+    }
     if (rooms.accept(frame) || repeaters.accept(frame)) return;
     if (frame[0] === response.waiting) {
       requestInbox();
@@ -216,12 +222,13 @@ export async function connectMeshcoreTransport(
       });
   });
   const exclusive = remoteLease();
+  const adverts = advertImporter(link);
   const rooms = roomLink(link, exclusive);
   const mayPostToRoom = (key: string) => {
     const role = rooms.role(key);
     return role === 'readwrite' || role === 'admin';
   };
-  const repeaters = repeaterLink(link, exclusive, (key) => rooms.role(key, 2));
+  const repeaters = repeaterLink(link, exclusive, (key) => rooms.role(key, 2), rooms.invalidate);
   let ownerId = '';
   const rotation = channelRotation(
     link,
@@ -351,6 +358,7 @@ export async function connectMeshcoreTransport(
       pollRadioStats: () => pollMeshcoreStats(link, firmwareVersion),
       setContactPermission: (command) => link.serialize(() => setContactPermission(link, command)),
       contacts: () => link.serialize(() => readMeshcoreContacts(link)),
+      saveAdvert: adverts.save,
       sendDirect: (publicKey, text, timestampSeconds) =>
         sendMeshcoreDirect(link, publicKey, text, timestampSeconds, mayPostToRoom),
       get channels() {

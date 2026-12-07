@@ -11,6 +11,15 @@ import { _electron as electron, type ElectronApplication, type Page } from '@pla
 /** Playwright is always invoked from the repository root (`pnpm run test:e2e`). */
 export const repoRoot = process.cwd();
 
+/** Exercise the station shipped alongside the desktop under test. */
+export function stationTestRuntime() {
+  const packaged = process.env.MESHCORD_E2E_PACKAGED_EXE;
+  const cli = packaged
+    ? path.join(path.dirname(packaged), 'resources', 'station', 'meshcord.cjs')
+    : path.join(repoRoot, 'dist-electron', 'station', 'meshcord.cjs');
+  return { cli, runtime: packaged ? path.join(path.dirname(cli), 'node.exe') : process.execPath };
+}
+
 const DISPOSE_USER_DATA_MAX_ATTEMPTS = 5;
 const DISPOSE_USER_DATA_RETRY_BASE_MS = 50;
 /** Graceful `app.close()` budget before escalating to a force-kill. */
@@ -90,16 +99,19 @@ export async function disposeUserData(userDataDir: string): Promise<void> {
  */
 export async function launchApp(options: LaunchAppOptions): Promise<LaunchedApp> {
   const stationApp = path.join(repoRoot, 'dist-electron', 'standalone', 'app');
-  for (const entry of [
-    'main/station.js',
-    'station/meshcord.cjs',
-    'station/station-store-worker.cjs',
-  ]) {
-    if (!existsSync(path.join(stationApp, 'dist-electron', entry))) {
-      throw new Error('missing station build. run pnpm build');
-    }
-  }
   const packagedExe = process.env.MESHCORD_E2E_PACKAGED_EXE;
+  const { cli, runtime } = stationTestRuntime();
+  const entries = [
+    cli,
+    runtime,
+    path.join(path.dirname(cli), 'station-store-worker.cjs'),
+    packagedExe
+      ? path.join(path.dirname(packagedExe), 'resources', 'app.asar')
+      : path.join(stationApp, 'dist-electron', 'main', 'station.js'),
+  ];
+  for (const entry of entries) {
+    if (!existsSync(entry)) throw new Error('missing station build file: ' + entry);
+  }
   const executablePath =
     packagedExe ?? (createRequire(path.join(repoRoot, 'package.json'))('electron') as string);
   if (!existsSync(executablePath)) {

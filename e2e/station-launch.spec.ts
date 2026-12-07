@@ -13,6 +13,7 @@ import {
   launchApp,
   type LaunchedApp,
   repoRoot,
+  stationTestRuntime,
 } from './electronApp';
 
 test('two independent desktop launches start one station that survives both desktops', async () => {
@@ -51,11 +52,12 @@ test('two independent desktop launches start one station that survives both desk
     await expect.poll(() => markers('exited-')).toBe(1);
     await Promise.all(desktop.map(closeApp));
     desktop.length = 0;
-    const { stdout } = await promisify(execFile)(
-      process.execPath,
-      [join(repoRoot, 'dist-electron', 'station', 'meshcord.cjs'), '--json', 'station', 'status'],
-      { env: { ...process.env, MESHCORD_STATION_HOME: home }, windowsHide: true, timeout: 15000 },
-    );
+    const { runtime, cli } = stationTestRuntime();
+    const { stdout } = await promisify(execFile)(runtime, [cli, '--json', 'station', 'status'], {
+      env: { ...process.env, MESHCORD_STATION_HOME: home },
+      windowsHide: true,
+      timeout: 15000,
+    });
     expect(JSON.parse(stdout)).toMatchObject({ api_version: 1, radios: [], conversations: [] });
   } finally {
     try {

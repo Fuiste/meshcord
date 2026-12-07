@@ -187,7 +187,8 @@ export function MessageSearch({
                   <small>
                     {m.conversation_name} ·{' '}
                     {m.direction === 'outbound' ? 'you' : m.sender || 'unknown sender'} ·{' '}
-                    {new Date(m.timestamp).toLocaleString()}
+                    {m.observed_at === null && 'sent '}
+                    {new Date(m.observed_at ?? m.timestamp).toLocaleString()}
                   </small>
                   <strong>{m.text}</strong>
                 </button>

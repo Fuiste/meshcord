@@ -8,6 +8,7 @@ import { DirectoryCommand } from './stationDirectory';
 import { IdentityCommand } from './stationIdentity';
 import { IncidentCommand } from './stationIncidents';
 import { ProfileApply } from './stationMigration';
+import { NodePin } from './stationNodes';
 import { RadioAccessCommand } from './stationRadioAccess';
 import { RepeaterCommand } from './stationRepeater';
 import { RoomCommand } from './stationRooms';
@@ -49,6 +50,7 @@ export const StationCommand = Schema.Union([
   RepeaterCommand,
   ScheduleCommand,
   DirectoryCommand,
+  NodePin,
   IncidentCommand,
   RadioAccessCommand,
   IdentityCommand,
@@ -64,6 +66,7 @@ export const StationCommand = Schema.Union([
   StationRetry,
   Schema.Struct({ ...target, kind: Schema.Literal('chat.open_direct'), peer_key: radioKey }),
   Schema.Struct({ ...target, kind: Schema.Literal('contacts.refresh') }),
+  Schema.Struct({ ...target, kind: Schema.Literal('contacts.save_advert'), peer_key: radioKey }),
   Schema.Struct({
     ...target,
     kind: Schema.Literal('chat.read'),

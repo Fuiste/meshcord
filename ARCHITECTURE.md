@@ -23,6 +23,6 @@ flowchart LR
 
 a client can recover the receipt for a command by resubmitting its id and matching payload. sending again is a separate attempt. the station records observed relays, recipient acknowledgements and host receipts independently. the sqlite worker commits changes before the event stream publishes them, so another client can catch up from a cursor or request a fresh snapshot.
 
-v2 ships a local api. radio tcp connects to a companion; it does not expose the station as a remote service. the product version is 2.0.0 and its wire api is v1.
+v2 ships a local api. radio tcp connects to a companion; it does not expose the station as a remote service. the product version is 2.1.0 and its wire api is v1.
 
 [implementation guide](docs/rebuild/maintaining.md) · [wire contract and openapi](docs/rebuild/clients.md) · [architecture decisions](docs/rebuild/architecture.md) · [performance and verification](docs/rebuild/verification.md)

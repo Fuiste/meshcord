@@ -1,5 +1,6 @@
 import { Option, Schema } from 'effect';
 
+import { NodePaths } from '../../shared/stationPaths';
 import {
   RepeaterCommand,
   type RepeaterDesktopApi,
@@ -9,6 +10,12 @@ import { stationQuery } from './clientApi';
 
 const key = /^[a-f0-9]{64}$/;
 export const desktopRepeaters = (profilePath: (profile: string) => string): RepeaterDesktopApi => ({
+  async nodePaths(profile, radio, peer) {
+    if (!key.test(radio) || !key.test(peer)) throw new Error('invalid repeater identity');
+    return Schema.decodeUnknownSync(NodePaths)(
+      await stationQuery(profilePath(profile), '/v1/repeaters/' + radio + '/' + peer + '/paths'),
+    );
+  },
   async repeaterRole(profile, radio, peer) {
     if (!key.test(radio) || !key.test(peer)) throw new Error('invalid repeater identity');
     const value = await stationQuery<{ role: unknown }>(

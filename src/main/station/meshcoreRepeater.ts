@@ -7,7 +7,7 @@ import { type Discovery, matchTrace, readDiscovery, traceRequest } from './meshc
 import { MeshcoreCompanionError, type MeshcoreLink } from './meshcoreByteLink';
 import { readMeshcoreContacts } from './meshcoreContacts';
 import type { MeshcoreStationMessage } from './meshcoreFrames';
-import { regionLookup } from './meshcoreRegions';
+import { repeaterBinaryQueries } from './meshcoreRegions';
 
 const failure = (
   message: string,
@@ -25,8 +25,9 @@ export function repeaterLink(
   link: MeshcoreLink,
   exclusive: <T>(work: () => Promise<T>) => Promise<T>,
   role: (key: string) => string | undefined,
+  invalidateRole: (key: string) => void,
 ) {
-  const regions = regionLookup(link);
+  const binary = repeaterBinaryQueries(link);
   let wait: Pending | undefined;
   const retired = new Set<string>();
   let nextTag = randomInt(1296);
@@ -34,7 +35,7 @@ export function repeaterLink(
   const timers = new Map<string, number>();
   const paths = new Map<string, Discovery>();
   function accept(frame: Buffer) {
-    if (regions.accept(frame)) return true;
+    if (binary.accept(frame)) return true;
     if (frame[0] === 0x89) {
       if (
         wait?.trace &&
@@ -70,10 +71,12 @@ export function repeaterLink(
   }
   async function exchange(
     peer: string,
-    kind: Query,
+    request: Query | 'contactTelemetry',
     command?: string,
     trace?: ReturnType<typeof traceRequest>,
   ) {
+    const contactTelemetry = request === 'contactTelemetry';
+    const kind = request === 'contactTelemetry' ? 'telemetry' : request;
     const fence = kind + peer;
     if (retired.has(fence))
       throw failure('Reconnect the companion before retrying this untagged remote request');
@@ -92,9 +95,14 @@ export function repeaterLink(
         const peers = (await readMeshcoreContacts(link)).filter((p) =>
           p.publicKey.startsWith(peer.slice(0, 8)),
         );
-        if (peers.length !== 1 || peers[0].publicKey !== peer || peers[0].type !== 2)
-          throw failure('Select an unambiguous repeater contact');
-        if (!role(peer)) throw failure('Log in to the selected repeater first');
+        if (
+          peers.length !== 1 ||
+          peers[0].publicKey !== peer ||
+          !(contactTelemetry ? [1, 4].includes(peers[0].type) : peers[0].type === 2)
+        )
+          throw failure('Select an unambiguous, compatible radio contact');
+        if (!contactTelemetry && !role(peer))
+          throw failure('Log in to the selected repeater first');
         wait = { peer, kind, tag, trace, done: complete };
         const identity = Buffer.from(peer, 'hex');
         let cmd: Buffer;
@@ -126,10 +134,15 @@ export function repeaterLink(
         retired.add(fence);
         throw failure('Companion omitted the remote request receipt', 'unknown');
       }
+      // This firmware resets before it can send a CLI reply. The receipt is local acceptance only.
+      if (kind === 'cli' && command === 'reboot') {
+        invalidateRole(peer);
+        return Buffer.alloc(0);
+      }
       timeout = setTimeout(
         () => {
           if (kind !== 'cli' && kind !== 'trace') retired.add(fence);
-          complete(failure('Repeater response timed out; remote outcome unknown', 'unknown'));
+          complete(failure('Node response timed out; remote outcome unknown', 'unknown'));
         },
         Math.min(120_000, Math.max(12_000, sent.readUInt32LE(6) + 5_000)),
       );
@@ -158,7 +171,7 @@ export function repeaterLink(
       return {
         radio_id: cmd.radio_id,
         peer_key: peer,
-        ...(await regions.read(peer, paths.get(peer))),
+        ...(await binary.readRegions(peer, paths.get(peer))),
       };
     if (cmd.kind === 'repeater.discover') {
       paths.delete(peer);
@@ -172,19 +185,38 @@ export function repeaterLink(
       const request = traceRequest(peer, route);
       const result = matchTrace(await exchange(peer, 'trace', undefined, request), request);
       if (!result) throw failure('Uncorrelated trace response');
-      return { observed_at: Date.now(), trace: result };
+      return { observed_at: Date.now(), route, trace: result };
     }
     if (cmd.kind === 'repeater.status') {
       const data = await exchange(peer, 'status');
       if (data.length < 48) throw failure('Truncated repeater status reply');
       return { observed_at: Date.now(), stats: parseRepeaterStatsFromStatusData(data) };
     }
-    if (cmd.kind === 'repeater.telemetry') {
-      const data = await exchange(peer, 'telemetry');
+    if (cmd.kind === 'repeater.telemetry' || cmd.kind === 'node.telemetry') {
+      const data = await exchange(
+        peer,
+        cmd.kind === 'node.telemetry' ? 'contactTelemetry' : 'telemetry',
+      );
       return { observed_at: Date.now(), ...decodeCayenneLpp(data) };
     }
     if (role(peer) !== 'admin')
       throw failure('Administrator access is required for repeater settings');
+    if (cmd.kind === 'repeater.access_list') return binary.readAccessList(peer);
+    if (cmd.kind === 'repeater.reboot') {
+      await exchange(peer, 'cli', 'reboot');
+      return {
+        observed_at: Date.now(),
+        outcome: 'submitted',
+        message: 'Companion accepted the reboot request. Remote restart is unconfirmed.',
+      };
+    }
+    if (cmd.kind === 'repeater.advert' || cmd.kind === 'repeater.sync_clock') {
+      const command = cmd.kind === 'repeater.advert' ? 'advert.zerohop' : 'clock sync';
+      const reply = (await exchange(peer, 'cli', command)).toString('utf8').trim();
+      if (!/^OK(?:$|[ ,.-])/i.test(reply))
+        throw failure(reply || 'No confirmation from the repeater');
+      return { observed_at: Date.now(), outcome: 'acknowledged', message: reply };
+    }
     if (cmd.kind === 'repeater.get') return inspect(peer, cmd.field);
     if (cmd.kind !== 'repeater.set') throw failure('Unknown repeater query', 'invalid');
     const { field, value } = cmd;
@@ -215,7 +247,7 @@ export function repeaterLink(
     text,
     perform: (cmd: RepeaterCommand) => exclusive(() => perform(cmd)),
     close: () => {
-      regions.close();
+      binary.close();
       wait?.done(failure('Radio disconnected during repeater exchange', 'unknown'));
     },
   };

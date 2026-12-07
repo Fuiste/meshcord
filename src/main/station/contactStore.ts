@@ -26,6 +26,8 @@ export interface ContactPage {
   after?: string;
   search?: string;
   located?: boolean;
+  type?: number;
+  inventory?: 'radio' | 'archive' | 'heard';
   bounds?: readonly [number, number, number, number];
 }
 export interface StationContact {
@@ -41,6 +43,8 @@ export interface StationContact {
   updated_at: number;
   active: boolean;
   favorite: boolean;
+  saveable_advert?: boolean;
+  heard_advert?: boolean;
   conversation_id: string | null;
 }
 interface Dependencies {
@@ -55,6 +59,7 @@ interface Dependencies {
     text: string,
     timestamp: number,
     frame: string,
+    observedAt: number | null,
     id?: string,
   ) => StationMessage;
   change: (kind: StationEvent['kind'], radio: string, conv: string | null, id: string) => void;
@@ -63,10 +68,19 @@ const keyPattern = /^[a-f0-9]{64}$/;
 const columns = `SELECT c.radio_id,c.public_key,c.name,c.type,c.flags,c.latitude,c.longitude,
   coalesce(c.last_advert,0) AS last_advert_seconds,c.modified_seconds,c.updated_at,c.active,d.conversation_id,
   EXISTS(SELECT 1 FROM friend f WHERE f.radio_id=c.radio_id AND f.peer_key=c.public_key) AS favorite
-  FROM contact c LEFT JOIN conversation d ON d.radio_id=c.radio_id AND d.peer_key=c.public_key`;
-function contactRow(row: Record<string, unknown>) {
+  ,a.observed AS advert_observed, c.sync_token='heard' AS heard_advert
+  FROM contact c LEFT JOIN conversation d ON d.radio_id=c.radio_id AND d.peer_key=c.public_key
+  LEFT JOIN heard_advert a ON a.radio_id=c.radio_id AND a.peer_key=c.public_key AND a.conflict=0`;
+function contactRow(row: Record<string, unknown>, now: number) {
+  const { advert_observed, heard_advert, ...fields } = row;
   return {
-    ...row,
+    ...fields,
+    ...(heard_advert === 1 ? { heard_advert: true } : {}),
+    ...(row.active !== 1 &&
+    typeof advert_observed === 'number' &&
+    advert_observed >= now - advertWindow
+      ? { saveable_advert: true }
+      : {}),
     active: row.active === 1,
     favorite: row.favorite === 1,
   } as unknown as StationContact;
@@ -84,7 +98,7 @@ export function makeContactStore({
   function contact(radio: string, key: string) {
     const row = sql(columns + ' WHERE c.radio_id=? AND c.public_key=?').get(radio, key);
     if (!row) throw new StationStoreError('not_found', 'Unknown contact for this radio');
-    return contactRow(row);
+    return contactRow(row, now());
   }
 
   function contacts(radio: string, opts: ContactPage = {}) {
@@ -94,6 +108,13 @@ export function makeContactStore({
     const search = (opts.search ?? '').trim().toLowerCase();
     if (search.length > 128)
       throw new StationStoreError('invalid_input', 'Contact search is too long');
+    if (
+      opts.type !== undefined &&
+      (!Number.isInteger(opts.type) || opts.type < 0 || opts.type > 255)
+    )
+      throw new StationStoreError('invalid_input', 'Invalid contact type');
+    if (opts.inventory !== undefined && !['radio', 'archive', 'heard'].includes(opts.inventory))
+      throw new StationStoreError('invalid_input', 'Invalid contact inventory filter');
     const bounds = opts.bounds;
     if (
       bounds &&
@@ -112,6 +133,9 @@ export function makeContactStore({
       search,
       opts.located ?? false,
       bounds ?? null,
+      ...(opts.type !== undefined || opts.inventory !== undefined
+        ? [opts.type ?? null, opts.inventory ?? null]
+        : []),
     ]);
     let after = '';
     if (opts.after) {
@@ -124,6 +148,10 @@ export function makeContactStore({
       ` WHERE c.radio_id=? AND c.public_key>?
       AND (?=0 OR c.latitude IS NOT NULL) AND (?='' OR instr(lower(c.name),?)>0 OR substr(c.public_key,1,length(?))=?)
       ` +
+      (opts.type !== undefined ? ' AND c.type=?' : '') +
+      (opts.inventory !== undefined ? ' AND c.active=?' : '') +
+      (opts.inventory === 'heard' ? " AND c.sync_token='heard'" : '') +
+      (opts.inventory === 'archive' ? " AND c.sync_token<>'heard'" : '') +
       (bounds
         ? ' AND c.latitude BETWEEN ? AND ? AND ' +
           (bounds[0] <= bounds[2]
@@ -138,10 +166,13 @@ export function makeContactStore({
       search,
       search,
       search,
+      ...(opts.type !== undefined ? [opts.type] : []),
+      ...(opts.inventory !== undefined ? [Number(opts.inventory === 'radio')] : []),
       ...(bounds ? [bounds[1], bounds[3], bounds[0], bounds[2]] : []),
       limit + 1,
     );
-    const items = rows.slice(0, limit).map(contactRow);
+    const at = now();
+    const items = rows.slice(0, limit).map((row) => contactRow(row, at));
     const meta = sql('SELECT value FROM metadata WHERE key=?').get('contact-summary:' + radio);
     const stats = meta
       ? (JSON.parse(String(meta.value)) as Record<string, number | null>)
@@ -201,14 +232,27 @@ export function makeContactStore({
     const hits = sql(
       columns + ' WHERE c.radio_id=? AND substr(c.public_key,1,12)=? AND c.active=1 LIMIT 2',
     ).all(radio, prefix);
-    return hits.length === 1 ? contactRow(hits[0]) : null;
+    return hits.length === 1 ? contactRow(hits[0], now()) : null;
   }
 
-  function deliver(frame: UnresolvedDirectInput, id: string, peer: StationContact) {
+  function deliver(
+    frame: UnresolvedDirectInput,
+    id: string,
+    peer: StationContact,
+    observedAt: number | null,
+  ) {
     const conv = thread(peer);
     // For signed room traffic, the short author prefix is evidence in its own right.
     const sender = frame.sender_prefix ?? peer.public_key;
-    const result = append(conv, sender, frame.text, frame.timestamp, frame.frame_id, id);
+    const result = append(
+      conv,
+      sender,
+      frame.text,
+      frame.timestamp,
+      frame.frame_id,
+      observedAt,
+      id,
+    );
     sql(
       'INSERT INTO direct_origin(radio_id,frame_id,message_id,peer_prefix,sender_prefix,text_type) VALUES(?,?,?,?,?,?)',
     ).run(
@@ -234,17 +278,23 @@ export function makeContactStore({
       ).get(frame.radio_id, frame.frame_id);
       if (origin) return { message_id: String(origin.message_id), resolved: true };
       const held = sql(
-        'SELECT message_id FROM unresolved_direct WHERE radio_id=? AND frame_id=?',
+        'SELECT message_id,observed_at FROM unresolved_direct WHERE radio_id=? AND frame_id=?',
       ).get(frame.radio_id, frame.frame_id);
       const id = held ? String(held.message_id) : randomUUID();
       const peer = uniquePeer(frame.radio_id, frame.peer_prefix);
       if (peer) {
-        deliver(frame, id, peer);
+        const firstSeen = held?.observed_at;
+        deliver(
+          frame,
+          id,
+          peer,
+          typeof firstSeen === 'number' ? firstSeen : (frame.observed_at ?? now()),
+        );
         return { message_id: id, resolved: true };
       }
       if (!held) {
         sql(
-          'INSERT INTO unresolved_direct(message_id,radio_id,peer_prefix,sender_prefix,text,text_type,timestamp,frame_id) VALUES(?,?,?,?,?,?,?,?)',
+          'INSERT INTO unresolved_direct(message_id,radio_id,peer_prefix,sender_prefix,text,text_type,timestamp,frame_id,observed_at) VALUES(?,?,?,?,?,?,?,?,?)',
         ).run(
           id,
           frame.radio_id,
@@ -254,6 +304,7 @@ export function makeContactStore({
           frame.text_type,
           frame.timestamp,
           frame.frame_id,
+          frame.observed_at ?? now(),
         );
         change('direct.unresolved', frame.radio_id, null, id);
       }
@@ -282,7 +333,12 @@ export function makeContactStore({
           timestamp: Number(row.timestamp),
           frame_id: String(row.frame_id),
         };
-        deliver(frame, String(row.message_id), peer);
+        deliver(
+          frame,
+          String(row.message_id),
+          peer,
+          typeof row.observed_at === 'number' ? row.observed_at : null,
+        );
         count++;
       }
       return count;
@@ -361,3 +417,4 @@ export function makeContactStore({
     openDirect: (radio: string, key: string) => transaction(() => openThread(radio, key)),
   };
 }
+import { advertWindow } from './advertStore';

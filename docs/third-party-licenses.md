@@ -12,4 +12,4 @@ meshcord is distributed under gpl-3.0-or-later. the dependency versions for a so
 
 the desktop installer keeps the station payload under `resources/station`. the standalone cli archive places it in the extracted directory. regional map tiles selected by an operator may have their own terms.
 
-[meshcord license](https://github.com/Fuiste/meshcord/blob/v2.0.0/LICENSE) · [codec2 build and source](https://github.com/Fuiste/meshcord/tree/v2.0.0/src/renderer/public/meshcord-codec) · [natural earth data](https://www.naturalearthdata.com/about/terms-of-use/)
+[meshcord license](https://github.com/Fuiste/meshcord/blob/v2.1.0/LICENSE) · [codec2 build and source](https://github.com/Fuiste/meshcord/tree/v2.1.0/src/renderer/public/meshcord-codec) · [natural earth data](https://www.naturalearthdata.com/about/terms-of-use/)

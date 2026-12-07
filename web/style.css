@@ -135,6 +135,39 @@ h1 {
 .download:hover {
   background: #284b39;
 }
+.release-note {
+  margin-top: clamp(32px, 6vw, 82px);
+  padding-top: clamp(22px, 4vw, 48px);
+  border-top: 1px solid var(--rule);
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 4fr);
+  align-items: center;
+  gap: clamp(24px, 5vw, 72px);
+}
+.release-note .edition {
+  margin: 0 0 12px;
+  font: 500 0.83rem var(--mono);
+  color: var(--muted);
+}
+.release-note h2 {
+  margin: 0;
+  font-size: clamp(27px, 3vw, 43px);
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+}
+.release-note p {
+  max-width: 54ch;
+}
+.release-note a {
+  text-underline-offset: 4px;
+}
+.release-note img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
 .tour-tools {
   display: flex;
   align-items: center;
@@ -309,6 +342,9 @@ select:hover,
   max-height: none;
 }
 @media (max-width: 760px) {
+  .release-note {
+    grid-template-columns: 1fr;
+  }
   .topline {
     min-height: 54px;
   }

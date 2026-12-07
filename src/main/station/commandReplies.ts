@@ -21,6 +21,7 @@ export const commandReplySchemas = {
   Connected: Schema.Struct({ radio_id: id, connected: Schema.Boolean }),
   Paired: Schema.Struct({ address: id, paired: Schema.Literal(true) }),
   RefreshedContacts: Schema.Struct({ radio_id: id, count: Schema.Int }),
+  SavedContact: Schema.Struct({ radio_id: id, peer_key: id, saved: Schema.Literal(true) }),
   SavedIdentity: Schema.Struct({ radio_id: id, saved: Schema.Literal(true) }),
   RestoredIdentity: Schema.Struct({ radio_id: id, device_id: id, verified: Schema.Literal(true) }),
   BoardHost: BoardHosts.fields.hosts.value,
@@ -59,6 +60,7 @@ export const commandReplySchemas = {
 
 /** The request discriminator selects the result, including when a prior receipt is replayed. */
 export const commandReplies = {
+  'node.pin': 'PinnedFriend',
   'chat.send': 'ChatOperation',
   'chat.retry': 'ChatOperation',
   'chat.open_direct': 'Conversation',
@@ -76,6 +78,7 @@ export const commandReplies = {
   'device.wifi_clear': 'WifiClearReceipt',
   'device.configure': 'ConfiguredDevice',
   'contacts.refresh': 'RefreshedContacts',
+  'contacts.save_advert': 'SavedContact',
   'identity.backup': 'SavedIdentity',
   'identity.restore': 'RestoredIdentity',
   'board.enroll': 'BoardHost',
@@ -89,6 +92,11 @@ export const commandReplies = {
   'room.leave': 'HostReceipt',
   'room.forget': 'HostReceipt',
   'repeater.login': 'HostReceipt',
+  'node.telemetry': 'HostReceipt',
+  'repeater.advert': 'HostReceipt',
+  'repeater.sync_clock': 'HostReceipt',
+  'repeater.reboot': 'HostReceipt',
+  'repeater.access_list': 'HostReceipt',
   'repeater.logout': 'HostReceipt',
   'repeater.get': 'HostReceipt',
   'repeater.set': 'HostReceipt',

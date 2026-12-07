@@ -199,6 +199,7 @@
     "/v1/commands": {
       "post": {
         "x-command-results": {
+          "node.pin": { "status": 200, "schema": { "$ref": "#/components/schemas/PinnedFriend" } },
           "chat.send": {
             "status": 202,
             "schema": { "$ref": "#/components/schemas/ChatOperation" }
@@ -258,6 +259,10 @@
             "status": 200,
             "schema": { "$ref": "#/components/schemas/RefreshedContacts" }
           },
+          "contacts.save_advert": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/SavedContact" }
+          },
           "identity.backup": {
             "status": 200,
             "schema": { "$ref": "#/components/schemas/SavedIdentity" }
@@ -298,6 +303,26 @@
             "schema": { "$ref": "#/components/schemas/HostReceipt" }
           },
           "repeater.login": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/HostReceipt" }
+          },
+          "node.telemetry": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/HostReceipt" }
+          },
+          "repeater.advert": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/HostReceipt" }
+          },
+          "repeater.sync_clock": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/HostReceipt" }
+          },
+          "repeater.reboot": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/HostReceipt" }
+          },
+          "repeater.access_list": {
             "status": 200,
             "schema": { "$ref": "#/components/schemas/HostReceipt" }
           },
@@ -692,7 +717,9 @@
           { "name": "search", "in": "query", "required": false, "schema": { "type": "string" } },
           { "name": "located", "in": "query", "required": false, "schema": { "type": "string" } },
           { "name": "limit", "in": "query", "required": false, "schema": { "type": "string" } },
-          { "name": "bbox", "in": "query", "required": false, "schema": { "type": "string" } }
+          { "name": "bbox", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "type", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "inventory", "in": "query", "required": false, "schema": { "type": "string" } }
         ],
         "responses": {
           "200": {
@@ -733,6 +760,121 @@
             "description": "Successful response.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/Contact" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nodes/{radio}/watchlist": {
+      "get": {
+        "operationId": "get_nodes_radio_watchlist",
+        "parameters": [
+          {
+            "name": "radio",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+          },
+          { "name": "after", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/NodeWatchlist" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nodes/{radio}/{peer}/observations": {
+      "get": {
+        "operationId": "get_nodes_radio_peer_observations",
+        "parameters": [
+          {
+            "name": "radio",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+          },
+          {
+            "name": "peer",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/NodeObservations" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nodes/{radio}/{peer}/history": {
+      "get": {
+        "operationId": "get_nodes_radio_peer_history",
+        "parameters": [
+          {
+            "name": "radio",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+          },
+          {
+            "name": "peer",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+          },
+          { "name": "series", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "since", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "until", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/NodeHistory" } }
             }
           },
           "401": {
@@ -1559,6 +1701,45 @@
         }
       }
     },
+    "/v1/repeaters/{radio}/{peer}/paths": {
+      "get": {
+        "operationId": "get_repeaters_radio_peer_paths",
+        "parameters": [
+          {
+            "name": "radio",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+          },
+          {
+            "name": "peer",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/NodePaths" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
     "/v1/repeaters/credentials": {
       "post": {
         "operationId": "post_repeaters_credentials",
@@ -2314,7 +2495,12 @@
                   "repeater.telemetry",
                   "repeater.regions",
                   "repeater.discover",
-                  "repeater.trace"
+                  "repeater.trace",
+                  "node.telemetry",
+                  "repeater.advert",
+                  "repeater.sync_clock",
+                  "repeater.reboot",
+                  "repeater.access_list"
                 ]
               }
             },
@@ -2566,6 +2752,19 @@
               "expected_revision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
             },
             "required": ["kind", "command_id", "unit_id", "expected_revision"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "enum": ["node.pin"] },
+              "command_id": { "type": "string", "pattern": "^[-a-zA-Z0-9_.:]{1,128}$" },
+              "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+              "peer_key": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+              "series_id": { "type": "string", "pattern": "^[a-zA-Z0-9_.:-]{1,96}$" },
+              "pinned": { "type": "boolean" }
+            },
+            "required": ["kind", "command_id", "radio_id", "peer_key", "series_id", "pinned"],
             "additionalProperties": false
           },
           {
@@ -2852,6 +3051,17 @@
               "kind": { "type": "string", "enum": ["contacts.refresh"] }
             },
             "required": ["command_id", "radio_id", "kind"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
+              "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+              "kind": { "type": "string", "enum": ["contacts.save_advert"] },
+              "peer_key": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+            },
+            "required": ["command_id", "radio_id", "kind", "peer_key"],
             "additionalProperties": false
           },
           {
@@ -3240,6 +3450,16 @@
           "count": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
         },
         "required": ["radio_id", "count"],
+        "additionalProperties": true
+      },
+      "SavedContact": {
+        "type": "object",
+        "properties": {
+          "radio_id": { "type": "string" },
+          "peer_key": { "type": "string" },
+          "saved": { "type": "boolean", "enum": [true] }
+        },
+        "required": ["radio_id", "peer_key", "saved"],
         "additionalProperties": true
       },
       "SavedIdentity": {
@@ -3696,6 +3916,12 @@
               { "type": "null" }
             ]
           },
+          "node_revision": {
+            "anyOf": [
+              { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+              { "type": "null" }
+            ]
+          },
           "api_version": { "type": "number", "enum": [1] },
           "cursor": { "type": "string" },
           "conversations": {
@@ -3927,6 +4153,7 @@
                   ]
                 },
                 "timestamp": { "type": "number" },
+                "observed_at": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                 "direction": { "type": "string", "enum": ["inbound", "outbound"] },
                 "latest_attempt": {
                   "anyOf": [
@@ -4028,6 +4255,7 @@
                 "sender": { "type": "string" },
                 "text": { "type": "string" },
                 "timestamp": { "type": "number" },
+                "observed_at": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                 "direction": { "type": "string", "enum": ["inbound", "outbound"] }
               },
               "required": [
@@ -4234,6 +4462,12 @@
               { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
               { "type": "null" }
             ]
+          },
+          "node_revision": {
+            "anyOf": [
+              { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+              { "type": "null" }
+            ]
           }
         },
         "required": ["cursor", "conversations", "next"],
@@ -4300,7 +4534,9 @@
                 },
                 "updated_at": { "type": "number" },
                 "active": { "type": "boolean" },
-                "favorite": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] }
+                "favorite": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+                "saveable_advert": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+                "heard_advert": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] }
               },
               "required": [
                 "public_key",
@@ -4321,6 +4557,229 @@
         "required": ["radio_id", "total", "located", "updated_at", "extent", "next", "contacts"],
         "additionalProperties": true
       },
+      "NodeHistory": {
+        "type": "object",
+        "properties": {
+          "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "peer_key": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "series": {
+            "type": "object",
+            "properties": {
+              "series_id": { "type": "string", "pattern": "^[a-zA-Z0-9_.:-]{1,96}$" },
+              "source": { "type": "string", "enum": ["status", "telemetry"] },
+              "metric": { "type": "string" },
+              "channel": {
+                "anyOf": [
+                  { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                  { "type": "null" }
+                ]
+              },
+              "field": { "type": "string" },
+              "unit": { "type": "string" },
+              "value": { "type": "number" },
+              "observed_at": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "pinned": { "type": "boolean" }
+            },
+            "required": [
+              "series_id",
+              "source",
+              "metric",
+              "channel",
+              "field",
+              "unit",
+              "value",
+              "observed_at",
+              "pinned"
+            ],
+            "additionalProperties": true
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "observed_at": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "value": { "anyOf": [{ "type": "number" }, { "type": "null" }] }
+              },
+              "required": ["observed_at", "value"],
+              "additionalProperties": true
+            }
+          },
+          "truncated": { "type": "boolean" }
+        },
+        "required": ["radio_id", "peer_key", "series", "samples", "truncated"],
+        "additionalProperties": true
+      },
+      "NodeObservations": {
+        "type": "object",
+        "properties": {
+          "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "peer_key": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "series": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "series_id": { "type": "string", "pattern": "^[a-zA-Z0-9_.:-]{1,96}$" },
+                "source": { "type": "string", "enum": ["status", "telemetry"] },
+                "metric": { "type": "string" },
+                "channel": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "field": { "type": "string" },
+                "unit": { "type": "string" },
+                "value": { "type": "number" },
+                "observed_at": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "pinned": { "type": "boolean" }
+              },
+              "required": [
+                "series_id",
+                "source",
+                "metric",
+                "channel",
+                "field",
+                "unit",
+                "value",
+                "observed_at",
+                "pinned"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "status_at": {
+            "anyOf": [
+              { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+              { "type": "null" }
+            ]
+          },
+          "telemetry_at": {
+            "anyOf": [
+              { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+              { "type": "null" }
+            ]
+          },
+          "telemetry_truncated": { "type": "boolean" }
+        },
+        "required": [
+          "radio_id",
+          "peer_key",
+          "series",
+          "status_at",
+          "telemetry_at",
+          "telemetry_truncated"
+        ],
+        "additionalProperties": true
+      },
+      "NodeWatchlist": {
+        "type": "object",
+        "properties": {
+          "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "peer_key": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+                "name": { "type": "string" },
+                "type": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "active": { "type": "boolean" },
+                "last_advert_seconds": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "conversation_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "unread_count": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "pins": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "series_id": { "type": "string", "pattern": "^[a-zA-Z0-9_.:-]{1,96}$" },
+                      "source": { "type": "string", "enum": ["status", "telemetry"] },
+                      "metric": { "type": "string" },
+                      "channel": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "field": { "type": "string" },
+                      "unit": { "type": "string" },
+                      "value": { "type": "number" },
+                      "observed_at": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "pinned": { "type": "boolean" }
+                    },
+                    "required": [
+                      "series_id",
+                      "source",
+                      "metric",
+                      "channel",
+                      "field",
+                      "unit",
+                      "value",
+                      "observed_at",
+                      "pinned"
+                    ],
+                    "additionalProperties": true
+                  }
+                }
+              },
+              "required": [
+                "peer_key",
+                "name",
+                "type",
+                "active",
+                "last_advert_seconds",
+                "conversation_id",
+                "unread_count",
+                "pins"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "next": {
+            "anyOf": [{ "type": "string", "pattern": "^[a-f0-9]{64}$" }, { "type": "null" }]
+          }
+        },
+        "required": ["radio_id", "nodes", "next"],
+        "additionalProperties": true
+      },
       "Contact": {
         "type": "object",
         "properties": {
@@ -4338,7 +4797,9 @@
           },
           "updated_at": { "type": "number" },
           "active": { "type": "boolean" },
-          "favorite": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] }
+          "favorite": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+          "saveable_advert": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+          "heard_advert": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] }
         },
         "required": [
           "public_key",
@@ -5903,6 +6364,109 @@
         "required": ["operation_id", "state", "result", "code", "message"],
         "additionalProperties": true
       },
+      "NodePaths": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string" },
+            "kind": { "type": "string", "enum": ["discovery", "trace"] },
+            "state": { "type": "string", "enum": ["pending", "complete", "failed"] },
+            "requested_at": {
+              "anyOf": [
+                { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                { "type": "null" }
+              ]
+            },
+            "observed_at": {
+              "anyOf": [
+                { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                { "type": "null" }
+              ]
+            },
+            "route": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "outbound": {
+                      "type": "object",
+                      "properties": {
+                        "hash_bytes": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "hops": { "type": "array", "items": { "type": "string" } }
+                      },
+                      "required": ["hash_bytes", "hops"],
+                      "additionalProperties": true
+                    },
+                    "inbound": {
+                      "type": "object",
+                      "properties": {
+                        "hash_bytes": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "hops": { "type": "array", "items": { "type": "string" } }
+                      },
+                      "required": ["hash_bytes", "hops"],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": ["outbound", "inbound"],
+                  "additionalProperties": true
+                },
+                { "type": "null" }
+              ]
+            },
+            "trace": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "hash_bytes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "hops": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "hash": { "type": "string" },
+                          "snr_db": { "type": "number" }
+                        },
+                        "required": ["hash", "snr_db"],
+                        "additionalProperties": true
+                      }
+                    },
+                    "return_snr_db": { "type": "number" }
+                  },
+                  "required": ["hash_bytes", "hops", "return_snr_db"],
+                  "additionalProperties": true
+                },
+                { "type": "null" }
+              ]
+            },
+            "message": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+          },
+          "required": [
+            "id",
+            "kind",
+            "state",
+            "requested_at",
+            "observed_at",
+            "route",
+            "trace",
+            "message"
+          ],
+          "additionalProperties": true
+        }
+      },
       "WifiCredential": {
         "type": "object",
         "properties": { "value": { "type": "string", "maxLength": 63 } },
@@ -6262,6 +6826,7 @@
       },
       "CommandResult": {
         "anyOf": [
+          { "$ref": "#/components/schemas/PinnedFriend" },
           { "$ref": "#/components/schemas/ChatOperation" },
           { "$ref": "#/components/schemas/Conversation" },
           { "$ref": "#/components/schemas/RegisteredDevice" },
@@ -6272,6 +6837,7 @@
           { "$ref": "#/components/schemas/WifiClearReceipt" },
           { "$ref": "#/components/schemas/ConfiguredDevice" },
           { "$ref": "#/components/schemas/RefreshedContacts" },
+          { "$ref": "#/components/schemas/SavedContact" },
           { "$ref": "#/components/schemas/SavedIdentity" },
           { "$ref": "#/components/schemas/RestoredIdentity" },
           { "$ref": "#/components/schemas/BoardHost" },
@@ -6281,7 +6847,6 @@
           { "$ref": "#/components/schemas/SchedulePolicy" },
           { "$ref": "#/components/schemas/ScheduleRun" },
           { "$ref": "#/components/schemas/ScheduleRevision" },
-          { "$ref": "#/components/schemas/PinnedFriend" },
           { "$ref": "#/components/schemas/TeamRevision" },
           { "$ref": "#/components/schemas/UpdatedIncident" },
           { "$ref": "#/components/schemas/ProfileImportResult" }

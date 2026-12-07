@@ -30,12 +30,14 @@ import {
   ReceiverHistory,
   ReceiverStatus,
 } from '../../shared/stationInstruments';
+import { NodeHistory, NodeObservations, NodeWatchlist } from '../../shared/stationNodes';
 import {
   PacketDetail,
   PacketPage,
   PathGraph,
   StationDiagnostics,
 } from '../../shared/stationPackets';
+import { NodePaths } from '../../shared/stationPaths';
 import { RepeaterOperation } from '../../shared/stationRepeater';
 import { RoomCredential } from '../../shared/stationRooms';
 import { RoomDirectory, RoomOperation } from '../../shared/stationRoomWire';
@@ -55,6 +57,7 @@ const {
   directory_revision,
   directory_radios,
   incident_revision,
+  node_revision,
 } = StationSnapshot.fields;
 export const wireSchemas = {
   IdentityArchives,
@@ -79,8 +82,12 @@ export const wireSchemas = {
     directory_revision,
     directory_radios,
     incident_revision,
+    node_revision,
   }),
   ContactPage: StationContactPage,
+  NodeHistory,
+  NodeObservations,
+  NodeWatchlist,
   Contact: StationContactPage.fields.contacts.value,
   MediaArtifact,
   MediaContent,
@@ -109,6 +116,7 @@ export const wireSchemas = {
   RoomDirectory,
   RoomOperation,
   RepeaterOperation,
+  NodePaths,
   Credential: RoomCredential,
   WifiRevealRequest,
   WifiCredential,
@@ -192,8 +200,20 @@ export const stationRoutes: readonly Route[] = [
   get('conversations/{id}/messages', 'History', ['before', 'limit']),
   get('messages/{message_id}/heard-relays', 'HeardRelays'),
   get('search', 'SearchResults', ['!radio', '!q', 'conversation', 'before', 'limit']),
-  get('contacts', 'ContactPage', ['radio', 'after', 'search', 'located', 'limit', 'bbox']),
+  get('contacts', 'ContactPage', [
+    'radio',
+    'after',
+    'search',
+    'located',
+    'limit',
+    'bbox',
+    'type',
+    'inventory',
+  ]),
   get('contacts/{peer}', 'Contact', ['radio']),
+  get('nodes/{radio}/watchlist', 'NodeWatchlist', ['after']),
+  get('nodes/{radio}/{peer}/observations', 'NodeObservations'),
+  get('nodes/{radio}/{peer}/history', 'NodeHistory', ['!series', 'since', 'until']),
   get('boards', 'BoardHosts', ['!radio']),
   get('boards/operations/{id}', 'BoardOperation'),
   get('boards/{peer}/activity', 'BoardActivity', ['!radio']),
@@ -219,6 +239,7 @@ export const stationRoutes: readonly Route[] = [
   get('repeaters', 'RepeaterDirectory', ['!radio', 'after']),
   get('repeaters/operations/{id}', 'RepeaterOperation'),
   get('repeaters/{radio}/{peer}/role', 'RepeaterRole'),
+  get('repeaters/{radio}/{peer}/paths', 'NodePaths'),
   post('repeaters/credentials', 'Credential', 'Ready'),
   get('radios/{radio}/settings', 'RadioSettings'),
   get('radios/{radio}/device-settings/{key}', 'DeviceValue'),

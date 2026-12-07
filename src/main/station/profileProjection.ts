@@ -122,13 +122,15 @@ function message(sql: Sql, source: string, entry: ArchivedRow, recordIncident: R
   if (!dest) return;
   const id = hashId(source, 'messages', entry.source_key),
     incoming = r.sender_id !== r.radio_node_id;
-  const receipt = ts(r.received_at) || ts(r.timestamp);
+  const donorReceipt = ts(r.received_at);
+  const observedAt = donorReceipt > 0 && donorReceipt <= 8.64e15 ? donorReceipt : null;
+  const receipt = observedAt ?? ts(r.timestamp);
   if (incoming) rememberReception(sql, radio, 'migration:' + id, importedReception(r));
   const totals = sql(
     'UPDATE conversation SET inbound_total=inbound_total+? WHERE conversation_id=? RETURNING inbound_total',
   ).get(Number(incoming), dest.id);
-  const seq = sql(
-    `INSERT INTO message(message_id,conversation_id,frame_id,sender,text,timestamp,direction,inbound_count) VALUES(?,?,?,?,?,?,?,?)`,
+  sql(
+    `INSERT INTO message(message_id,conversation_id,frame_id,sender,text,timestamp,observed_at,direction,inbound_count) VALUES(?,?,?,?,?,?,?,?,?)`,
   ).run(
     id,
     dest.id,
@@ -136,9 +138,10 @@ function message(sql: Sql, source: string, entry: ArchivedRow, recordIncident: R
     label(r.sender_name) || label(r.sender_id),
     r.payload,
     ts(r.timestamp),
+    observedAt,
     incoming ? 'inbound' : 'outbound',
     Number(totals?.inbound_total),
-  ).lastInsertRowid;
+  );
   recordIncident(
     radio,
     dest.id,
@@ -149,7 +152,11 @@ function message(sql: Sql, source: string, entry: ArchivedRow, recordIncident: R
     !incoming,
     true,
   );
-  sql('UPDATE conversation SET last_seq=? WHERE conversation_id=?').run(seq, dest.id);
+  sql(`UPDATE conversation SET last_seq=(SELECT seq FROM message WHERE conversation_id=?
+    ORDER BY live DESC,position DESC,seq DESC LIMIT 1) WHERE conversation_id=?`).run(
+    dest.id,
+    dest.id,
+  );
   sql(
     'INSERT INTO migration_message(source_id,source_key,message_id,view,radio_id,conversation_id,received_at) VALUES(?,?,?,?,?,?,?)',
   ).run(source, entry.source_key, id, dest.view, radio, dest.id, receipt);

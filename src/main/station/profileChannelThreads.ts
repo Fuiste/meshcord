@@ -6,6 +6,18 @@ import { meshcoreHashtagKey } from './meshcoreFrames';
 
 type Sql = (query: string) => StatementSync;
 
+export const mergedSummaryVersion21 = `
+  CREATE VIEW merged_channel_summary AS
+    SELECT live_id,unread,last_seq FROM (
+      SELECT members.live_id,
+        SUM(c.inbound_total-c.read_total) OVER (PARTITION BY members.live_id) AS unread,
+        m.seq AS last_seq,
+        ROW_NUMBER() OVER (PARTITION BY members.live_id ORDER BY m.timestamp DESC,m.seq DESC) AS position
+      FROM merged_channel_member members JOIN conversation c ON c.conversation_id=members.member_id
+      LEFT JOIN message m ON m.seq=(SELECT seq FROM message WHERE conversation_id=members.member_id
+        ORDER BY timestamp DESC,seq DESC LIMIT 1)
+    ) WHERE position=1;`;
+
 export const profileChannelThreadsSchema = `
   CREATE TABLE observed_channel_key(
     conversation_id TEXT PRIMARY KEY REFERENCES conversation, legacy_key TEXT NOT NULL
@@ -18,16 +30,7 @@ export const profileChannelThreadsSchema = `
   CREATE VIEW merged_channel_member AS
     SELECT live_id,archive_id AS member_id FROM imported_channel_link
     UNION ALL SELECT DISTINCT live_id,live_id FROM imported_channel_link;
-  CREATE VIEW merged_channel_summary AS
-    SELECT live_id,unread,last_seq FROM (
-      SELECT members.live_id,
-        SUM(c.inbound_total-c.read_total) OVER (PARTITION BY members.live_id) AS unread,
-        m.seq AS last_seq,
-        ROW_NUMBER() OVER (PARTITION BY members.live_id ORDER BY m.timestamp DESC,m.seq DESC) AS position
-      FROM merged_channel_member members JOIN conversation c ON c.conversation_id=members.member_id
-      LEFT JOIN message m ON m.seq=(SELECT seq FROM message WHERE conversation_id=members.member_id
-        ORDER BY timestamp DESC,seq DESC LIMIT 1)
-    ) WHERE position=1;
+  ${mergedSummaryVersion21}
   PRAGMA user_version=21;
 `;
 

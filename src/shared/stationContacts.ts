@@ -5,6 +5,8 @@ export const MapBounds = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Fini
 export type MapBounds = typeof MapBounds.Type;
 export const StationContactQuery = Schema.Struct({
   search: Schema.optional(Schema.String.check(Schema.isMaxLength(128))),
+  type: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 255 }))),
+  inventory: Schema.optional(Schema.Literals(['radio', 'archive', 'heard'])),
   after: Schema.optional(Schema.String.check(Schema.isMaxLength(1024))),
   located: Schema.optional(Schema.Boolean),
   bounds: Schema.optional(MapBounds),
@@ -31,6 +33,8 @@ export const StationContactPage = Schema.Struct({
       updated_at: Schema.Finite,
       active: Schema.Boolean,
       favorite: Schema.optional(Schema.Boolean),
+      saveable_advert: Schema.optional(Schema.Boolean),
+      heard_advert: Schema.optional(Schema.Boolean),
     }),
   ),
 });

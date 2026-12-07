@@ -26,7 +26,7 @@ const frame = {
 it('resolves a durable inbox only for a unique full key on the verified receiving radio', () => {
   const db = openStationStore(':memory:');
   try {
-    const initial = db.receiveDirect(frame);
+    const initial = db.receiveDirect({ ...frame, observed_at: 9000 });
     expect(initial.resolved).toBe(false);
     db.reconcileContacts(other, [contact(peer, 'neighbor')]);
     expect(db.drainDirect(radio)).toBe(0);
@@ -56,7 +56,13 @@ it('resolves a durable inbox only for a unique full key on the verified receivin
       unread_count: 1,
     });
     expect(db.history(direct.conversation_id).messages).toMatchObject([
-      { message_id: initial.message_id, sender: peer, text: 'hello' },
+      {
+        message_id: initial.message_id,
+        sender: peer,
+        text: 'hello',
+        timestamp: 7000,
+        observed_at: 9000,
+      },
     ]);
     expect(db.read(direct.conversation_id, initial.message_id, radio).unread_count).toBe(0);
     const foreign = db.openDirect(other, peer);
@@ -76,7 +82,7 @@ it('paginates a radio directory, keeps unlocated peers, and validates replacemen
   try {
     const entries = [
       contact(peer, 'station'),
-      { ...contact(collision, 'room'), latitude: 0, longitude: -120 },
+      { ...contact(collision, 'room'), type: 3, latitude: 0, longitude: -120 },
       contact('ab'.repeat(32), 'station two'),
     ];
     db.reconcileContacts(radio, entries);
@@ -101,6 +107,23 @@ it('paginates a radio directory, keeps unlocated peers, and validates replacemen
     expect(() => db.contacts(other, { after: page.next! })).toThrow(/token/);
     expect(() => db.reconcileContacts(radio, [entries[0], entries[0]])).toThrow(/duplicate/);
     expect(db.contacts(radio).contacts).toHaveLength(3);
+    db.reconcileContacts(radio, [entries[0], entries[2]]);
+    expect(
+      db.contacts(radio, {
+        type: 3,
+        inventory: 'archive',
+        located: true,
+        bounds: [-123, -1, -119, 1],
+      }).contacts,
+    ).toMatchObject([{ public_key: collision, active: false }]);
+    expect(db.contacts(radio, { type: 3, inventory: 'radio' }).contacts).toEqual([]);
+    const filtered = db.contacts(radio, { inventory: 'radio', type: 1, limit: 1 });
+    expect(
+      db.contacts(radio, { inventory: 'radio', type: 1, after: filtered.next! }).contacts,
+    ).toHaveLength(1);
+    expect(() =>
+      db.contacts(radio, { inventory: 'archive', type: 1, after: filtered.next! }),
+    ).toThrow(/token/);
   } finally {
     db.close();
   }
