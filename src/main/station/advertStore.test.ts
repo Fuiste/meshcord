@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 
 import { advertWindow } from './advertStore';
+import { revertPublication } from './fixtures/version25Timeline';
 import { openStationStore } from './store';
 import { verifiedAdvert } from './verifiedAdvert';
 
@@ -53,6 +54,7 @@ it('recovers a still-retained signed packet in a version-27 database', () => {
     }
     const old = new DatabaseSync(file);
     try {
+      revertPublication(old);
       old.exec(
         "DROP TABLE heard_advert; DELETE FROM contact WHERE sync_token='heard'; PRAGMA user_version=27;",
       );

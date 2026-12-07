@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { StatementSync } from 'node:sqlite';
 
 import { rememberReception } from './messageReception';
+import { claimImportedDirect } from './profilePublication';
 import {
   type StationConversation,
   type StationDirect,
@@ -215,6 +216,17 @@ export function makeContactStore({
 
   function thread(peer: StationContact) {
     if (peer.conversation_id) return channel(peer.conversation_id) as StationDirect;
+    const reserved = claimImportedDirect(
+      sql,
+      peer.radio_id,
+      peer.public_key,
+      peer.name,
+      peer.active,
+    );
+    if (reserved) {
+      change('conversation.updated', peer.radio_id, reserved, reserved);
+      return channel(reserved) as StationDirect;
+    }
     const id = randomUUID();
     sql(
       "INSERT INTO conversation(conversation_id,radio_id,kind,name,peer_key,active) VALUES(?,?,'direct',?,?,?)",

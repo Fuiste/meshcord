@@ -7,7 +7,7 @@ type Sql = (query: string) => StatementSync;
 type Relay = HeardRelays['groups'][number]['relays'][number];
 
 export function heardRelays(sql: Sql, message: string): HeardRelays {
-  if (!sql('SELECT 1 FROM message WHERE message_id=?').get(message))
+  if (!sql('SELECT 1 FROM published_message WHERE message_id=?').get(message))
     throw new StationStoreError('not_found', 'Unknown message');
   const captures = sql(`WITH owned AS (
       SELECT o.radio_id,k.digest,CASE WHEN count(*)=1 THEN max(o.attempt) END AS attempt

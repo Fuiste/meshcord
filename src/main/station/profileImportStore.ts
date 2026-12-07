@@ -3,12 +3,14 @@ import { pathToFileURL } from 'node:url';
 
 import type { ProfileApply, ProfileImportResult } from '../../shared/stationMigration';
 import type { RecordIncident } from './incidentBook';
+import { makeProfileArchive } from './profileArchive';
 import { reconcileImportedThreads } from './profileChannelThreads';
 import { restoreProfileDirectory } from './profileDirectory';
 import { restoreImportedHashtagNames } from './profileHashtagNames';
-import { captureMismatch, prepareCapture } from './profilePreparation';
-import { makeProfileArchive } from './profileArchive';
+import { installMessageBatch, publishMessages, reserveImportTargets } from './profileMessages';
+import { captureMismatch, forgetPreparedCapture, prepareCapture } from './profilePreparation';
 import { type ArchivedRow, projectImport } from './profileProjection';
+import { discardCapture } from './profilePublication';
 import { finishCommand, reserveCommand } from './storeControl';
 import { StationStoreError } from './storeTypes';
 
@@ -33,23 +35,22 @@ export function makeProfileImportStore({
     report: ProfileImportResult,
     changedRadios: Set<string | null>,
   ): ProfileImportResult {
-    if (report.conflicts)
-      sql(`INSERT OR IGNORE INTO migration_conflict(source_id,kind,source_key,digest,radio_id,record)
-      SELECT ?,p.kind,p.source_key,d.digest,p.radio_id,p.record FROM importing.disposition d
-      JOIN importing.prepared p USING(seq) WHERE d.action='conflict' ORDER BY p.seq`).run(sourceId);
-    if (report.added)
-      sql(`INSERT INTO migration_record(source_id,kind,source_key,radio_id,record)
-      SELECT ?,p.kind,p.source_key,p.radio_id,p.record FROM importing.disposition d
-      JOIN importing.prepared p USING(seq) WHERE d.action='add' ORDER BY p.seq`).run(sourceId);
+    sql('INSERT INTO migration_run(capture_id,source_id,digest,result) VALUES(?,?,?,?)').run(
+      c.capture_id,
+      sourceId,
+      c.digest,
+      JSON.stringify(report),
+    );
+    publishMessages(sql, c.capture_id, sourceId, recordIncident);
     const projections =
       sql(`SELECT p.seq,p.kind,p.source_key,p.radio_id,p.record FROM importing.disposition d JOIN importing.prepared p USING(seq)
-      WHERE d.action='add' AND p.kind IN ('messages','board_hosts','board_requests','board_cache','drafts','read_marks') ORDER BY p.seq`);
+      WHERE d.action='add' AND p.kind IN ('board_hosts','board_requests','board_cache','drafts','read_marks') ORDER BY p.seq`);
     for (const row of projections.iterate()) {
       const entry = {
         ...row,
         record: JSON.parse(String(row.record)) as Record<string, unknown>,
       } as unknown as ArchivedRow;
-      projectImport(sql, sourceId, entry, recordIncident);
+      projectImport(sql, sourceId, entry);
     }
     if (report.added)
       for (const radio of restoreProfileDirectory(sql, sourceId)) changedRadios.add(radio);
@@ -59,18 +60,77 @@ export function makeProfileImportStore({
         reconcileImportedThreads(sql, radio);
       }
     }
-    sql('INSERT INTO migration_run(capture_id,source_id,digest,result) VALUES(?,?,?,?)').run(
-      c.capture_id,
-      sourceId,
-      c.digest,
-      JSON.stringify(report),
-    );
     if (changedRadios.size)
       sql(
         "INSERT INTO metadata(key,value) VALUES('directory-revision',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
       ).run(c.capture_id);
     for (const receiver of changedRadios) notify(c.capture_id, receiver);
+    sql('DELETE FROM import_target WHERE capture=?').run(c.capture_id);
+    sql('DELETE FROM import_progress WHERE capture=?').run(c.capture_id);
     return report;
+  }
+  function* installBatches(capture: string, source: string) {
+    const plan = [
+      ['archive_after', 'prepared', 'seq', 'octet_length(record)'],
+      ['route_after', 'prepared_route', 'id', '0'],
+      ['message_after', 'prepared_message', 'seq', 'octet_length(body)'],
+    ] as const;
+    for (const [checkpoint, table, key, size] of plan) {
+      let after = Number(
+        sql('SELECT ' + checkpoint + ' AS n FROM import_progress WHERE capture=?').get(capture)?.n,
+      );
+      const page = sql(
+        'SELECT ' +
+          key +
+          ' AS seq,' +
+          size +
+          ' AS bytes FROM importing.' +
+          table +
+          ' WHERE ' +
+          key +
+          '>? ORDER BY ' +
+          key +
+          ' LIMIT 96',
+      );
+      for (;;) {
+        let through = after,
+          bytes = 0;
+        for (const row of page.iterate(after)) {
+          through = Number(row.seq);
+          bytes += Number(row.bytes);
+          if (bytes >= 512 * 1024) break;
+        }
+        if (through === after) break;
+        transaction(() => {
+          if (checkpoint === 'archive_after') {
+            sql(`INSERT INTO migration_record(import_capture,source_id,kind,source_key,radio_id,record)
+              SELECT ?,?,p.kind,p.source_key,p.radio_id,p.record FROM importing.prepared p JOIN importing.disposition d USING(seq)
+              WHERE p.seq>? AND p.seq<=? AND d.action='add' ORDER BY p.seq`).run(
+              capture,
+              source,
+              after,
+              through,
+            );
+            sql(`INSERT OR IGNORE INTO migration_conflict(import_capture,source_id,kind,source_key,digest,radio_id,record)
+              SELECT ?,?,p.kind,p.source_key,d.digest,p.radio_id,p.record FROM importing.prepared p JOIN importing.disposition d USING(seq)
+              WHERE p.seq>? AND p.seq<=? AND d.action='conflict' ORDER BY p.seq`).run(
+              capture,
+              source,
+              after,
+              through,
+            );
+          } else if (checkpoint === 'route_after')
+            reserveImportTargets(sql, capture, source, after, through);
+          else installMessageBatch(sql, capture, source, after, through);
+          sql('UPDATE import_progress SET ' + checkpoint + '=? WHERE capture=?').run(
+            through,
+            capture,
+          );
+        });
+        after = through;
+        yield;
+      }
+    }
   }
   function* steps(c: ProfileApply): Generator<void, ProfileImportResult> {
     if (
@@ -105,18 +165,34 @@ export function makeProfileImportStore({
       });
     const known = priorResult();
     if (known) return publish(() => known);
+    const pending = sql('SELECT digest FROM import_progress WHERE capture=?').get(c.capture_id);
+    if (pending && pending.digest !== c.digest) throw captureMismatch();
     const revision = () => Number(sql('SELECT count(*) AS n FROM migration_run').get()?.n);
     const before = revision();
     const find = sql(
-      'SELECT radio_id,record FROM migration_record WHERE source_id=? AND kind=? AND source_key=?',
+      'SELECT radio_id,record,import_capture FROM migration_record m WHERE source_id=? AND kind=? AND source_key=? AND (import_capture IS NULL OR import_capture=? OR EXISTS(SELECT 1 FROM migration_run WHERE capture_id=m.import_capture))',
     );
-    const prepared = yield* prepareCapture(databasePath, c, find);
+    const prepared = yield* prepareCapture(databasePath, c, find, () =>
+      transaction(() =>
+        sql('INSERT OR IGNORE INTO import_progress(capture,digest) VALUES(?,?)').run(
+          c.capture_id,
+          c.digest,
+        ),
+      ),
+    );
     let published = false;
     try {
+      for (const row of sql('SELECT capture FROM import_progress WHERE capture<>?').all(
+        c.capture_id,
+      )) {
+        yield* discardCapture(sql, transaction, String(row.capture));
+        forgetPreparedCapture(databasePath, String(row.capture));
+      }
       const file = pathToFileURL(prepared.filename);
       file.searchParams.set('mode', 'ro');
       sql('ATTACH DATABASE ? AS importing').run(file.href);
       try {
+        yield* installBatches(c.capture_id, prepared.sourceId);
         const result = publish(() => {
           if (revision() !== before)
             throw new StationStoreError(

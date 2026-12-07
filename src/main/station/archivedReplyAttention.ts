@@ -20,22 +20,22 @@ export function archivedReplyOwners(
   const parents = sql(`WITH children AS MATERIALIZED (
       SELECT c.message_id,c.source_id,c.radio_id,c.conversation_id,m.timestamp,
         r.record->>'$.reply_id' AS target_key,r.record->>'$.reply_preview_sender' AS target_name
-      FROM json_each(?) page CROSS JOIN migration_message c ON c.message_id=page.value
-      JOIN migration_record r ON r.source_id=c.source_id AND r.kind='messages' AND r.source_key=c.source_key
-      JOIN message m ON m.message_id=c.message_id
+      FROM json_each(?) page CROSS JOIN published_migration_message c ON c.message_id=page.value
+      JOIN published_record r ON r.source_id=c.source_id AND r.kind='messages' AND r.source_key=c.source_key
+      JOIN published_message m ON m.message_id=c.message_id
       WHERE json_type(r.record,'$.reply_id')='integer' AND r.record->>'$.reply_id'>0
     )
     SELECT c.message_id,c.target_name,m.sender,m.direction FROM children c
-    CROSS JOIN migration_record p ON p.source_id=c.source_id AND p.radio_id=c.radio_id AND p.kind='messages'
+    CROSS JOIN published_record p ON p.source_id=c.source_id AND p.radio_id=c.radio_id AND p.kind='messages'
       AND ${parentKey('p.record')} IN (
         c.target_key,
         CASE WHEN c.target_key BETWEEN 1000000000 AND 9999999999 THEN c.target_key*1000 END,
         CASE WHEN c.target_key>=1000000000000 AND c.target_key%1000=0 THEN c.target_key/1000 END
       )
       AND (${parentKey('p.record')}=c.target_key OR p.record->>'$.packet_id' IS NULL)
-    JOIN migration_message parent ON parent.source_id=p.source_id AND parent.source_key=p.source_key
+    JOIN published_migration_message parent ON parent.source_id=p.source_id AND parent.source_key=p.source_key
       AND parent.conversation_id=c.conversation_id AND parent.radio_id=c.radio_id
-    JOIN message m ON m.message_id=parent.message_id AND m.message_id<>c.message_id AND m.timestamp<=c.timestamp`).all(
+    JOIN published_message m ON m.message_id=parent.message_id AND m.message_id<>c.message_id AND m.timestamp<=c.timestamp`).all(
     JSON.stringify(ids),
   );
   for (const parent of parents) {

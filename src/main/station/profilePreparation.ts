@@ -5,6 +5,7 @@ import { DatabaseSync, type StatementSync } from 'node:sqlite';
 
 import type { ProfileApply } from '../../shared/stationMigration';
 import { archiveKinds } from './profileArchive';
+import { messageStager } from './profileMessages';
 import { StationStoreError } from './storeTypes';
 
 const rowsPerBatch = 96;
@@ -13,8 +14,24 @@ export const captureMismatch = () =>
   new StationStoreError('conflict', 'capture contents differ from the preview');
 const invalid = () => new StationStoreError('invalid_input', 'invalid staged record');
 
+export function forgetPreparedCapture(database: string, capture: string) {
+  if (!/^[a-f0-9-]{36}$/.test(capture)) throw invalid();
+  const directory = join(dirname(database), 'imports');
+  const scratch = join(directory, capture + '.prepared.sqlite');
+  if (
+    lstatSync(directory, { throwIfNoEntry: false })?.isDirectory() &&
+    lstatSync(scratch, { throwIfNoEntry: false })?.isFile()
+  )
+    unlinkSync(scratch);
+}
+
 /** Scratch commits survive a stopped station. Only the final verified snapshot reaches station tables. */
-export function* prepareCapture(databasePath: string, command: ProfileApply, find: StatementSync) {
+export function* prepareCapture(
+  databasePath: string,
+  command: ProfileApply,
+  find: StatementSync,
+  onManifest: () => void,
+) {
   const directory = join(dirname(databasePath), 'imports');
   const filename = join(directory, command.capture_id + '.sqlite');
   const prepared = join(directory, command.capture_id + '.prepared.sqlite');
@@ -37,6 +54,7 @@ export function* prepareCapture(databasePath: string, command: ProfileApply, fin
       !/^[a-f0-9]{64}$/.test(manifest.source_id)
     )
       throw captureMismatch();
+    onManifest();
     const stage = new DatabaseSync(prepared, { allowExtension: false });
     let corrupt = false,
       handedOff = false;
@@ -80,6 +98,7 @@ export function* prepareCapture(databasePath: string, command: ProfileApply, fin
       stage.exec(`CREATE TABLE IF NOT EXISTS disposition(seq INTEGER PRIMARY KEY,action TEXT NOT NULL,digest TEXT) STRICT;
         DELETE FROM disposition; BEGIN;`);
       const classify = stage.prepare('INSERT INTO disposition VALUES(?,?,?)');
+      const stageMessage = messageStager(stage, manifest.source_id);
       const digest = createHash('sha256').update(manifest.source_id);
       count = bytes = 0;
       const report = { capture_id: command.capture_id, added: 0, unchanged: 0, conflicts: 0 };
@@ -88,9 +107,16 @@ export function* prepareCapture(databasePath: string, command: ProfileApply, fin
         .prepare('SELECT seq,kind,source_key,radio_id,record FROM prepared ORDER BY seq')
         .iterate()) {
         digest.update(JSON.stringify([kind, source_key, radio_id, record]));
-        const previous = find.get(manifest.source_id, kind, source_key);
-        if (!previous) {
+        const previous = find.get(manifest.source_id, kind, source_key, command.capture_id);
+        if (!previous || previous.import_capture === command.capture_id) {
           classify.run(seq, 'add', null);
+          if (kind === 'messages' && typeof radio_id === 'string')
+            stageMessage(
+              Number(seq),
+              String(source_key),
+              radio_id,
+              JSON.parse(String(record)) as Record<string, unknown>,
+            );
           changedRadios.add(radio_id as string | null);
           report.added++;
         } else if (previous.radio_id === radio_id && previous.record === record) {

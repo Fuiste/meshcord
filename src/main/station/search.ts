@@ -54,7 +54,7 @@ export function searchMessages(
     const before = Number(seq);
     if (owner !== scope || rest.length || !Number.isSafeInteger(before) || before <= 0)
       throw new StationStoreError('invalid_input', 'invalid search page token');
-    const anchor = sql('SELECT live,position FROM message WHERE seq=?').get(before);
+    const anchor = sql('SELECT live,position FROM published_message WHERE seq=?').get(before);
     if (!anchor) throw new StationStoreError('invalid_input', 'invalid search page token');
     cursor = [Number(anchor.live), Number(anchor.position), before];
   }
@@ -63,7 +63,7 @@ export function searchMessages(
   const filter = page.conversation_id ? ' AND (m.conversation_id=? OR link.live_id=?)' : '';
   const rows = sql(
     `SELECT m.seq,m.message_id,c.conversation_id,m.sender,m.text,m.timestamp,m.observed_at,m.direction,c.name AS conversation_name
-    FROM message_search JOIN message m ON m.seq=message_search.rowid
+    FROM message_search JOIN published_message m ON m.seq=message_search.rowid
     LEFT JOIN imported_channel_link link ON link.archive_id=m.conversation_id
     JOIN conversation c ON c.conversation_id=coalesce(link.live_id,m.conversation_id)
     WHERE message_search MATCH ? AND c.radio_id=?` +

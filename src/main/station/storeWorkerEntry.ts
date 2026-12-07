@@ -1,13 +1,13 @@
-import { parentPort, workerData } from 'node:worker_threads';
 import { setImmediate as yieldToRequests } from 'node:timers/promises';
+import { parentPort, workerData } from 'node:worker_threads';
 
 import type { ProfileApply, ProfileImportResult } from '../../shared/stationMigration';
 import { openStationStore } from './store';
 import { StationStoreError } from './storeTypes';
 import type { StoreWorkerReply, StoreWorkerRequest } from './storeWorker';
 
+if (!parentPort) throw new Error('Station database entry point requires a worker');
 const port = parentPort;
-if (!port) throw new Error('Station database entry point requires a worker');
 const config = workerData as { databasePath: string };
 const store = openStationStore(config.databasePath);
 let importing: { controller: AbortController; result: Promise<ProfileImportResult> } | undefined;
@@ -44,7 +44,7 @@ async function runRequest(request: StoreWorkerRequest) {
   const run = store[request.method] as (...args: unknown[]) => unknown;
   return run(...request.args);
 }
-port.on('message', async (request: StoreWorkerRequest) => {
+async function reply(request: StoreWorkerRequest) {
   try {
     if (!Object.hasOwn(store, request.method)) throw new Error('Unknown station database method');
     const result = await runRequest(request);
@@ -59,6 +59,9 @@ port.on('message', async (request: StoreWorkerRequest) => {
       error: known ? error.message : 'Station database operation failed',
     } satisfies StoreWorkerReply);
   }
+}
+port.on('message', (request: StoreWorkerRequest) => {
+  void reply(request);
 });
 port.postMessage({
   ready: true,

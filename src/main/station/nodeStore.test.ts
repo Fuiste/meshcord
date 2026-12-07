@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 
 import { planCli } from './cliPlan';
+import { revertPublication } from './fixtures/version25Timeline';
 import { openStationStore } from './store';
 
 const radio = '11'.repeat(32),
@@ -129,6 +130,7 @@ it('backfills completed prior-version receipts exactly once across reopen', () =
     openStationStore(file).close();
     const old = new DatabaseSync(file);
     try {
+      revertPublication(old);
       old.exec(
         'DROP TABLE node_sample; DROP TABLE node_series; DROP TABLE node_receipt; PRAGMA user_version=26;',
       );

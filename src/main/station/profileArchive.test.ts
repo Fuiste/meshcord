@@ -1,22 +1,25 @@
+import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
 import { expect, it } from 'vitest';
 
 import { archiveBytes, archiveIndex } from './archiveClient';
 import { makeProfileArchive } from './profileArchive';
+import { initializeStore } from './storeSchema';
 
 it('pages large archive entries by metadata and streams complete multibyte records and conflicts', async () => {
   const db = new DatabaseSync(':memory:');
   try {
-    db.exec(`CREATE TABLE migration_record(seq INTEGER PRIMARY KEY,source_id,kind,source_key,radio_id,record);
-      CREATE TABLE migration_conflict(source_id,kind,source_key,radio_id,record);`);
+    initializeStore(db, randomUUID());
     const body = JSON.stringify({ cache: '🌲'.repeat(600000) });
-    const insert = db.prepare('INSERT INTO migration_record VALUES(?, ?, ?, ?, NULL, ?)');
+    const insert = db.prepare(
+      'INSERT INTO migration_record(seq,source_id,kind,source_key,radio_id,record) VALUES(?, ?, ?, ?, NULL, ?)',
+    );
     insert.run(1, 'source', 'board_cache', 'old', body);
     insert.run(2, 'source', 'board_cache', 'new', '{}');
-    db.prepare("INSERT INTO migration_conflict VALUES('source','board_cache','old',NULL,?)").run(
-      '{}',
-    );
+    db.prepare(
+      "INSERT INTO migration_conflict(source_id,kind,source_key,radio_id,digest,record) VALUES('source','board_cache','old',NULL,'different',?)",
+    ).run('{}');
     const store = makeProfileArchive((q) => db.prepare(q));
     const query = (path: string) => {
       const url = new URL(path, 'http://fixture.local');

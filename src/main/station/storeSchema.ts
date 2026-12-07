@@ -20,6 +20,7 @@ import { profileChannelNamesSchema } from './profileChannelNames';
 import { profileChannelThreadsSchema, seedVerifiedPublicThreads } from './profileChannelThreads';
 import { restoreProfileDirectory } from './profileDirectory';
 import { restoreImportedHashtagNames } from './profileHashtagNames';
+import { profilePublicationSchema } from './profilePublication';
 import { profileSchema } from './profileSchema';
 import { replyTargetSchema } from './replyAttention';
 import { scheduleSchema } from './scheduleSchema';
@@ -85,7 +86,7 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  const latestVersion = 28;
+  const latestVersion = 29;
   if (schema?.user_version === latestVersion) return;
   if (
     !schema ||
@@ -201,6 +202,7 @@ export function initializeStore(db: DatabaseSync, generation: string) {
       db.exec(advertSchema);
       backfillAdverts((query) => db.prepare(query), Date.now());
     }
+    if (schema.user_version < 29) db.exec(profilePublicationSchema);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
