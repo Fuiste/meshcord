@@ -20,6 +20,8 @@ export const StationEvent = Schema.Struct({
 });
 export type StationEvent = typeof StationEvent.Type;
 export const StationCheckpoint = Schema.Struct({ cursor: Schema.NonEmptyString });
+export type StationChange = StationEvent | { kind: 'checkpoint'; cursor: string };
+export type StationChangePage = readonly StationChange[] | 'resync';
 
 export const ChatOperation = Schema.Struct({
   operation_id: Schema.String,
