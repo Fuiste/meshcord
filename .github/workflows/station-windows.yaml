@@ -54,6 +54,8 @@ jobs:
         run: pnpm exec playwright test --config=playwright.station.config.ts
       - name: Exercise the unpacked app and cli
         run: node scripts/check-station-package.mjs
+      - name: Rehearse a v2.1 profile upgrade and both client generations
+        run: node scripts/check-station-v21.mjs
       - name: Verify the portable cli
         run: node scripts/package-station-cli.mjs
       - name: Build the installer from the verified app
@@ -70,7 +72,7 @@ jobs:
             $digest = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             "$digest  $($_.Name)"
           } | Set-Content -LiteralPath release/station/SHA256SUMS -Encoding ascii
-      - name: Verify fresh and preview upgrade install paths
+      - name: Verify fresh installation and a published v2.1 installer upgrade
         shell: pwsh
         run: ./scripts/check-station-windows-install.ps1
       - name: Attach the verified installer and cli

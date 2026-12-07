@@ -20,6 +20,8 @@ find the installer, unpacked desktop and portable cli under `release/station`. t
 
 ## check the installed clients
 
+run `node scripts/check-station-v21.mjs` after building the unpacked package to rehearse an upgrade with a disposable profile and a simulated companion. the check verifies the published v2.1.0 portable cli checksum, runs old and current clients against both stations, and checks message ids, unread position and event replay after reopening the profile. the windows workflow also runs the published v2.1.0 installer and upgrades its per-user registration on a clean hosted runner.
+
 open **meshcord 2**, enter a disposable profile name such as `field`, and choose **open station**. from **meshcord station terminal**, query the same station.
 
 ```powershell
