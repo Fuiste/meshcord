@@ -28,6 +28,7 @@ import {
 } from '../../shared/stationInstruments';
 import { RadioSettings } from '../../shared/stationSettings';
 import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
+import { stationCommands } from './clientCommands';
 import { desktopBoards } from './desktopBoards';
 import { desktopDirectory } from './desktopDirectory';
 import { desktopIncidents } from './desktopIncidents';
@@ -309,11 +310,12 @@ export function createDesktopClient(
       if (!command) throw new Error('invalid station command');
       if (command.kind === 'profile.apply')
         throw new Error('use the profile transfer panel for imports');
-      await stationQuery(profilePath(profile), '/v1/commands', {
-        method: 'POST',
-        body: JSON.stringify(command),
-      });
+      await stationCommands(profilePath(profile), 'desktop').send(command);
     },
+    pendingCommands: (profile: string) =>
+      stationCommands(profilePath(profile), 'desktop').recover(),
+    dismissCommand: (profile: string, id: string) =>
+      stationCommands(profilePath(profile), 'desktop').dismiss(id),
     cancelWatch,
     async changed(profile: string, cursor: string) {
       token(cursor);

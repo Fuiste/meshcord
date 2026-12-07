@@ -20,6 +20,7 @@ import type {
   RepeaterCredentialLogin,
   RepeaterCredentialRole,
 } from '../../shared/stationRepeater';
+import type { RoomClientAction } from '../../shared/stationRoomDesktop';
 import type { RoomCommand } from '../../shared/stationRooms';
 import { contrastRatio } from '../../shared/wcagContrast';
 import { fetchLinkPreview } from '../fetchLinkPreview';
@@ -199,6 +200,13 @@ export function registerStationWindow() {
     guard(event);
     return client.roomOperation(profile, id);
   });
+  ipcMain.handle(
+    'station:room-client-credential',
+    (event, profile: string, radio: string, peer: string, action: RoomClientAction) => {
+      guard(event);
+      return client.roomClientCredential(profile, radio, peer, action);
+    },
+  );
   ipcMain.handle(
     'station:room-action',
     (event, profile: string, command: RoomCommand, password?: string) => {

@@ -16,6 +16,7 @@ import type { HeardRelays } from './stationHeardRelays';
 import type { IdentityArchives } from './stationIdentity';
 import type { IncidentDesktopApi } from './stationIncidents';
 import type { ReceiverStudy, WindowSpan } from './stationInstruments';
+import type { PendingCommand } from './stationIntent';
 import type { InterchangeApi } from './stationInterchange';
 import type { StationLinkPreview } from './stationLinks';
 import type { MapPackApi } from './stationMapPack';
@@ -86,6 +87,8 @@ export interface StationDesktopApi
   history(profile: string, conversation: string, before?: string): Promise<StationDesktopHistory>;
   heardRelays(profile: string, message: string): Promise<HeardRelays>;
   command(profile: string, command: StationCommand): Promise<void>;
+  pendingCommands(profile: string): Promise<readonly PendingCommand[]>;
+  dismissCommand(profile: string, id: string): Promise<void>;
   changed(profile: string, cursor: string): Promise<void>;
   cancelWatch(): Promise<void>;
 }

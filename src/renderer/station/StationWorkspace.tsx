@@ -13,6 +13,7 @@ import { ConversationDirectory } from './ConversationDirectory';
 import { describeFailure } from './describeFailure';
 import { MessageSearch } from './MessageSearch';
 import { notificationChanges, notificationPolicy } from './notificationPolicy';
+import { PendingCommands } from './PendingCommands';
 import { ProfileTransfer } from './ProfileTransfer';
 import { ReceiverStudy } from './ReceiverStudy';
 import { StationBoards } from './StationBoards';
@@ -183,7 +184,7 @@ function StationSession({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
-  const intents = useRef(new Map<string, string>());
+  const [receiptEpoch, setReceiptEpoch] = useState(0);
   const [extra, setExtra] = useState<StationDesktopSnapshot['conversations']>([]);
   const [more, setMore] = useState(initial.next);
   const [detail, setDetail] = useState(false);
@@ -312,16 +313,13 @@ function StationSession({
     pending.current = true;
     setBusy(true);
     setError('');
-    const key = JSON.stringify(input);
-    const id = intents.current.get(key) ?? crypto.randomUUID();
-    intents.current.set(key, id);
     try {
-      await api.command(profile, { ...input, command_id: id });
-      intents.current.delete(key);
+      await api.command(profile, { ...input, command_id: crypto.randomUUID() });
       return true;
     } catch (cause) {
       // catch-no-log-ok the command alert displays the station error
       setError(describeFailure(cause));
+      setReceiptEpoch((n) => n + 1);
       return false;
     } finally {
       pending.current = false;
@@ -420,6 +418,7 @@ function StationSession({
           </button>
         </div>
       )}
+      <PendingCommands api={api} profile={profile} online={!connection} epoch={receiptEpoch} />
       {page !== 'chat' && (
         <div className="station-tool-workspace">
           <aside className="station-tool-sidebar" aria-label="station shortcuts">

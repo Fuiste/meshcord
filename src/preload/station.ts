@@ -34,6 +34,8 @@ contextBridge.exposeInMainWorld('station', {
   roomOperation: (profile, id) => ipcRenderer.invoke('station:room-operation', profile, id),
   roomAction: (profile, command, password) =>
     ipcRenderer.invoke('station:room-action', profile, command, password),
+  roomClientCredential: (profile, radio, peer, action) =>
+    ipcRenderer.invoke('station:room-client-credential', profile, radio, peer, action),
 
   incidents: (profile, radio, closed, before) =>
     ipcRenderer.invoke('station:incidents', profile, radio, closed, before),
