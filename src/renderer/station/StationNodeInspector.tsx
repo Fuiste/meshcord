@@ -14,6 +14,7 @@ import {
   openNodeChat,
 } from './nodeDirectory';
 import { NodeReadings } from './NodeReadings';
+import { RepeaterAccess } from './RepeaterAccess';
 import { RepeaterPathHistory } from './RepeaterPathHistory';
 import { StationAvatar } from './StationAvatar';
 import { StationContactPermissions } from './StationContactPermissions';
@@ -235,6 +236,15 @@ export function StationNodeInspector(props: Props) {
       </nav>
       <div className="node-pane-body" ref={paneBody}>
         {pane === 'overview' && readings}
+        {pane === 'overview' && !peer.active && peer.type === 0 && (
+          <RepeaterAccess
+            key={[profile, radio, peer.public_key].join('/')}
+            api={api}
+            profile={profile}
+            radio={radio}
+            peer={peer.public_key}
+          />
+        )}
         {pane === 'overview' && (
           <>
             <dl className="node-facts">
@@ -258,7 +268,7 @@ export function StationNodeInspector(props: Props) {
         <div ref={controls} tabIndex={-1} className="node-live-anchor">
           {repeater && (
             <StationRepeater
-              key={String(available)}
+              key={[profile, radio, peer.public_key, available].join('/')}
               api={api}
               profile={profile}
               radio={radio}

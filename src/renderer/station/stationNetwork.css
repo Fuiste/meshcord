@@ -282,6 +282,31 @@
 .station-repeater-access {
   align-items: end;
 }
+.repeater-login {
+  display: grid;
+  gap: 0.5rem;
+}
+.station-repeater label.repeater-remember,
+.repeater-saved-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.repeater-remember input {
+  margin: 0;
+}
+.repeater-saved-row {
+  margin-block: 0.25rem;
+}
+.node-pane-body > .repeater-saved {
+  margin: 0.75rem 0;
+  padding: 0;
+  border: 0;
+}
+.repeater-saved-row > span {
+  min-width: 4em;
+  font-weight: 600;
+}
 .station-repeater-observation {
   border-top: 1px solid var(--rule);
   padding-top: 0.55rem;

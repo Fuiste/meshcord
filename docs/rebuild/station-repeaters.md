@@ -4,6 +4,12 @@ open **network → contacts** and select a repeater. **overview** shows saved re
 
 in **overview**, **request status** asks for the repeater’s battery, uptime, queues, packet counters and signal readings. **request telemetry** asks for its sensor records. the firmware and access grant determine the fields returned. the station timestamps each successful reply and identifies partial sensor payloads. select any saved reading for history, or pin it to the node’s watchlist card. [favorites and readings](station-contacts.md#favorites-and-readings)
 
+## remember a password
+
+under **manage**, enter the repeater password, select **remember on this device**, then choose **log in**. after the repeater accepts it, meshcord saves the password under **admin** or **guest** according to the access the repeater granted. each station profile, companion radio and repeater has its own saved passwords.
+
+next time, choose **log in** beside the saved role. opening the inspector leaves the radio idle. **log out** ends the session. **forget** removes that role’s local password and works offline. if a watchlist entry has lost its contact details, open **overview** to forget its saved passwords.
+
 ## paths
 
 under **paths → recorded paths**, choose an attempt to review a previous discovery or trace. a failed attempt keeps its own outcome and can show an earlier completed result of the same kind. older attempts without a recorded time show **time unavailable**.
@@ -33,6 +39,10 @@ use **query public regions** to ask the selected repeater which public scopes it
 meshcord repeater list --radio <radio>
 meshcord repeater regions <peer> --radio <radio>
 meshcord repeater login <peer> --radio <radio> --password-stdin
+meshcord repeater login <peer> --radio <radio> --password-stdin --remember
+meshcord repeater saved <peer> --radio <radio>
+meshcord repeater login <peer> --radio <radio> --saved --role admin
+meshcord repeater forget <peer> --radio <radio> --role guest
 meshcord repeater status <peer> --radio <radio>
 meshcord repeater telemetry <peer> --radio <radio>
 meshcord repeater discover <peer> --radio <radio>
@@ -48,7 +58,7 @@ meshcord repeater set <peer> name 'evening ridge' --radio <radio> --expect <revi
 meshcord repeater logout <peer> --radio <radio>
 ```
 
-provide the login password through standard input or omit `--password-stdin` to try guest access. every radio action returns a durable operation id. inspect its result before retrying. repeat a command id to retrieve its original receipt.
+provide the login password through standard input or omit `--password-stdin` to try guest access. use `--profile <name>` for a non-default profile. every radio action returns a durable operation id. inspect its result before retrying. remembered and saved sign-ins always create a fresh operation. other commands accept an existing command id to retrieve its original receipt.
 
 room login and repeater requests share the companion’s pending remote request slot. the station checks the selected contact against its full on-radio identity, matches the six-byte source prefix on replies and correlates remote cli replies using the firmware’s two-character tag. after an untagged status or telemetry timeout, reconnect the companion before issuing that same request again.
 

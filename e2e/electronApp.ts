@@ -135,6 +135,7 @@ export async function launchApp(options: LaunchAppOptions): Promise<LaunchedApp>
   const env: Record<string, string | undefined> = { ...process.env };
   env.MESH_E2E_USER_DATA = userDataDir;
   env.MESHCORD_STATION_HOME = options.stationHome;
+  env.MESHCORD_CLIENT_HOME = path.join(userDataDir, 'client');
   env.MESH_E2E_PROFILE_TOKEN = profileToken;
 
   const app = await electron.launch({

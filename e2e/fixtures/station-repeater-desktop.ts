@@ -20,8 +20,11 @@ export async function verifyStationRepeater(
     panel.getByRole('list', { name: 'observed public regions' }).getByRole('listitem'),
   ).toHaveText(['#valley', '#ridge']);
   await panel.getByLabel('repeater password').fill('fixture-admin');
+  if (process.platform === 'win32') await panel.getByLabel('remember on this device').check();
   await panel.getByRole('button', { name: 'log in', exact: true }).click();
   await expect(panel).toContainText('access · admin');
+  if (process.platform === 'win32')
+    await expect(panel.getByRole('button', { name: 'forget saved admin password' })).toBeVisible();
   await inspector.getByRole('button', { name: 'overview', exact: true }).click();
   await panel.getByRole('button', { name: 'request status' }).click();
   await expect(panel).toContainText('4180');
@@ -59,6 +62,14 @@ export async function verifyStationRepeater(
   await expect(neighbors.getByRole('row', { name: /dead0022/ })).toContainText('0 dB');
   await panel.getByRole('button', { name: 'log out', exact: true }).click();
   await expect(panel).toContainText('log in to request live readings');
+  if (process.platform === 'win32') {
+    await panel.getByRole('button', { name: 'log in as saved admin' }).click();
+    await expect(panel).toContainText('access · admin');
+    await panel.getByRole('button', { name: 'log out', exact: true }).click();
+    await expect(panel).toContainText('log in to request live readings');
+    await panel.getByRole('button', { name: 'forget saved admin password' }).click();
+    await expect(panel.getByRole('button', { name: 'log in as saved admin' })).toHaveCount(0);
+  }
   await inspector.getByRole('button', { name: 'close details' }).click();
 
   // Watchlist, history and peer navigation are local. Count frames directed at other
