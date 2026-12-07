@@ -13,7 +13,11 @@ const appDirectory = resolve(process.argv[2] ?? 'release/station/win-unpacked');
 const resources = join(appDirectory, 'resources');
 const runtime = join(resources, 'station');
 const home = await mkdtemp(join(tmpdir(), 'meshcord-package-'));
-const env = { ...process.env, MESHCORD_STATION_HOME: join(home, 'stations') };
+const env = {
+  ...process.env,
+  MESHCORD_STATION_HOME: join(home, 'stations'),
+  MESHCORD_CLIENT_HOME: join(home, 'client'),
+};
 const options = { env, windowsHide: true, timeout: 15000, cwd: runtime };
 const cli = async (...args) =>
   JSON.parse(
