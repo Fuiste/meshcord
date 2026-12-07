@@ -140,12 +140,12 @@ const events = Effect.fn('Station.events')(function* (
   res.flushHeaders();
   while (true) {
     if (page.events.length) {
+      const frames: string[] = [];
       let filtered = false;
       for (const event of page.events) {
         if (!radio_id || event.radio_id === radio_id) {
           const record = { ...event, previous_cursor: sent, replayed: replaying };
-          yield* writeStream(
-            res,
+          frames.push(
             'id: ' + event.cursor + '\nevent: change\ndata: ' + JSON.stringify(record) + '\n\n',
           );
           sent = event.cursor;
@@ -154,8 +154,7 @@ const events = Effect.fn('Station.events')(function* (
       }
       cursor = page.cursor;
       if (filtered) {
-        yield* writeStream(
-          res,
+        frames.push(
           'id: ' +
             cursor +
             '\nevent: checkpoint\ndata: ' +
@@ -164,6 +163,8 @@ const events = Effect.fn('Station.events')(function* (
         );
         sent = cursor;
       }
+      // One bounded write keeps changes from the same commit together for fast subscribers.
+      yield* writeStream(res, frames.join(''));
     } else {
       const ping = yield* PubSub.take(sub).pipe(Effect.timeoutOption('15 seconds'));
       if (Option.isNone(ping)) yield* writeStream(res, ': keepalive\n\n');

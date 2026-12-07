@@ -226,6 +226,17 @@ function StationSession({
         try {
           const changes = await api.changed(profile, prior.cursor);
           if (!mounted) return;
+          // The visible transcript and the sidebar can read the same commit independently.
+          if (
+            visibleConversation.current &&
+            changes !== 'resync' &&
+            changes.some(
+              (event) =>
+                event.kind !== 'checkpoint' &&
+                event.conversation_id === visibleConversation.current,
+            )
+          )
+            setChatRevision(changes.at(-1)!.cursor);
           const patch = await projectStationChanges(prior, changes, (id) =>
             api.conversation(profile, id),
           ).catch(() => null);
@@ -253,17 +264,7 @@ function StationSession({
           }
           if (prior !== fresh) queueSave();
           prior = fresh;
-          if (
-            !patch ||
-            (changes !== 'resync' &&
-              changes.some(
-                (event) =>
-                  event.kind !== 'checkpoint' &&
-                  event.conversation_id === visibleConversation.current,
-              ))
-          ) {
-            setChatRevision(fresh.cursor);
-          }
+          if (!patch) setChatRevision(fresh.cursor);
           if (reconnect) setConnectionEpoch((n) => n + 1);
           reconnect = false;
           setSnapshot(fresh);
