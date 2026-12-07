@@ -10,6 +10,7 @@ import { fixtureStoreClient } from '../../../e2e/fixtures/station-store';
 import { type BluetoothProvider, StationBluetooth } from './bluetoothProvider';
 import { planCli } from './cliPlan';
 import { openMeshcoreTcp } from './meshcoreTcp';
+import { serialLayer } from './nativeRadioLayer';
 import { makeStation } from './service';
 import { openStationStore } from './store';
 
@@ -68,7 +69,11 @@ it('uses a provider-specific handle through scan, pairing, registration and pinn
   });
   try {
     await Effect.runPromise(
-      program.pipe(Effect.scoped, Effect.provideService(StationBluetooth, native)),
+      program.pipe(
+        Effect.scoped,
+        Effect.provideService(StationBluetooth, native),
+        Effect.provide(serialLayer),
+      ),
     );
   } finally {
     db.close();

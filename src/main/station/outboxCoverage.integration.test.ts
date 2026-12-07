@@ -9,10 +9,10 @@ import { expect, it, vi } from 'vitest';
 import { startMeshcoreRadio } from '../../../e2e/fixtures/meshcore-radio';
 import { encodeMeshcoreGroupText } from '../../shared/meshcoreGroupText';
 import { ChatOperation } from '../../shared/stationEvents';
+import { nativeRadioLayer } from './nativeRadioLayer';
 import { makeStation } from './service';
 import { openStationStore } from './store';
 import type { StationStoreClient } from './storeWorker';
-import { windowsBluetoothLayer } from './windowsBluetoothProvider';
 
 it('requires continuous tuning for a quiet channel attempt', async () => {
   const root = await mkdtemp(join(tmpdir(), 'meshcord-channel-coverage-')),
@@ -128,7 +128,7 @@ it('requires continuous tuning for a quiet channel attempt', async () => {
       program.pipe(
         Effect.scoped,
         Effect.provide(TestClock.layer()),
-        Effect.provide(windowsBluetoothLayer),
+        Effect.provide(nativeRadioLayer),
       ),
     );
   } finally {

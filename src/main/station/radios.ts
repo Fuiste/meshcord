@@ -8,21 +8,17 @@ import { scopeRecovery } from './channelScope';
 import { asFailure, StationFailure, stationIO } from './failure';
 import { startInstrument } from './instrumentCollector';
 import { authenticatedMediaFetch, makeMediaReceiver } from './mediaService';
-import { openMeshcoreSerial } from './meshcoreSerial';
-import type { MeshcoreHandlers } from './meshcoreSession';
-import {
-  type MeshcoreStationMessage,
-  type MeshcoreTcpSession,
-  openMeshcoreTcp,
-} from './meshcoreTcp';
+import type { MeshcoreHandlers, MeshcoreSession } from './meshcoreSession';
+import { type MeshcoreStationMessage, openMeshcoreTcp } from './meshcoreTcp';
 import { companionReception } from './messageReception';
 import { radioClaims } from './radioClaims';
+import { StationSerial } from './serialProvider';
 import type { StationConversation, StationDevice } from './storeTypes';
 import type { StationStoreClient } from './storeWorker';
 
 export interface ConnectedRadio {
   readonly media: ReturnType<typeof makeMediaReceiver>;
-  readonly session: MeshcoreTcpSession;
+  readonly session: MeshcoreSession;
   readonly device: StationDevice;
   readonly scope: Scope.Closeable;
   readonly epoch: string;
@@ -46,6 +42,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
   const admission = yield* Semaphore.make(1);
   const live = new Map<string, ConnectedRadio>();
   const bluetooth = yield* StationBluetooth;
+  const serial = yield* StationSerial;
 
   function companion(device: StationDevice, handlers: MeshcoreHandlers) {
     return device.transport === 'ble'
@@ -54,7 +51,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
           catch: asFailure,
         }).pipe(Effect.flatMap((handle) => bluetooth.open(handle, handlers)))
       : device.transport === 'serial'
-        ? openMeshcoreSerial(device, handlers)
+        ? serial.open(device, handlers)
         : openMeshcoreTcp(device, handlers);
   }
   const disconnected = Effect.fn('Radio.disconnect')(function* (entry: ConnectedRadio) {

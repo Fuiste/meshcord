@@ -7,9 +7,9 @@ import { expect, it, vi } from 'vitest';
 
 import { startMeshcoreRadio } from '../../../e2e/fixtures/meshcore-radio';
 import { fixtureStoreClient } from '../../../e2e/fixtures/station-store';
+import { nativeRadioLayer } from './nativeRadioLayer';
 import { makeRadioRegistry } from './radios';
 import { openStationStore } from './store';
-import { windowsBluetoothLayer } from './windowsBluetoothProvider';
 
 it.each(['manual disconnect', 'unplug', 'station shutdown'])(
   'drains admitted dms and acknowledgements on %s',
@@ -34,7 +34,7 @@ it.each(['manual disconnect', 'unplug', 'station shutdown'])(
       const registry = await Effect.runPromise(
         makeRadioRegistry(store, () => {}, join(root, 'field')).pipe(
           Effect.provideService(Scope.Scope, scope),
-          Effect.provide(windowsBluetoothLayer),
+          Effect.provide(nativeRadioLayer),
         ),
       );
       const device = db.saveDevice({ device_id: 'fixture', host: '127.0.0.1', port: radio.port });

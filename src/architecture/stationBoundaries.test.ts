@@ -39,9 +39,10 @@ describe('standalone station entry points', () => {
     expect(source.every((path) => path.startsWith('src/shared/'))).toBe(true);
     expect(packages.every((name) => name === 'effect')).toBe(true);
   });
-  it('keeps the windows bluetooth helper out of the station service', async () => {
+  it('keeps native device discovery and handles out of the station service', async () => {
     const { source } = await dependencies(['src/main/station/service.ts'], 'node');
     expect(source).not.toContain('src/main/station/meshcoreBluetooth.ts');
+    expect(source).not.toContain('src/main/station/meshcoreSerial.ts');
     expect(source).not.toContain('src/main/station/windowsBluetoothProvider.ts');
   });
 

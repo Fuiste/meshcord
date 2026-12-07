@@ -7,12 +7,12 @@ import { expect, it, vi } from 'vitest';
 
 import { startMeshcoreRadio } from '../../../e2e/fixtures/meshcore-radio';
 import { fixtureStoreClient } from '../../../e2e/fixtures/station-store';
+import { nativeRadioLayer } from './nativeRadioLayer';
 import { makeOutbox } from './outbox';
 import { makeRadioRegistry } from './radios';
 import { makeScheduledBroadcasts } from './scheduleService';
 import { openStationStore } from './store';
 import { StationStoreError } from './storeTypes';
-import { windowsBluetoothLayer } from './windowsBluetoothProvider';
 
 it.each(['before handoff', 'after handoff', 'final write'])(
   'recovers a busy journal %s without replaying the run',
@@ -81,10 +81,7 @@ it.each(['before handoff', 'after handoff', 'final write'])(
         );
       });
       await Effect.runPromise(
-        program.pipe(
-          Effect.provideService(Scope.Scope, scope),
-          Effect.provide(windowsBluetoothLayer),
-        ),
+        program.pipe(Effect.provideService(Scope.Scope, scope), Effect.provide(nativeRadioLayer)),
       );
     } finally {
       await Effect.runPromise(Scope.close(scope, Exit.void));

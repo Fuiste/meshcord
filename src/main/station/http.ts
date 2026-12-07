@@ -20,13 +20,13 @@ import { incidentQuery } from './incidentApi';
 import { instrumentQuery } from './instrumentApi';
 import { mediaQuery } from './mediaApi';
 import { monitorQuery } from './monitorApi';
+import { nativeRadioLayer } from './nativeRadioLayer';
 import { nodeQuery } from './nodeApi';
 import { stationOpenApi } from './openApi';
 import { profileWorker } from './profileTransferFiles';
 import { profileTransfers } from './profileTransferHttp';
 import { lookupRoute } from './routeCatalog';
 import { Station } from './service';
-import { windowsBluetoothLayer } from './windowsBluetoothProvider';
 
 const statuses: Record<StationFailureCode, number> = {
   invalid_input: 400,
@@ -504,7 +504,7 @@ export async function openStationApplication(
   requestShutdown?: () => void,
 ) {
   const runtime = ManagedRuntime.make(
-    Station.layer(profileDirectory, workerPath).pipe(Layer.provide(windowsBluetoothLayer)),
+    Station.layer(profileDirectory, workerPath).pipe(Layer.provide(nativeRadioLayer)),
   );
   try {
     await runtime.runPromise(Station);

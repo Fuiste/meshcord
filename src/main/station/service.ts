@@ -11,7 +11,6 @@ import { makeHostCredentials } from './hostCredentials';
 import { makeIdentities } from './identityService';
 import { makeMediaCommands } from './mediaService';
 import { validateMeshcoreTcpTarget } from './meshcoreLink';
-import { listMeshcoreSerialPorts } from './meshcoreSerial';
 import { makeOutbox } from './outbox';
 import { makeRadioAccess } from './radioAccessService';
 import { makeRadioRegistry } from './radios';
@@ -19,6 +18,7 @@ import { makeRepeaters } from './repeaterService';
 import { makeRooms } from './roomService';
 import { roomVault } from './roomVault';
 import { makeScheduledBroadcasts } from './scheduleService';
+import { StationSerial } from './serialProvider';
 import { makeSettings } from './settingsService';
 import type { StationConversation } from './storeTypes';
 import { startStationStoreWorker, type StationStoreClient } from './storeWorker';
@@ -35,6 +35,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
   };
   const radios = yield* makeRadioRegistry(store, changed, profileDirectory);
   const bluetoothProvider = yield* StationBluetooth;
+  const serialProvider = yield* StationSerial;
   const submit = makeOutbox(store, radios, changed);
   const media = makeMediaCommands(store, radios, submit, changed);
   const board = yield* makeBoards(store, radios, changed);
@@ -249,7 +250,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
     }
   }, Effect.uninterruptible);
   const serialPorts = Effect.fn('Station.serialPorts')(function* () {
-    return { ports: yield* stationIO(listMeshcoreSerialPorts) };
+    return { ports: yield* stationIO(() => serialProvider.list()) };
   });
   const mediaRoute = Effect.fn('Station.mediaRoute')(function* (radio: string) {
     const entry = yield* radios.selected(radio);
