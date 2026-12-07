@@ -6,10 +6,9 @@ import { StationConversationRow, StationSnapshot } from '../../shared/stationCha
 import type { StationCommand } from '../../shared/stationContract';
 import { DeviceValue } from '../../shared/stationDeviceSetting';
 import { ChatOperation } from '../../shared/stationEvents';
-import { repeaterCommandEndpoint } from '../../shared/stationNodeEndpoints';
 import { ProfileImportResult } from '../../shared/stationMigration';
+import { repeaterCommandEndpoint } from '../../shared/stationNodeEndpoints';
 import { ContactPermissionReceipt, WifiClearReceipt } from '../../shared/stationRadioAccess';
-import { RoomOperation } from '../../shared/stationRoomWire';
 import { RadioSettings } from '../../shared/stationSettings';
 
 const verification = Schema.Literals(['accepted', 'verified']);

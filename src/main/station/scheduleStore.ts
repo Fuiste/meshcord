@@ -339,7 +339,9 @@ export function makeScheduleStore({
       });
     },
     scheduleFinish(id: string, at: number) {
-      return transaction(() => finishRun(id, at));
+      transaction(() => {
+        finishRun(id, at);
+      });
     },
     scheduleHistory(slot: number) {
       const runs = sql(
