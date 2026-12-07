@@ -22,7 +22,15 @@ function Install-Fixture([string]$installer, [string]$expected, [string[]]$extra
     throw 'installer registered an unexpected directory'
   }
 }
+function Confirm-CandidatePayload([string]$installed) {
+  foreach ($file in @('resources/app.asar', 'resources/station/meshcord.cjs')) {
+    $expected = (Get-FileHash -LiteralPath (Join-Path 'release/station/win-unpacked' $file) -Algorithm SHA256).Hash
+    $actual = (Get-FileHash -LiteralPath (Join-Path $installed $file) -Algorithm SHA256).Hash
+    if ($actual -ne $expected) { throw "installed $file differs from the tested candidate" }
+  }
+}
 Install-Fixture $setup $fresh
+Confirm-CandidatePayload $fresh
 $uninstaller = @(Get-ChildItem -LiteralPath $fresh -File -Filter 'Uninstall*.exe')
 if ($uninstaller.Count -ne 1) { throw 'missing installed uninstaller' }
 $result = Start-Process -FilePath $uninstaller[0].FullName -ArgumentList '/S','/currentuser' -Wait -PassThru -WindowStyle Hidden
@@ -35,6 +43,9 @@ if ((Get-FileHash -LiteralPath $baseline -Algorithm SHA256).Hash -ne 'c8d7ef8590
   throw 'published v2.1.0 installer checksum mismatch'
 }
 Install-Fixture $baseline $preview @("/D=$preview")
+node scripts/check-station-desktop-upgrade.mjs seed (Join-Path $preview 'meshcord-station.exe')
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Install-Fixture $setup $preview
-node scripts/check-station-desktop-upgrade.mjs (Join-Path $preview 'meshcord-station.exe')
+Confirm-CandidatePayload $preview
+node scripts/check-station-desktop-upgrade.mjs verify (Join-Path $preview 'meshcord-station.exe')
 exit $LASTEXITCODE

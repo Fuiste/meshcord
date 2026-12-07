@@ -9,10 +9,18 @@ assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
 const preview = join(process.env.APPDATA, 'meshcord station preview');
 const fresh = join(process.env.APPDATA, 'meshcord 2');
-await assert.rejects(stat(preview), { code: 'ENOENT' });
 const home = await mkdtemp(join(tmpdir(), 'meshcord-upgrade-'));
-const env = { ...process.env, MESHCORD_STATION_HOME: join(home, 'stations') };
-const executablePath = resolve(process.argv[2]);
+const env = {
+  ...process.env,
+  MESHCORD_STATION_HOME: join(home, 'stations'),
+  MESHCORD_CLIENT_HOME: join(home, 'client'),
+};
+const mode = process.argv[2];
+assert.ok(
+  mode === 'seed' || mode === 'verify',
+  'select seed (released desktop) or verify (installed candidate)',
+);
+const executablePath = resolve(process.argv[3]);
 const key = 'meshcord.station.fixture.draft';
 
 async function openDesktop(expected, args, visit) {
@@ -27,23 +35,31 @@ async function openDesktop(expected, args, visit) {
     await desktop.close();
   }
 }
-await openDesktop(preview, ['--user-data-dir=' + preview], (page) =>
-  page.evaluate((key) => localStorage.setItem(key, 'draft from preview'), key),
-);
-await openDesktop(preview, [], async (page) => {
-  assert.equal(await page.evaluate((key) => localStorage.getItem(key), key), 'draft from preview');
-});
-const explicit = join(home, 'override');
-await openDesktop(explicit, ['--user-data-dir=' + explicit], async (page) => {
-  assert.equal(await page.evaluate((key) => localStorage.getItem(key), key), null);
-});
-await openDesktop(fresh, ['--user-data-dir=' + fresh], (page) =>
-  page.evaluate((key) => localStorage.setItem(key, 'existing stable draft'), key),
-);
-await openDesktop(fresh, [], async (page) => {
-  assert.equal(
-    await page.evaluate((key) => localStorage.getItem(key), key),
-    'existing stable draft',
+if (mode === 'seed') {
+  await assert.rejects(stat(preview), { code: 'ENOENT' });
+  await openDesktop(preview, ['--user-data-dir=' + preview], (page) =>
+    page.evaluate((key) => localStorage.setItem(key, 'draft from preview'), key),
   );
-});
-console.log('stable, preview and explicit Chromium profiles verified');
+  console.log('released desktop seeded the preview Chromium profile');
+} else {
+  await openDesktop(preview, [], async (page) => {
+    assert.equal(
+      await page.evaluate((key) => localStorage.getItem(key), key),
+      'draft from preview',
+    );
+  });
+  const explicit = join(home, 'override');
+  await openDesktop(explicit, ['--user-data-dir=' + explicit], async (page) => {
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), key), null);
+  });
+  await openDesktop(fresh, ['--user-data-dir=' + fresh], (page) =>
+    page.evaluate((key) => localStorage.setItem(key, 'existing stable draft'), key),
+  );
+  await openDesktop(fresh, [], async (page) => {
+    assert.equal(
+      await page.evaluate((key) => localStorage.getItem(key), key),
+      'existing stable draft',
+    );
+  });
+  console.log('stable, preview and explicit Chromium profiles verified');
+}
