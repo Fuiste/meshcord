@@ -6,6 +6,39 @@ export async function installPaintProbe(app, page, legacy = false) {
     marker.style.cssText =
       'position:fixed;left:0;top:0;width:16px;height:16px;z-index:2147483647;pointer-events:none;';
     document.body.append(marker);
+    let visibilityChanges = 0;
+    document.addEventListener('visibilitychange', () => {
+      visibilityChanges++;
+    });
+    window.meshcordBenchVisibility = () => ({
+      visibility: document.visibilityState,
+      document_focused: document.hasFocus(),
+      visibility_changes: visibilityChanges,
+    });
+    // Use a separate marker color before warm-up to observe both renderer and capture cadence.
+    window.meshcordBenchCadence = () =>
+      new Promise((done) => {
+        const intervals = [];
+        const previous = marker.style.background;
+        let frame = 0,
+          request,
+          last;
+        const finish = () => {
+          clearTimeout(timeout);
+          cancelAnimationFrame(request);
+          marker.style.background = previous;
+          done(intervals);
+        };
+        const tick = (now) => {
+          if (last !== undefined) intervals.push(now - last);
+          last = now;
+          marker.style.background = 'rgb(2,' + ++frame + ',178)';
+          if (frame >= 48) finish();
+          else request = requestAnimationFrame(tick);
+        };
+        const timeout = setTimeout(finish, 2500);
+        request = requestAnimationFrame(tick);
+      });
     let expected = null,
       scheduled = false;
     function inspect() {
@@ -67,9 +100,31 @@ export async function installPaintProbe(app, page, legacy = false) {
   await app.evaluate(({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows()[0],
       clocks = new Map();
+    const focus = { gained: 0, lost: 0 };
+    win.on('focus', () => {
+      focus.gained++;
+    });
+    win.on('blur', () => {
+      focus.lost++;
+    });
+    globalThis.meshcordBenchWindow = () => ({
+      focused: win.isFocused(),
+      visible: win.isVisible(),
+      minimized: win.isMinimized(),
+      focus_gained: focus.gained,
+      focus_lost: focus.lost,
+    });
     win.webContents.beginFrameSubscription(false, (image) => {
       const ns = process.hrtime.bigint();
       const pixel = image.crop({ x: 4, y: 4, width: 1, height: 1 }).toBitmap();
+      if (
+        pixel[0] === 178 &&
+        pixel[2] === 2 &&
+        globalThis.meshcordBenchCapture &&
+        !globalThis.meshcordBenchCapture.has(pixel[1])
+      ) {
+        globalThis.meshcordBenchCapture.set(pixel[1], ns);
+      }
       if (pixel[0] !== 179 || pixel[2] < 1) return;
       const token = ((pixel[2] - 1) << 8) | pixel[1];
       if (clocks.has(token)) return;
@@ -77,6 +132,35 @@ export async function installPaintProbe(app, page, legacy = false) {
     });
     globalThis.meshcordBenchClocks = clocks;
   });
+}
+
+/** Include focus changes for the whole measured scenario, including its warm-up. */
+export async function observeFrameScenario(app, page, metric) {
+  const captureState = async () => ({
+    ...(await app.evaluate(() => globalThis.meshcordBenchWindow())),
+    ...(await page.evaluate(() => window.meshcordBenchVisibility())),
+  });
+  await app.evaluate(() => {
+    globalThis.meshcordBenchCapture = new Map();
+  });
+  const renderer = await page.evaluate(() => window.meshcordBenchCadence());
+  const captured = await app.evaluate(() => {
+    const times = Array.from(globalThis.meshcordBenchCapture.values());
+    globalThis.meshcordBenchCapture = undefined;
+    return times.slice(1).map((t, i) => Number(t - times[i]) / 1e6);
+  });
+  const start = await captureState();
+  return async () => {
+    const end = await captureState();
+    return {
+      start,
+      end,
+      focus_losses: end.focus_lost - start.focus_lost,
+      visibility_changes: end.visibility_changes - start.visibility_changes,
+      calibration_raf: renderer.length ? metric(renderer) : { samples: 0 },
+      calibration_capture: captured.length ? metric(captured) : { samples: 0 },
+    };
+  };
 }
 
 export async function untilPaint(app, page, spec) {

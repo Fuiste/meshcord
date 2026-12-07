@@ -19,7 +19,7 @@ import {
   messageCount,
   contactCount,
 } from './station-benchmark-fixture.mjs';
-import { installPaintProbe, untilPaint } from './station-benchmark-paint.mjs';
+import { installPaintProbe, observeFrameScenario, untilPaint } from './station-benchmark-paint.mjs';
 import { runStationSoak } from './station-soak.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url))),
@@ -47,7 +47,11 @@ const prof = join(home, 'stations', 'default'),
   filename = join(prof, 'station.sqlite'),
   pack = join(home, 'package'),
   bin = join(pack, 'resources', 'station');
-const env = { ...process.env, MESHCORD_STATION_HOME: dirname(prof) },
+const env = {
+    ...process.env,
+    MESHCORD_STATION_HOME: dirname(prof),
+    MESHCORD_CLIENT_HOME: join(home, 'client'),
+  },
   node = join(bin, 'node.exe'),
   entry = join(bin, 'meshcord.cjs');
 const cli = async (...args) =>
@@ -287,6 +291,7 @@ try {
       }
     }
     const samples = [];
+    const presentation = {};
     for (const concurrent of [false, true]) {
       if (concurrent) {
         background = mediaTraffic().catch((e) => {
@@ -296,6 +301,8 @@ try {
         if (mediaError) throw mediaError;
         assert(activeMedia);
       }
+      const suffix = concurrent ? '_with_media' : '';
+      const finishCached = await observeFrameScenario(app, page, metric);
       for (let i = 0; i < count; i++) {
         const name = 'field ' + ((i % 2) + 1);
         const dest = reader
@@ -331,6 +338,7 @@ try {
             ids: !!observed.id,
           });
       }
+      presentation['cached' + suffix] = await finishCached();
       const target = await query('/v1/snapshot?radio=' + radioKey).then((s) =>
         s.conversations.find((c) => c.name === 'field 0'),
       );
@@ -338,6 +346,7 @@ try {
         .locator('.station-row')
         .filter({ has: page.getByText('field 0', { exact: true }) })
         .click();
+      const finishInbound = await observeFrameScenario(app, page, metric);
       for (let i = 0; i < count; i++) {
         const t = ++token,
           text = 'paint-in-' + t + '!',
@@ -354,6 +363,7 @@ try {
             id: observed.id,
           });
       }
+      presentation['inbound' + suffix] = await finishInbound();
     }
     stopMedia = true;
     await background;
@@ -380,8 +390,21 @@ try {
       sample.ingest = elapsed(BigInt(rx.ns), BigInt(done.ns));
       assert(sample.ms >= 0 && sample.ingest >= 0, 'inconsistent commit/presentation clock');
     }
+    const observations = (await readFile(join(home, 'soak-0.ndjson'), 'utf8'))
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
+    const last = observations.at(-1);
     const result = {
+      station_io: {
+        requests: last?.requests,
+        response_bytes: last?.response_bytes,
+        peak_store_queue: last?.queue_peak,
+        sampled_at: last?.at,
+      },
       samples: sampleCount,
+      presentation_conditions: presentation,
       warmup_per_scenario: warm,
       fixture: {
         messages: messageCount,

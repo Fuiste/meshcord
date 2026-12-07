@@ -209,6 +209,9 @@ export async function runStationSoak({
         peak_subscriptions: Math.max(...items.map((x) => x.peak_events)),
         worst_1s_loop_p99_ms: Math.max(...items.map((x) => x.loop_p99_ms)),
         final_resources: items.at(-1).resources,
+        requests: items.at(-1).requests,
+        response_bytes: items.at(-1).response_bytes,
+        peak_store_queue: items.at(-1).queue_peak,
       };
     }),
   );

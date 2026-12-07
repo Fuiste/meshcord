@@ -7,6 +7,7 @@ const { join } = require('node:path');
 
 const folder = process.env.MESHCORD_PAINT_FIXTURE;
 if (folder) {
+  require('./station-soak-probe.cjs');
   const records = createWriteStream(
     join(folder, isMainThread ? 'received.ndjson' : 'committed.ndjson'),
     { flags: 'a' },
