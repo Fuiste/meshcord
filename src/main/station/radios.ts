@@ -31,6 +31,7 @@ export interface ConnectedRadio {
   readonly instrument: Effect.Success<ReturnType<typeof startInstrument>>;
   readonly channels: Map<number, StationConversation>;
   observing: boolean;
+  closing: boolean;
 }
 
 export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function* (
@@ -53,8 +54,9 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
   }
   const disconnected = Effect.fn('Radio.disconnect')(function* (entry: ConnectedRadio) {
     if (live.get(entry.session.radioId) !== entry) return;
-    live.delete(entry.session.radioId);
+    entry.closing = true;
     yield* Scope.close(entry.scope, Exit.void);
+    live.delete(entry.session.radioId);
     yield* stationIO(() => store.interruptRadio(entry.session.radioId));
     yield* stationIO(() => store.boardInterrupt(entry.session.radioId));
     yield* stationIO(() =>
@@ -195,6 +197,15 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
           if (event.groupReading && (await store.observeGroup(event.radioId, event.groupReading)))
             changed();
         },
+        onReceiveGap: (reason, pending) => {
+          if (entry) {
+            entry.coverageEpoch++;
+            entry.instrument.receiveGap();
+          }
+          Effect.runFork(
+            Effect.logWarning('companion receive coverage incomplete', reason, pending),
+          );
+        },
         onDisconnect: () => {
           lost = true;
           if (entry)
@@ -254,9 +265,12 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
         coverageEpoch: 0,
         instrument: yield* startInstrument(store, session, changed),
         observing: false,
+        closing: false,
         channels: new Map(saved.map((channel) => [channel.channel_index, channel])),
       };
       live.set(session.radioId, entry);
+      // Drain while the receiver's instrument and identity claim are still in scope.
+      yield* Effect.addFinalizer(() => Effect.promise(() => session.close()));
       yield* refresh(entry).pipe(
         Effect.catch((error) =>
           Effect.logWarning('station contact inventory unavailable', error.code),
@@ -325,7 +339,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     }));
   const selected = (key: string) => {
     const entry = live.get(key);
-    return entry
+    return entry && !entry.closing
       ? Effect.succeed(entry)
       : Effect.fail(
           new StationFailure({
@@ -412,7 +426,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
           }),
         ),
       ),
-    current: (entry: ConnectedRadio) => live.get(entry.session.radioId) === entry,
+    current: (entry: ConnectedRadio) => !entry.closing && live.get(entry.session.radioId) === entry,
     connect: (device: StationDevice) => admission.withPermit(connect(device)),
     disconnect: (key: string) => admission.withPermit(Effect.flatMap(selected(key), disconnected)),
   };

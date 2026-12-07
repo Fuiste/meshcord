@@ -121,6 +121,9 @@ export const startInstrument = Effect.fn('Instrument.start')(function* (
   } else put({ ...stamp(), kind: 'gap', reason: 'unsupported' });
 
   return {
+    receiveGap() {
+      put({ ...stamp(), kind: 'gap', reason: 'receive_incomplete' });
+    },
     pause() {
       paused = true;
     },

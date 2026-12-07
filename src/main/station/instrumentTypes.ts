@@ -35,6 +35,7 @@ export type InstrumentGap =
   | 'busy'
   | 'unsupported'
   | 'counter_reset'
+  | 'receive_incomplete'
   | 'sampling_gap';
 export type InstrumentInput = InstrumentTiming &
   (
