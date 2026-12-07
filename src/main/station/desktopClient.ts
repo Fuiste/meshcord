@@ -27,8 +27,9 @@ import {
   type WindowSpan,
 } from '../../shared/stationInstruments';
 import { RadioSettings } from '../../shared/stationSettings';
-import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
+import { stationQuery, StationRemoteError } from './clientApi';
 import { stationCommands } from './clientCommands';
+import { createClientSubscription } from './clientSubscription';
 import { desktopBoards } from './desktopBoards';
 import { desktopDirectory } from './desktopDirectory';
 import { desktopIncidents } from './desktopIncidents';
@@ -95,7 +96,7 @@ export function createDesktopClient(
   launch: (profile: string) => Promise<void>,
   profilePath: (profile: string) => string = stationDirectory,
 ) {
-  let watching: AbortController | undefined;
+  const subscription = createClientSubscription();
   let opening: Promise<unknown> | undefined;
   const getSnapshot = async (profile: string, after?: string) => {
     const path = '/v1/snapshot?limit=100' + (after ? '&after=' + token(after) : '');
@@ -121,11 +122,23 @@ export function createDesktopClient(
       'Station did not start. Run meshcord serve --profile ' + profile + ' to inspect startup.',
     );
   };
-  const cancelWatch = () => {
-    watching?.abort();
-    watching = undefined;
-  };
   return {
+    async resumeProjection(profile: string, session: string, cursor: string) {
+      token(cursor);
+      if (typeof session !== 'string' || session.length > 64)
+        throw new Error('invalid station session');
+      const directory = profilePath(profile);
+      try {
+        const current = snapshotDecoder(await stationQuery(directory, '/v1/snapshot?limit=1'));
+        if (current.session_id !== session) return false;
+        return (
+          current.cursor === cursor || (await subscription.next(directory, cursor)) !== 'resync'
+        );
+      } catch (cause) {
+        if (offline(cause)) return false;
+        throw cause;
+      }
+    },
     open(profile: string) {
       if (opening) throw new Error('Station startup already in progress');
       const result = attach(profile).finally(() => {
@@ -316,24 +329,10 @@ export function createDesktopClient(
       stationCommands(profilePath(profile), 'desktop').recover(),
     dismissCommand: (profile: string, id: string) =>
       stationCommands(profilePath(profile), 'desktop').dismiss(id),
-    cancelWatch,
-    async changed(profile: string, cursor: string) {
+    cancelWatch: subscription.cancel,
+    changed(profile: string, cursor: string) {
       token(cursor);
-      cancelWatch();
-      const controller = new AbortController();
-      watching = controller;
-      try {
-        for await (const change of stationWatch(profilePath(profile), cursor, controller.signal)) {
-          if (change.kind !== 'checkpoint' || change.cursor !== cursor) return;
-        }
-        if (!controller.signal.aborted) throw new Error('Station event stream disconnected');
-      } catch (cause) {
-        if (cause instanceof StationRemoteError && cause.code === 'resync_required') return;
-        if (!controller.signal.aborted) throw cause;
-      } finally {
-        controller.abort();
-        if (watching === controller) watching = undefined;
-      }
+      return subscription.next(profilePath(profile), cursor);
     },
   };
 }

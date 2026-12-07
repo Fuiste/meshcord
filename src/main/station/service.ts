@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { Context, Effect, Layer, PubSub } from 'effect';
 
 import { STATION_API_VERSION, type StationCommand } from '../../shared/stationContract';
-import { makeBoards } from './boardService';
 import { resolveBluetoothHandle, StationBluetooth } from './bluetoothProvider';
+import { makeBoards } from './boardService';
 import { asFailure, StationFailure, stationIO } from './failure';
 import { makeHostCredentials } from './hostCredentials';
 import { makeIdentities } from './identityService';
@@ -61,6 +61,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
     const state = yield* stationIO(() => store.snapshot(options));
     return { ...state, conversations: state.conversations.map(membership) };
   });
+  const session_id = randomUUID();
   const snapshot = Effect.fn('Station.snapshot')(function* (
     options: { radio_id?: string; limit?: number; after?: string } = {},
   ) {
@@ -68,6 +69,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
       ...(yield* conversations(options)),
       ...(yield* inventory()),
       api_version: STATION_API_VERSION,
+      session_id,
       capabilities: ['profile.stream.v1', 'command.receipt.v1', 'bluetooth.discovery.v1'],
     };
   });

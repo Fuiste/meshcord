@@ -109,6 +109,8 @@ contextBridge.exposeInMainWorld('station', {
   diagnostics: (profile) => ipcRenderer.invoke('station:diagnostics', profile),
   activity: (profile, before) => ipcRenderer.invoke('station:activity', profile, before),
   stopStation: (profile) => ipcRenderer.invoke('station:stop', profile),
+  resumeProjection: (profile, session, cursor) =>
+    ipcRenderer.invoke('station:resume-projection', profile, session, cursor),
   open: (profile) => ipcRenderer.invoke('station:open', profile),
   ports: (profile) => ipcRenderer.invoke('station:ports', profile),
   study: (profile, radio, span, before) =>

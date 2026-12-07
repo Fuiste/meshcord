@@ -12,6 +12,7 @@ import type { StationContactPage, StationContactQuery } from './stationContacts'
 import type { StationCommand } from './stationContract';
 import type { DeviceValue } from './stationDeviceSetting';
 import type { DirectoryDesktop } from './stationDirectory';
+import type { StationChangePage } from './stationEvents';
 import type { HeardRelays } from './stationHeardRelays';
 import type { IdentityArchives } from './stationIdentity';
 import type { IncidentDesktopApi } from './stationIncidents';
@@ -74,6 +75,7 @@ export interface StationDesktopApi
   radioSettings(profile: string, radio: string): Promise<RadioSettings>;
   deviceSetting(profile: string, radio: string, key: string): Promise<DeviceValue>;
   contacts(profile: string, radio: string, query: StationContactQuery): Promise<StationContactPage>;
+  resumeProjection(profile: string, session: string, cursor: string): Promise<boolean>;
   open(profile: string): Promise<StationDesktopSnapshot>;
   snapshot(profile: string, after?: string): Promise<StationDesktopSnapshot>;
   ports(profile: string): Promise<StationSerialPorts>;
@@ -89,6 +91,6 @@ export interface StationDesktopApi
   command(profile: string, command: StationCommand): Promise<void>;
   pendingCommands(profile: string): Promise<readonly PendingCommand[]>;
   dismissCommand(profile: string, id: string): Promise<void>;
-  changed(profile: string, cursor: string): Promise<void>;
+  changed(profile: string, cursor: string): Promise<StationChangePage>;
   cancelWatch(): Promise<void>;
 }

@@ -52,7 +52,8 @@ import {
 const conversationColumns = (
   merged: boolean,
 ) => `SELECT c.conversation_id,c.radio_id,c.kind,c.peer_key,c.channel_index,c.fingerprint,c.name,
-  c.active,c.muted,${merged ? 'coalesce(g.unread,c.inbound_total-c.read_total)' : 'c.inbound_total-c.read_total'} AS unread_count,m.message_id AS last_message_id,m.direction AS last_message_direction,
+  c.active,c.muted,${merged ? 'coalesce(g.last_seq,c.last_seq)' : 'c.last_seq'} AS last_sequence,
+  ${merged ? 'coalesce(g.unread,c.inbound_total-c.read_total)' : 'c.inbound_total-c.read_total'} AS unread_count,m.message_id AS last_message_id,m.direction AS last_message_direction,
   m.frame_id GLOB 'migration:*' AS last_message_imported,m.text AS preview,p.type AS peer_type
   FROM conversation c ${merged ? 'LEFT JOIN merged_channel_summary g ON g.live_id=c.conversation_id' : ''}
   LEFT JOIN message m ON ${merged ? 'coalesce(g.last_seq,c.last_seq)' : 'c.last_seq'}=m.seq
@@ -309,8 +310,8 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
     });
   }
 
-  function channel(id: string) {
-    const row = sql(conversationColumns(false) + ' WHERE c.conversation_id=?').get(id);
+  function channel(id: string, merged = false) {
+    const row = sql(conversationColumns(merged) + ' WHERE c.conversation_id=?').get(id);
     if (!row) throw new StationStoreError('not_found', 'Unknown conversation');
     return {
       ...row,
@@ -1264,7 +1265,7 @@ export function openStationStore(databasePath: string, options: StoreOptions = {
         message: row.message,
       };
     },
-    getConversation: channel,
+    getConversation: (id: string) => channel(id, true),
     contact: directory.contact,
     contactAdvert: (radio: string, peer: string) =>
       directory.contact(radio, peer).active ? null : advertForContact(sql, now(), radio, peer),

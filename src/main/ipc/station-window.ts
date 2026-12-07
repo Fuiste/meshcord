@@ -346,6 +346,13 @@ export function registerStationWindow() {
     guard(event);
     return client.mediaRoute(profile, radio);
   });
+  ipcMain.handle(
+    'station:resume-projection',
+    (event, profile: string, session: string, cursor: string) => {
+      guard(event);
+      return client.resumeProjection(profile, session, cursor);
+    },
+  );
   ipcMain.handle('station:open', (event, profile: string) => {
     guard(event);
     return client.open(profile);

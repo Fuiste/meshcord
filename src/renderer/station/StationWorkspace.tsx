@@ -6,6 +6,7 @@ import type {
   StationDesktopSnapshot,
   StationSearchHit,
 } from '../../shared/stationDesktop';
+import { projectStationChanges } from '../../shared/stationProjection';
 import { AppearanceControl } from './AppearanceControl';
 import { ChatChannelDialog } from './ChatChannelDialog';
 import type { ChatChannelTarget } from './chatChannelSlot';
@@ -15,6 +16,7 @@ import { MessageSearch } from './MessageSearch';
 import { notificationChanges, notificationPolicy } from './notificationPolicy';
 import { PendingCommands } from './PendingCommands';
 import { ProfileTransfer } from './ProfileTransfer';
+import { cachedProjection, saveProjection } from './projectionCache';
 import { ReceiverStudy } from './ReceiverStudy';
 import { StationBoards } from './StationBoards';
 import { StationChat } from './StationChat';
@@ -52,7 +54,11 @@ export function StationWorkspace({ api }: { api: StationDesktopApi }) {
       setWorking(true);
       setError('');
       try {
-        const snapshot = await api.open(name);
+        const cached = await cachedProjection(name);
+        const snapshot =
+          cached?.session_id && (await api.resumeProjection(name, cached.session_id, cached.cursor))
+            ? cached
+            : await api.open(name);
         localStorage.setItem(profileKey, name);
         setSession({ profile: name, snapshot, destination });
       } catch (cause) {
@@ -170,6 +176,7 @@ function StationSession({
   destination?: Destination;
 }) {
   const [snapshot, setSnapshot] = useState(initial);
+  const [chatRevision, setChatRevision] = useState(initial.cursor);
   const [selected, setSelected] = useState<string | null>(
     initial.conversations[0]?.conversation_id ?? null,
   );
@@ -201,21 +208,30 @@ function StationSession({
 
   useEffect(() => {
     let mounted = true;
-    let cursor = initial.cursor;
     let reconnect = false;
-    let prior = initial.conversations;
+    let prior = initial;
+    let saveTimer: ReturnType<typeof setTimeout> | undefined;
+    function queueSave() {
+      saveTimer ??= setTimeout(() => {
+        saveTimer = undefined;
+        void saveProjection(profile, prior);
+      }, 1000);
+    }
+    queueSave();
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function observe() {
       while (mounted) {
         try {
-          if (!reconnect) await api.changed(profile, cursor);
+          const changes = await api.changed(profile, prior.cursor);
           if (!mounted) return;
-          const fresh = await api.snapshot(profile);
+          const patch = await projectStationChanges(prior, changes, (id) =>
+            api.conversation(profile, id),
+          ).catch(() => null);
+          const fresh = patch ?? (await api.snapshot(profile));
           if (!mounted) return;
-          cursor = fresh.cursor;
           const policy = notificationPolicy(profile);
           if (!reconnect && policy.enabled) {
-            const changes = notificationChanges(prior, fresh.conversations);
+            const changes = notificationChanges(prior.conversations, fresh.conversations);
             const visible =
               document.hasFocus() &&
               document.querySelector('.station-chat')?.getClientRects().length
@@ -233,12 +249,26 @@ function StationSession({
               if (mounted) setError(describeFailure(cause));
             });
           }
-          prior = fresh.conversations;
+          if (prior !== fresh) queueSave();
+          prior = fresh;
+          if (
+            !patch ||
+            (changes !== 'resync' &&
+              changes.some(
+                (event) =>
+                  event.kind !== 'checkpoint' &&
+                  event.conversation_id === visibleConversation.current,
+              ))
+          ) {
+            setChatRevision(fresh.cursor);
+          }
           if (reconnect) setConnectionEpoch((n) => n + 1);
           reconnect = false;
           setSnapshot(fresh);
-          setExtra([]);
-          setMore(fresh.next);
+          if (!patch) {
+            setExtra([]);
+            setMore(fresh.next);
+          }
           setConnection('');
         } catch (cause) {
           // catch-no-log-ok stale status explains reconnects to the operator
@@ -255,6 +285,10 @@ function StationSession({
     return () => {
       mounted = false;
       clearTimeout(timer);
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        void saveProjection(profile, prior);
+      }
       void api.cancelWatch().catch(() => undefined);
       void api.clearNotifications(profile).catch(() => undefined);
     };
@@ -632,7 +666,7 @@ function StationSession({
             visible={page === 'chat'}
             stationOffline={!!connection}
             radio={snapshot.radios.find((r) => r.radio_id === chosen.radio_id)?.name}
-            cursor={snapshot.cursor}
+            cursor={chatRevision}
             disabled={busy || !!connection}
             run={run}
             back={() => {

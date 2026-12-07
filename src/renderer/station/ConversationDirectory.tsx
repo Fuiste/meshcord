@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import type { StationDesktopSnapshot } from '../../shared/stationDesktop';
+import { conversationGroup as group } from '../../shared/stationProjection';
 import { conversationLabel } from './conversationLabel';
 import { ConversationMute } from './ConversationMute';
 import { radioChoices } from './radioChoices';
@@ -11,8 +12,6 @@ import type { RunCommand } from './StationWorkspace';
 type Row = StationDesktopSnapshot['conversations'][number];
 const names = { channels: 'channels', direct: 'direct messages', rooms: 'rooms' } as const;
 type Group = keyof typeof names;
-const group = (row: Row): Group =>
-  row.kind === 'channel' || !row.kind ? 'channels' : row.peer_type === 3 ? 'rooms' : 'direct';
 
 export function ConversationDirectory({
   profile,
