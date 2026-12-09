@@ -27,6 +27,7 @@ import { StationMessageActions, StationMessageArticle } from './StationMessageAc
 import { StationMessageDetails } from './StationMessageDetails';
 import { StationMessageText } from './StationMessageText';
 import { type ChatRow, reactionParents, reactionText, replyPrefix } from './stationMessageWire';
+import { StationPhoto } from './StationPhoto';
 import { StationReportComposer } from './StationReportComposer';
 import { describeFailure, type RunCommand } from './StationWorkspace';
 import { useClockFormat } from './useClockFormat';
@@ -104,7 +105,7 @@ export function StationChat({
   const list = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const readAttempt = useRef<string | undefined>(undefined);
-  const latest = before ? '' : cursor;
+  const latest = before && !history?.photo_attachments ? '' : cursor;
   const id = conversation.conversation_id;
   useEffect(() => {
     if (!visible) return;
@@ -489,18 +490,16 @@ export function StationChat({
                             {attention === 'reply' ? 'replied to you' : 'mentioned you'}
                           </small>
                         )}
-                        {media ? (
+                        {media?.kind === 'photo' ? (
+                          media.caption
+                        ) : media ? (
                           <button
                             type="button"
                             onClick={() => {
                               setMediaSelection(media.sid);
                             }}
                           >
-                            {media.kind === 'photo' ? 'photo' : 'voice clip'} ·{' '}
-                            {media.caption ||
-                              (media.kind === 'voice'
-                                ? String(media.measure) + ' s'
-                                : String(media.packets) + ' packets')}
+                            voice clip · {media.caption || String(media.measure) + ' s'}
                           </button>
                         ) : reaction ? (
                           <>
@@ -527,6 +526,20 @@ export function StationChat({
                           <StationMessageText api={api} parts={parts} />
                         )}
                       </p>
+                      {visible && media?.kind === 'photo' && (
+                        <StationPhoto
+                          api={api}
+                          profile={profile}
+                          offer={media}
+                          item={history?.photo_attachments?.[m.message_id]}
+                          active={
+                            conversation.active &&
+                            history?.photo_attachments?.[m.message_id]?.conversation_id === id
+                          }
+                          connected={canTransmit && !disabled}
+                          direct={direct}
+                        />
+                      )}
                       {m.reception && (
                         <small className="station-reading-labels" aria-label="radio reception">
                           {m.reception.hops != null && (
@@ -632,6 +645,7 @@ export function StationChat({
                 radioId={conversation.radio_id}
                 conversationId={id}
                 direct={direct}
+                active={conversation.active}
                 canPublish={canTransmit}
                 cursor={cursor}
                 selection={mediaSelection}

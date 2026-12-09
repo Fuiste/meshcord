@@ -56,6 +56,13 @@ const marks = {
   attachment: (
     <path d="m8 13 7.5-7.5a3 3 0 0 1 4.2 4.2L10 19.5A5 5 0 0 1 3 12.4L14 1.5M8 13a1.5 1.5 0 0 0 2.2 2l6-6" />
   ),
+  photo: (
+    <>
+      <rect x="2.5" y="4" width="19" height="16" rx="2" />
+      <circle cx="8" cy="9" r="1.4" />
+      <path d="m3 18 5-5 3 3 4.5-6 6 7" />
+    </>
+  ),
   report: (
     <>
       <path d="M5 2.5h10l4 4v15H5zM14 3v5h5M8.5 12h7m-7 4h5" />
