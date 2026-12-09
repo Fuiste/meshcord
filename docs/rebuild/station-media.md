@@ -1,6 +1,6 @@
 # photo and voice in station chat
 
-open a channel or direct chat and choose **attachments**. choose **check radio2** to read the companion's current settings. a supported companion must report a transmit-capable second-radio profile, active media routing on radio2, and cross-radio forwarding off. a stock companion can still carry chat and show received offers.
+photos appear in the conversation where they were announced. open **attachments** to browse the gallery, send media, or check the companion's radio2 route. an active route means the local companion can transmit media on radio2. a reachable sender or another station holding the photo still has to reply.
 
 ## send an attachment
 
@@ -10,7 +10,9 @@ publishing sends a small chat announcement. when somebody requests the attachmen
 
 ## receive and resume
 
-select the photo or voice clip in the transcript, then **fetch**. the packet counter shows how many distinct parts have arrived. if reception stops, **resume** requests missing packets. a station restart preserves progress. **open** decodes the completed attachment locally and works with the radio disconnected. the station stops a transfer if competing offers or chunks make its identity ambiguous.
+choose **download photo** in chat and watch the packet count. the picture appears in place when all parts arrive. a request can reach the radio and still receive no reply. choose **retry** if nothing arrived or **resume** if some packets came through. both keep the parts already saved, even after a station restart, and ask for the missing ones. completed photos open from the local cache with the radio disconnected. voice clips use the attachment player.
+
+in a channel, open **attachments** beside the message composer and select **auto-download new photos in this channel** to request new offers while the station and radio are connected. existing posts and imported history stay out of the automatic queue. the station can also collect packets it overhears for a known channel photo when another listener requests it. automatic downloads apply only to channel photos. direct media still requires explicit consent.
 
 ## use the cli
 
@@ -19,6 +21,7 @@ use the same station profile as the desktop. get the conversation id from `meshc
 ```sh
 meshcord media route --radio <public-key>
 meshcord media list <conversation>
+meshcord media auto-download <conversation> on --radio <public-key>
 meshcord media fetch <artifact> --command-id fetch-001
 meshcord media get <artifact>
 meshcord media export <artifact> saved.json
