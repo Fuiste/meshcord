@@ -164,7 +164,7 @@ it('gates media on radio2, serves advertised payload, resumes missing packets af
       Buffer.concat([first, Buffer.from([8, 9])]).toString('base64'),
     );
     await connect('auto-photos-connect');
-    const offer = (photoSid: number) =>
+    const offer = (photoSid: number) => {
       fixture.receiveChannel(
         0,
         'Neighbor: ' +
@@ -178,6 +178,7 @@ it('gates media on radio2, serves advertised payload, resumes missing packets af
           }),
         Math.floor(Date.now() / 1000),
       );
+    };
     offer(43);
     await vi.waitFor(async () => {
       expect((await list()).artifacts.some((a) => a.sid === 43)).toBe(true);

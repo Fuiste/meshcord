@@ -27,9 +27,9 @@ export function makeMediaCommands(
 ) {
   return Effect.fn('Media.command')(function* (
     command: MediaPublish | MediaFetch,
-    automatic = false,
+    automatic?: boolean,
   ) {
-    const pending = yield* stationIO(() => store.reserveMedia(command, automatic));
+    const pending = yield* stationIO(() => store.reserveMedia(command, automatic ?? false));
     if (pending.replay) {
       if (pending.replay.state === 'complete') return pending.replay.result;
       return yield* new StationFailure({
