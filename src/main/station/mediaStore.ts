@@ -116,9 +116,9 @@ function prepare(command: MediaPublish, sid: number) {
 }
 
 export function makeMediaStore({ sql, transaction, channel, now, change }: Dependencies) {
-  const reception = makePhotoReception(sql, channel, now, (radio, conversation) =>
-    change('conversation.updated', radio, conversation, conversation),
-  );
+  const reception = makePhotoReception(sql, channel, now, (radio, conversation) => {
+    change('conversation.updated', radio, conversation, conversation);
+  });
   function row(id: string): Row {
     const value = sql(mediaRows + ' WHERE m.artifact_id=?').get(id);
     if (!value) throw new StationStoreError('not_found', 'Unknown MediaMesh attachment');
