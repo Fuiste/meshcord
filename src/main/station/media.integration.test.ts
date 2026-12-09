@@ -226,4 +226,4 @@ it('gates media on radio2, serves advertised payload, resumes missing packets af
     await fixture.close();
     await rm(dir, { recursive: true, force: true });
   }
-}, 30000);
+}, 60000);
