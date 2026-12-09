@@ -341,7 +341,7 @@ it('recovers imported channel names by receiver and legacy key before or after i
       text: 'outgoing history',
     });
     add.run(3, legacyKey, 1);
-    source.exec("UPDATE meshcore_messages SET payload='VE3:4:1:1:1' WHERE channel_idx=3");
+    source.exec("UPDATE meshcore_messages SET payload='VI1:4:14:1:2s IMAGE' WHERE channel_idx=3");
     const later = await stageLegacyProfile(donor, target);
     expect(
       store.applyProfile({
@@ -403,6 +403,24 @@ it('recovers imported channel names by receiver and legacy key before or after i
     store.reconcileChannels(receiver, [observation]);
     expect(store.history(canonical.conversation_id).messages).toHaveLength(4);
     expect(store.operation(pending.operation.operation_id).state).toBe('accepted');
+    // The same wire session id can exist on a linked archive and on the active channel.
+    const livePhoto = store.receive({
+      conversation_id: canonical.conversation_id,
+      frame_id: 'live-photo',
+      sender: 'peer',
+      text: 'VI1:4:14:2:2s IMAGE',
+      timestamp: 1_800_000_001_000,
+    });
+    const photos = store.history(canonical.conversation_id).photo_attachments!;
+    expect(photos[livePhoto.message_id]).toMatchObject({
+      conversation_id: canonical.conversation_id,
+      packets: 2,
+    });
+    expect(Object.values(photos)).toContainEqual(attachments[0]);
+    const anchored = store.history(canonical.conversation_id, { before: livePhoto.message_id });
+    expect(anchored.photo_attachments?.[livePhoto.message_id]).toEqual(
+      photos[livePhoto.message_id],
+    );
     // A collision with contradictory evidence must invalidate even previously resolved labels.
     store.saveChannel({ ...observation, name: '#elsewhere', fingerprint: 'different' });
     expect(

@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 
+import { MEDIA_IDLE_TIMEOUT_MS } from '../../shared/meshcordMedia/station';
+import { parseEnvelope } from '../../shared/meshcordMedia/wire';
 import type { RepeaterCommand } from '../../shared/stationRepeater';
 import { MS_PER_MINUTE } from '../../shared/timeConstants';
 import { advertForContact, saveContactReadback } from './advertStore';
@@ -14,6 +16,7 @@ import { heardRelays } from './heardRelays';
 import { identityStore } from './identityStore';
 import { incidentBook } from './incidentBook';
 import { makeInstrumentStore } from './instrumentStore';
+import { activeMediaTransfers } from './mediaReception';
 import { makeMediaStore } from './mediaStore';
 import type { MeshcoreStationContact } from './meshcoreContacts';
 import { type AirReading, messageAir } from './messageAir';
@@ -466,7 +469,7 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
       false,
       selectedIncident,
     );
-    if (frame !== null) announceMedia(conversation, sender, text, timestamp);
+    if (frame !== null) announceMedia(conversation, sender, text, timestamp, observedAt);
     change(
       'conversation.updated',
       conversation.radio_id,
@@ -738,13 +741,14 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
           position: number;
           timestamp: number;
           message_id: string;
+          conversation_id: string;
           direction: string;
           text: string;
         }
       | undefined;
     if (options.before) {
       const row = sql(
-        'SELECT m.seq,m.live,m.position,m.timestamp,m.message_id,m.direction,m.text FROM published_message m WHERE ' +
+        'SELECT m.seq,m.live,m.position,m.timestamp,m.message_id,m.conversation_id,m.direction,m.text FROM published_message m WHERE ' +
           membership +
           ' AND m.message_id=?',
       ).get(conversationId, options.before);
@@ -755,6 +759,7 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
         position: Number(row.position),
         timestamp: Number(row.timestamp),
         message_id: String(row.message_id),
+        conversation_id: String(row.conversation_id),
         direction: String(row.direction),
         text: String(row.text),
       };
@@ -784,6 +789,32 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
       WHERE ${filter}
       ORDER BY m.live DESC,m.position DESC,m.seq DESC LIMIT ?`).all(...parameters, limit + 1);
     const page = rows.slice(0, limit);
+    // Merged history returns the live conversation id. Resolve attachments against the
+    // source row first: an imported offer can reuse a live photo's session id.
+    const offers = (anchor ? [...page, anchor] : page).flatMap((row) => {
+      const text = String(row.text);
+      const offer = text.trimStart().startsWith('VI1:') ? parseEnvelope(text) : undefined;
+      return offer
+        ? [
+            {
+              message_id: String(row.message_id),
+              conversation_id: String(row.conversation_id),
+              sid: offer.sid,
+            },
+          ]
+        : [];
+    });
+    const offerKey = (row: { conversation_id: string; sid: number }) =>
+      row.conversation_id + ':' + String(row.sid);
+    const photoByOffer = new Map(
+      media.mediaForMessages(offers).map((item) => [offerKey(item), item] as const),
+    );
+    const photos = Object.fromEntries(
+      offers.flatMap((offer) => {
+        const item = photoByOffer.get(offerKey(offer));
+        return item ? [[offer.message_id, item] as const] : [];
+      }),
+    );
     const readings = air.summaries(page.map((row) => String(row.message_id)));
     const messages = page.map((row) => {
       const {
@@ -858,6 +889,7 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
       : sql('SELECT body FROM migration_draft WHERE conversation_id=?').get(conversationId);
     return {
       messages,
+      ...(offers.length ? { photo_attachments: photos } : {}),
       ...(typeof localName === 'string' ? { local_radio_name: localName } : {}),
       ...(Object.keys(owners).length ? { reply_owners: owners } : {}),
       ...(merged ? { merged_conversation_ids: mergedIds } : {}),
@@ -1157,13 +1189,18 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
         (SELECT count(*) FROM published_conversation) AS conversations,(SELECT count(*) FROM rf_packet) AS retained_packets,
         (SELECT count(*) FROM board_host) AS boards,(SELECT count(*) FROM media_artifact) AS media`).get(),
     }),
-    outstanding: () =>
-      sql(`SELECT 'chat' AS kind,operation_id AS id,state FROM operation
+    outstanding: () => {
+      const cutoff = now() - MEDIA_IDLE_TIMEOUT_MS;
+      return sql(`SELECT 'chat' AS kind,operation_id AS id,state FROM operation
       WHERE state IN ('accepted','dispatching','listening','awaiting_ack')
       UNION ALL SELECT 'board',operation_id,state FROM board_request WHERE state IN ('accepted','awaiting_receipt')
-      UNION ALL SELECT 'media',artifact_id,'fetching' FROM media_artifact WHERE requested=1 AND ambiguous=0 AND progress<json_extract(envelope,'$.packets')
+      UNION ALL SELECT 'media',id,state FROM (${activeMediaTransfers})
       UNION ALL SELECT 'control',command_id,state FROM control WHERE state='pending'
-      UNION ALL SELECT 'broadcast',id,state FROM broadcast_run WHERE state='running' ORDER BY kind,id LIMIT 201`).all(),
+      UNION ALL SELECT 'broadcast',id,state FROM broadcast_run WHERE state='running' ORDER BY kind,id LIMIT 201`).all(
+        cutoff,
+        cutoff,
+      );
+    },
     ...packetQueries(sql, now),
     ...nodeStore(sql, transaction, (radio, peer) => {
       change('station.updated', radio, null, peer);

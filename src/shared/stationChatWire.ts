@@ -1,5 +1,7 @@
 import { Schema } from 'effect';
 
+import { MediaArtifact } from './meshcordMedia/station';
+
 const nullable = Schema.NullOr(Schema.String);
 export const StationConversationRow = Schema.Struct({
   conversation_id: Schema.String,
@@ -90,6 +92,7 @@ export const StationNegotiation = Schema.Struct({
 });
 export type StationNegotiation = typeof StationNegotiation.Type;
 export const StationHistory = Schema.Struct({
+  photo_attachments: Schema.optional(Schema.Record(Schema.String, MediaArtifact)),
   local_radio_name: Schema.optional(Schema.String),
   reply_owners: Schema.optional(Schema.Record(Schema.String, Schema.Boolean)),
   merged_conversation_ids: Schema.optional(Schema.Array(Schema.String)),
