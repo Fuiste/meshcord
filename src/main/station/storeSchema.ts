@@ -10,7 +10,7 @@ import { directorySchema } from './directoryBook';
 import { identitySchema } from './identityStore';
 import { incidentSchema } from './incidentBook';
 import { instrumentSchema } from './instrumentStore';
-import { mediaSchema } from './mediaSchema';
+import { mediaReceptionSchema, mediaSchema } from './mediaSchema';
 import { messageAirSchema } from './messageAir';
 import { messageReceptionSchema } from './messageReception';
 import { messageTimelineSchema } from './messageTimeline';
@@ -86,7 +86,7 @@ export function initializeStore(db: DatabaseSync, generation: string) {
     'PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;',
   );
   const schema = db.prepare('PRAGMA user_version').get();
-  const latestVersion = 29;
+  const latestVersion = 30;
   if (schema?.user_version === latestVersion) return;
   if (
     !schema ||
@@ -203,6 +203,7 @@ export function initializeStore(db: DatabaseSync, generation: string) {
       backfillAdverts((query) => db.prepare(query), Date.now());
     }
     if (schema.user_version < 29) db.exec(profilePublicationSchema);
+    if (schema.user_version < 30) db.exec(mediaReceptionSchema);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
