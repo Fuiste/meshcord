@@ -9,7 +9,7 @@ import { makeBoards } from './boardService';
 import { asFailure, StationFailure, stationIO } from './failure';
 import { makeHostCredentials } from './hostCredentials';
 import { makeIdentities } from './identityService';
-import { makeMediaCommands } from './mediaService';
+import { makeMediaCommands, startPhotoDownloads } from './mediaService';
 import { validateMeshcoreTcpTarget } from './meshcoreLink';
 import { makeOutbox } from './outbox';
 import { makeRadioAccess } from './radioAccessService';
@@ -38,6 +38,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
   const serialProvider = yield* StationSerial;
   const submit = makeOutbox(store, radios, changed);
   const media = makeMediaCommands(store, radios, submit, changed);
+  yield* startPhotoDownloads(store, radios, media);
   const board = yield* makeBoards(store, radios, changed);
   const credentials = yield* makeHostCredentials();
   const radioAccess = makeRadioAccess(store, radios, changed);
@@ -144,6 +145,11 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
       case 'media.publish':
       case 'media.fetch':
         return yield* media(request);
+      case 'media.auto_download': {
+        const policy = yield* stationIO(() => store.setMediaAutoDownload(request));
+        changed();
+        return policy;
+      }
       case 'profile.apply': {
         const result = yield* stationIO(() => store.applyProfile(request));
         changed();

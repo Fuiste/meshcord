@@ -18,7 +18,7 @@ import type { StationCommand } from '../../shared/stationContract';
 import { stationQuery } from './clientApi';
 import { openStationApplication } from './http';
 import { acquireLocalStation } from './localServer';
-import { exportMedia, publishFile } from './mediaCli';
+import { exportMedia, planMedia, publishFile } from './mediaCli';
 import type { StationConversation } from './storeTypes';
 
 it('gates media on radio2, serves advertised payload, resumes missing packets after restart, and opens the result offline', async () => {
@@ -163,6 +163,64 @@ it('gates media on radio2, serves advertised payload, resumes missing packets af
     expect(portable.body_base64).toBe(
       Buffer.concat([first, Buffer.from([8, 9])]).toString('base64'),
     );
+    await connect('auto-photos-connect');
+    const offer = (photoSid: number) =>
+      fixture.receiveChannel(
+        0,
+        'Neighbor: ' +
+          envelopeText({
+            kind: 'photo',
+            sid: photoSid,
+            mode: 40,
+            measure: 100,
+            packets: 2,
+            caption: '',
+          }),
+        Math.floor(Date.now() / 1000),
+      );
+    offer(43);
+    await vi.waitFor(async () => {
+      expect((await list()).artifacts.some((a) => a.sid === 43)).toBe(true);
+    });
+    const plan = planMedia('auto-download', [conv.conversation_id, 'on'], {}, 'enable-photos');
+    if (plan.action !== 'mutate') throw new Error('expected a policy command');
+    const policy = plan.command(key);
+    if (policy.kind !== 'media.auto_download') throw new Error('unexpected policy command');
+    const enabled = await send(policy);
+    expect(enabled).toMatchObject({ auto_download: true, enabled_since: expect.any(Number) });
+    expect(await send(policy)).toEqual(enabled);
+    expect(await list()).toMatchObject({ auto_download: true });
+    const previousSends = fixture.mediaSends.length;
+    offer(44);
+    await vi.waitFor(async () => {
+      expect((await list()).artifacts.some((a) => a.sid === 44)).toBe(true);
+    });
+    await vi.waitFor(
+      () => {
+        expect(fixture.mediaSends.slice(previousSends).map((f) => parseFetch(f.bytes))).toEqual([
+          expect.objectContaining({ sid: 44, indices: undefined }),
+        ]);
+      },
+      { timeout: 12500 },
+    );
+    fixture.receiveMedia(0, encodeData(44, 0, first));
+    fixture.receiveMedia(0, encodeData(44, 1, Buffer.from([9])));
+    await vi.waitFor(async () => {
+      expect((await list()).artifacts.find((a) => a.sid === 44)?.status).toBe('available');
+    });
+    expect(await send({ ...policy, enabled: false, command_id: 'disable-photos' })).toMatchObject({
+      auto_download: false,
+    });
+    offer(45);
+    await vi.waitFor(async () => {
+      expect((await list()).artifacts.some((a) => a.sid === 45)).toBe(true);
+    });
+    fixture.receiveMedia(0, encodeData(45, 0, first));
+    fixture.receiveMedia(0, encodeData(45, 1, Buffer.from([8])));
+    await vi.waitFor(async () => {
+      expect((await list()).artifacts.find((a) => a.sid === 45)?.status).toBe('available');
+    });
+    expect(fixture.mediaSends.slice(previousSends)).toHaveLength(1);
   } finally {
     await owner?.close();
     await fixture.close();

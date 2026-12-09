@@ -27,6 +27,7 @@ export function clientIntent(command: StationCommand): ClientIntent | undefined 
       return { command_id, kind, target: command.device_id };
     case 'chat.send':
     case 'media.publish':
+    case 'media.auto_download':
       return { command_id, kind, radio_id: command.radio_id, target: command.conversation_id };
     case 'chat.retry':
       return { command_id, kind, radio_id: command.radio_id, target: command.message_id };

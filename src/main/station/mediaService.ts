@@ -1,6 +1,6 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 
-import { Effect } from 'effect';
+import { Effect, Schedule } from 'effect';
 
 import { parseDirectRequest } from '../../shared/meshcordMedia/direct';
 import type { MediaFetch, MediaPublish } from '../../shared/meshcordMedia/station';
@@ -25,8 +25,11 @@ export function makeMediaCommands(
   submit: ReturnType<typeof makeOutbox>,
   changed: () => void,
 ) {
-  return Effect.fn('Media.command')(function* (command: MediaPublish | MediaFetch) {
-    const pending = yield* stationIO(() => store.reserveMedia(command));
+  return Effect.fn('Media.command')(function* (
+    command: MediaPublish | MediaFetch,
+    automatic = false,
+  ) {
+    const pending = yield* stationIO(() => store.reserveMedia(command, automatic));
     if (pending.replay) {
       if (pending.replay.state === 'complete') return pending.replay.result;
       return yield* new StationFailure({
@@ -77,22 +80,58 @@ export function makeMediaCommands(
         state: missing.length ? 'fetch_requested' : 'available',
       };
     });
+    const fetchId = command.kind === 'media.fetch' ? artifact.artifact_id : undefined;
     const result = yield* work.pipe(
       Effect.tapError((error) =>
         stationIO(() =>
-          store.finishMedia(command.command_id, {
-            state: 'failed',
-            code: error.code,
-            message: error.message,
-          }),
-        ),
+          store.finishMedia(
+            command.command_id,
+            { state: 'failed', code: error.code, message: error.message },
+            fetchId,
+          ),
+        ).pipe(Effect.tap(() => Effect.sync(changed))),
       ),
     );
-    yield* stationIO(() => store.finishMedia(command.command_id, { state: 'complete', result }));
+    yield* stationIO(() =>
+      store.finishMedia(command.command_id, { state: 'complete', result }, fetchId),
+    );
     changed();
     return result;
   }, Effect.uninterruptible);
 }
+
+/** SQLite owns the opt-in boundary, quiet period and retry budget across restarts. */
+export const startPhotoDownloads = Effect.fn('Media.startPhotoDownloads')(function* (
+  store: StationStoreClient,
+  radios: Effect.Success<ReturnType<typeof makeRadioRegistry>>,
+  media: ReturnType<typeof makeMediaCommands>,
+) {
+  const checkRadio = Effect.fn('Media.checkPhotoDownloads')(function* (radio: string) {
+    const photo = yield* stationIO(() => store.nextAutoPhoto(radio));
+    if (photo)
+      yield* media(
+        {
+          kind: 'media.fetch',
+          command_id: randomUUID(),
+          radio_id: radio,
+          artifact_id: photo.artifact_id,
+          allow_cleartext: false,
+        },
+        true,
+      );
+  });
+  const tick = Effect.suspend(() =>
+    Effect.forEach(
+      radios.list(),
+      ({ radio_id }) =>
+        checkRadio(radio_id).pipe(
+          Effect.catch((error) => Effect.logDebug('automatic photo request skipped', error.code)),
+        ),
+      { concurrency: 4, discard: true },
+    ),
+  );
+  yield* Effect.forkScoped(tick.pipe(Effect.repeat(Schedule.spaced('4 seconds'))));
+});
 
 /** One sender per physical connection. Slow paced responses run in its scope; receiving
  * and committing the next incoming chunk can continue independently. */

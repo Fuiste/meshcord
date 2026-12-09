@@ -29,6 +29,11 @@ export const commandReplySchemas = {
   BoardHost: BoardHosts.fields.hosts.value,
   BoardOperation: BoardActivity.fields.requests.value,
   HostReceipt: repeaterCommandEndpoint.result,
+  MediaPhotoPolicy: Schema.Struct({
+    conversation_id: id,
+    auto_download: Schema.Boolean,
+    enabled_since: Schema.NullOr(Schema.Int),
+  }),
   MediaReceipt: Schema.Union([
     Schema.Struct({
       artifact_id: id,
@@ -92,6 +97,7 @@ export const commandReplies = {
   'board.retry': 'BoardOperation',
   'media.publish': 'MediaReceipt',
   'media.fetch': 'MediaReceipt',
+  'media.auto_download': 'MediaPhotoPolicy',
   'room.login': 'HostReceipt',
   'room.leave': 'HostReceipt',
   'room.forget': 'HostReceipt',

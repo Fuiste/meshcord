@@ -397,6 +397,10 @@
             "status": 200,
             "schema": { "$ref": "#/components/schemas/MediaReceipt" }
           },
+          "media.auto_download": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/MediaPhotoPolicy" }
+          },
           "room.login": { "status": 200, "schema": { "$ref": "#/components/schemas/HostReceipt" } },
           "room.leave": { "status": 200, "schema": { "$ref": "#/components/schemas/HostReceipt" } },
           "room.forget": {
@@ -2400,6 +2404,26 @@
           {
             "type": "object",
             "properties": {
+              "kind": { "type": "string", "enum": ["media.auto_download"] },
+              "command_id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"
+              },
+              "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+              "conversation_id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"
+              },
+              "enabled": { "type": "boolean" }
+            },
+            "required": ["kind", "command_id", "radio_id", "conversation_id", "enabled"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
               "command_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
               "kind": { "type": "string", "enum": ["radio.add_ble"] },
               "address": { "type": "string", "pattern": "^[0-9a-f]{12}$" }
@@ -3899,6 +3923,21 @@
         "required": ["operation_id", "state"],
         "additionalProperties": true
       },
+      "MediaPhotoPolicy": {
+        "type": "object",
+        "properties": {
+          "conversation_id": { "type": "string" },
+          "auto_download": { "type": "boolean" },
+          "enabled_since": {
+            "anyOf": [
+              { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["conversation_id", "auto_download", "enabled_since"],
+        "additionalProperties": true
+      },
       "MediaReceipt": {
         "anyOf": [
           {
@@ -4449,6 +4488,96 @@
       "History": {
         "type": "object",
         "properties": {
+          "photo_attachments": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "artifact_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"
+                    },
+                    "radio_id": { "type": "string" },
+                    "conversation_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"
+                    },
+                    "sid": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "origin": { "type": "string", "enum": ["self", "remote"] },
+                    "media_kind": { "type": "string", "enum": ["photo", "voice"] },
+                    "mode": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "measure": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "caption": { "type": "string" },
+                    "packets": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "received": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "created_at": { "type": "number" },
+                    "serve_until": { "type": "number" },
+                    "last_activity_at": {
+                      "anyOf": [{ "type": "number" }, { "type": "null" }, { "type": "null" }]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "available",
+                        "announced",
+                        "requesting",
+                        "waiting",
+                        "fetching",
+                        "no_reply",
+                        "paused",
+                        "failed",
+                        "ambiguous"
+                      ]
+                    },
+                    "allow_cleartext": { "type": "boolean" }
+                  },
+                  "required": [
+                    "artifact_id",
+                    "radio_id",
+                    "conversation_id",
+                    "sid",
+                    "origin",
+                    "media_kind",
+                    "mode",
+                    "measure",
+                    "caption",
+                    "packets",
+                    "received",
+                    "created_at",
+                    "serve_until",
+                    "status",
+                    "allow_cleartext"
+                  ],
+                  "additionalProperties": true
+                }
+              },
+              { "type": "null" }
+            ]
+          },
           "local_radio_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
           "reply_owners": {
             "anyOf": [
@@ -5214,9 +5343,22 @@
           },
           "created_at": { "type": "number" },
           "serve_until": { "type": "number" },
+          "last_activity_at": {
+            "anyOf": [{ "type": "number" }, { "type": "null" }, { "type": "null" }]
+          },
           "status": {
             "type": "string",
-            "enum": ["available", "announced", "fetching", "ambiguous"]
+            "enum": [
+              "available",
+              "announced",
+              "requesting",
+              "waiting",
+              "fetching",
+              "no_reply",
+              "paused",
+              "failed",
+              "ambiguous"
+            ]
           },
           "allow_cleartext": { "type": "boolean" }
         },
@@ -5286,9 +5428,22 @@
               },
               "created_at": { "type": "number" },
               "serve_until": { "type": "number" },
+              "last_activity_at": {
+                "anyOf": [{ "type": "number" }, { "type": "null" }, { "type": "null" }]
+              },
               "status": {
                 "type": "string",
-                "enum": ["available", "announced", "fetching", "ambiguous"]
+                "enum": [
+                  "available",
+                  "announced",
+                  "requesting",
+                  "waiting",
+                  "fetching",
+                  "no_reply",
+                  "paused",
+                  "failed",
+                  "ambiguous"
+                ]
               },
               "allow_cleartext": { "type": "boolean" }
             },
@@ -5319,6 +5474,7 @@
       "MediaPage": {
         "type": "object",
         "properties": {
+          "auto_download": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
           "artifacts": {
             "type": "array",
             "items": {
@@ -5365,9 +5521,22 @@
                 },
                 "created_at": { "type": "number" },
                 "serve_until": { "type": "number" },
+                "last_activity_at": {
+                  "anyOf": [{ "type": "number" }, { "type": "null" }, { "type": "null" }]
+                },
                 "status": {
                   "type": "string",
-                  "enum": ["available", "announced", "fetching", "ambiguous"]
+                  "enum": [
+                    "available",
+                    "announced",
+                    "requesting",
+                    "waiting",
+                    "fetching",
+                    "no_reply",
+                    "paused",
+                    "failed",
+                    "ambiguous"
+                  ]
                 },
                 "allow_cleartext": { "type": "boolean" }
               },
@@ -7299,6 +7468,7 @@
           { "$ref": "#/components/schemas/BoardHost" },
           { "$ref": "#/components/schemas/BoardOperation" },
           { "$ref": "#/components/schemas/MediaReceipt" },
+          { "$ref": "#/components/schemas/MediaPhotoPolicy" },
           { "$ref": "#/components/schemas/HostReceipt" },
           { "$ref": "#/components/schemas/SchedulePolicy" },
           { "$ref": "#/components/schemas/ScheduleRun" },

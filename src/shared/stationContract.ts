@@ -1,6 +1,6 @@
 import { Option, Schema } from 'effect';
 
-import { MediaFetch, MediaPublish } from './meshcordMedia/station';
+import { MediaAutoDownload, MediaFetch, MediaPublish } from './meshcordMedia/station';
 import { BluetoothAddress, BluetoothEndpoint } from './stationBluetooth';
 import { BoardCommand } from './stationBoards';
 import { ChannelScope } from './stationChannelScope';
@@ -46,6 +46,7 @@ export type StationRetryCommand = typeof StationRetry.Type;
 export const StationCommand = Schema.Union([
   MediaPublish,
   MediaFetch,
+  MediaAutoDownload,
   Schema.Struct({ ...common, kind: Schema.Literal('radio.add_ble'), address: BluetoothAddress }),
   Schema.Struct({ ...common, kind: Schema.Literal('radio.pair_ble'), address: BluetoothAddress }),
   Schema.Struct({
