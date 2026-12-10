@@ -53,6 +53,74 @@ function openChat(messages: ChatRow[]) {
   return run;
 }
 
+it('keeps the reply draft and inspector when a shadow gains a local receipt', async () => {
+  const source = {
+    source_id: 'remote',
+    name: 'regional analyzer',
+    observed_at: received,
+    observers: ['north observer'],
+  };
+  const shadow: ChatRow = {
+    ...inbound,
+    text: 'heard near the pass',
+    observed_at: null,
+    observation: { local_heard: false, sources: [source], first_seen_at: received },
+  };
+  const history = vi.fn().mockResolvedValue({ messages: [shadow], next: null });
+  const api = { history } as unknown as StationDesktopApi;
+  const props = {
+    api,
+    profile: 'shadow-fixture',
+    conversation: {
+      conversation_id: 'public',
+      radio_id: 'radio',
+      channel_index: 0,
+      name: 'Public',
+      active: true,
+      preview: null,
+      last_message_id: shadow.message_id,
+      unread_count: 0,
+    },
+    radio: 'base',
+    disabled: false,
+    stationOffline: false,
+    run: vi.fn().mockResolvedValue(true),
+    back: vi.fn(),
+    removeChannel: vi.fn(),
+    searchHit: null,
+    visible: true,
+  };
+  const view = render(<StationChat {...props} cursor="1" />);
+  const chip = await screen.findByRole('button', { name: 'analyzer only · message details' });
+  fireEvent.click(chip);
+  const article = screen.getByRole('article');
+  fireEvent.focus(article);
+  expect(screen.getByRole('button', { name: 'send signal acknowledgement' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'reply to message' }));
+  const draft = screen.getByRole('textbox', { name: 'message Public' });
+  fireEvent.change(draft, { target: { value: 'copy from here' } });
+  expect(screen.getByText('no local receipt')).toBeVisible();
+  history.mockResolvedValue({
+    messages: [
+      {
+        ...shadow,
+        observed_at: received + 2000,
+        reception: { hops: 2 },
+        observation: { ...shadow.observation, local_heard: true },
+      },
+    ],
+    next: null,
+  });
+  view.rerender(<StationChat {...props} cursor="2" />);
+  await screen.findByText('heard locally');
+  expect(screen.getByRole('article')).toBe(article);
+  expect(screen.queryByRole('button', { name: 'analyzer only · message details' })).toBeNull();
+  expect(screen.getByText('regional analyzer')).toBeVisible();
+  expect(draft).toHaveValue('copy from here');
+  expect(screen.getByRole('button', { name: 'cancel reply' })).toBeVisible();
+  expect(props.run).not.toHaveBeenCalled();
+});
+
 it('keeps a legacy message visible when its timestamp exceeds the calendar range', async () => {
   openChat([{ ...inbound, timestamp: Number.MAX_SAFE_INTEGER, observed_at: null }]);
   const row = await screen.findByRole('article');

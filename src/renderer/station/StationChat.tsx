@@ -1,6 +1,7 @@
 import './reportComposer.css';
 import './receptionLabels.css';
 import './messageAttention.css';
+import './stationObservations.css';
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -26,7 +27,13 @@ import { StationMedia } from './StationMedia';
 import { StationMessageActions, StationMessageArticle } from './StationMessageActions';
 import { StationMessageDetails } from './StationMessageDetails';
 import { StationMessageText } from './StationMessageText';
-import { type ChatRow, reactionParents, reactionText, replyPrefix } from './stationMessageWire';
+import {
+  type ChatRow,
+  isAnalyzerOnly,
+  reactionParents,
+  reactionText,
+  replyPrefix,
+} from './stationMessageWire';
 import { StationPhoto } from './StationPhoto';
 import { StationReportComposer } from './StationReportComposer';
 import { describeFailure, type RunCommand } from './StationWorkspace';
@@ -57,6 +64,7 @@ export function StationChat({
   run,
   back,
   removeChannel,
+  openAnalyzers,
   searchHit,
   visible,
   recentHistory,
@@ -71,6 +79,7 @@ export function StationChat({
   run: RunCommand;
   back: () => void;
   removeChannel: () => void;
+  openAnalyzers?: () => void;
   searchHit: StationSearchHit | null;
   visible: boolean;
   recentHistory?: Map<string, StationDesktopHistory>;
@@ -97,6 +106,7 @@ export function StationChat({
   const [channelScope, setChannelScope] = useState(() => localStorage.getItem(scopeKey) ?? '');
   const [scopeEditor, setScopeEditor] = useState(false);
   const [before, setBefore] = useState<string | undefined>(searchHit?.message_id);
+  const [searchMessage, setSearchMessage] = useState<ChatRow>();
   const [history, setHistory] = useState<StationDesktopHistory | null>(() =>
     searchHit ? null : (recentHistory?.get(conversation.conversation_id) ?? null),
   );
@@ -105,15 +115,20 @@ export function StationChat({
   const list = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const readAttempt = useRef<string | undefined>(undefined);
-  const latest = before && !history?.photo_attachments ? '' : cursor;
+  const analyzerAware = openAnalyzers !== undefined;
+  const latest = before && !analyzerAware && !history?.photo_attachments ? '' : cursor;
+  const matchId = analyzerAware && before === searchHit?.message_id ? before : undefined;
   const id = conversation.conversation_id;
   useEffect(() => {
     if (!visible) return;
     let current = true;
-    void api
-      .history(profile, id, before)
-      .then((result) => {
+    void Promise.all([
+      api.history(profile, id, before),
+      matchId ? api.message(profile, matchId) : undefined,
+    ])
+      .then(([result, match]) => {
         if (current) {
+          setSearchMessage(match);
           if (recentHistory && !before) {
             recentHistory.delete(id);
             recentHistory.set(id, result);
@@ -148,13 +163,15 @@ export function StationChat({
     return () => {
       current = false;
     };
-  }, [api, profile, id, before, latest, draftKey, visible, recentHistory]);
+  }, [api, profile, id, before, latest, matchId, draftKey, visible, recentHistory]);
   useLayoutEffect(() => {
     const transcript = list.current;
     if (visible && transcript && !before && follow.current)
       transcript.scrollTop = transcript.scrollHeight;
   }, [history, before, visible]);
-  const newest = history?.messages[0]?.message_id;
+  const latestRow = history?.messages[0];
+  const newest = latestRow?.message_id;
+  const shadowAtTail = latestRow !== undefined && isAnalyzerOnly(latestRow);
   useEffect(() => {
     const transcript = list.current;
     if (
@@ -163,7 +180,7 @@ export function StationChat({
       !newest ||
       before ||
       disabled ||
-      !conversation.unread_count ||
+      (!conversation.unread_count && !shadowAtTail) ||
       newest !== conversation.last_message_id
     )
       return;
@@ -204,15 +221,17 @@ export function StationChat({
     disabled,
     id,
     newest,
+    shadowAtTail,
     run,
     visible,
   ]);
   const viewingMatch = !!searchHit && before === searchHit.message_id;
   const messages = useMemo(() => {
     const page = history ? [...history.messages].reverse() : [];
-    if (viewingMatch && history && searchHit) page.push({ ...searchHit, latest_attempt: null });
+    if (viewingMatch && history && searchHit)
+      page.push(searchMessage ?? { ...searchHit, latest_attempt: null });
     return page;
-  }, [history, viewingMatch, searchHit]);
+  }, [history, viewingMatch, searchHit, searchMessage]);
   const localName = radio || history?.local_radio_name;
   const timeline = useMemo(
     () => presentChatTimeline(messages, localName, history?.reply_owners),
@@ -333,6 +352,16 @@ export function StationChat({
           </button>
         )}
         <ConversationMute conversation={conversation} disabled={disabled} run={run} />
+        {openAnalyzers && !direct && conversation.active && (
+          <button
+            type="button"
+            aria-label="observation sources"
+            title="observation sources"
+            onClick={openAnalyzers}
+          >
+            <StationIcon name="observations" />
+          </button>
+        )}
         <RemoveChannelButton
           channel={conversation}
           connected={!!radio}
@@ -411,6 +440,7 @@ export function StationChat({
               const author = m.direction === 'outbound' ? 'you' : m.sender || 'unknown sender';
               const evidence = m.latest_attempt;
               const media = parseEnvelope(m.text);
+              const shadow = isAnalyzerOnly(m);
               const parent = reaction ? parents?.get(reaction.targetHash) : undefined;
               return (
                 <StationMessageArticle
@@ -418,6 +448,7 @@ export function StationChat({
                   touchActions={touchActions}
                   className="station-message"
                   data-message-id={m.message_id}
+                  data-shadow={shadow || undefined}
                   data-direction={m.direction}
                   data-attention={attention}
                   data-grouped={grouped}
@@ -467,12 +498,14 @@ export function StationChat({
                             <time
                               dateTime={displayClock.toISOString()}
                               title={
-                                m.observed_at === null
-                                  ? 'sender time · ' + new Date(m.timestamp).toLocaleString()
-                                  : undefined
+                                shadow
+                                  ? 'first seen by the station'
+                                  : m.observed_at === null
+                                    ? 'sender time · ' + new Date(m.timestamp).toLocaleString()
+                                    : undefined
                               }
                             >
-                              {m.observed_at === null && 'sent '}
+                              {!shadow && m.observed_at === null && 'sent '}
                               {time.format(displayClock)}
                             </time>
                           )}
@@ -490,7 +523,9 @@ export function StationChat({
                             {attention === 'reply' ? 'replied to you' : 'mentioned you'}
                           </small>
                         )}
-                        {media?.kind === 'photo' ? (
+                        {shadow && media ? (
+                          media.caption || (media.kind === 'photo' ? 'photo offer' : 'voice clip')
+                        ) : media?.kind === 'photo' ? (
                           media.caption
                         ) : media ? (
                           <button
@@ -520,13 +555,25 @@ export function StationChat({
                                 ↳ {quoted.targetName || 'reply'}
                               </small>
                             )}
-                            <StationMessageText api={api} parts={parts} />
+                            <StationMessageText api={api} parts={parts} allowPreview={!shadow} />
                           </>
                         ) : (
-                          <StationMessageText api={api} parts={parts} />
+                          <StationMessageText api={api} parts={parts} allowPreview={!shadow} />
                         )}
                       </p>
-                      {visible && media?.kind === 'photo' && (
+                      {shadow && (
+                        <button
+                          className="station-shadow-label"
+                          type="button"
+                          aria-label="analyzer only · message details"
+                          onClick={() => {
+                            setInspected(m);
+                          }}
+                        >
+                          <StationIcon name="observations" /> analyzer only
+                        </button>
+                      )}
+                      {visible && !shadow && media?.kind === 'photo' && (
                         <StationPhoto
                           api={api}
                           profile={profile}
@@ -540,7 +587,7 @@ export function StationChat({
                           direct={direct}
                         />
                       )}
-                      {m.reception && (
+                      {!shadow && m.reception && (
                         <small className="station-reading-labels" aria-label="radio reception">
                           {m.reception.hops != null && (
                             <span data-field="hops">
@@ -624,6 +671,7 @@ export function StationChat({
             <div className="station-reply-preview">
               <span>
                 replying to {parseMeshcoreBracketPrefix(reply + ' …').targetName || 'message'}
+                {radio && <small className="station-reply-route"> · send via {radio}</small>}
               </span>
               <button
                 type="button"
@@ -721,10 +769,14 @@ export function StationChat({
                 type="submit"
                 form="station-send-form"
                 className="station-primary station-send"
+                title={radio ? 'send via ' + radio : undefined}
                 disabled={!canSend || !draft.trim()}
               >
                 <StationIcon name="send" />
                 send
+                {!reply && radio && messages.some((row) => row.observation) && (
+                  <small aria-hidden="true">via {radio}</small>
+                )}
               </button>
             </div>
           </div>

@@ -2,6 +2,7 @@ import { type ReactNode } from 'react';
 
 // One stroke weight and viewbox keep the station's small navigation and instrument marks legible.
 const marks = {
+  observations: <path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5" />,
   radio: (
     <>
       <circle cx="12" cy="10" r="2" />

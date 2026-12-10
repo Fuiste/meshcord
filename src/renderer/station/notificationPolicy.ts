@@ -29,6 +29,13 @@ export function notificationChanges(
           )
         : undefined;
   const previous = new Map(prior.map((c) => [c.conversation_id, c]));
+  const promoted = new Map<string, string>();
+  if (changes !== 'resync') {
+    for (const event of changes) {
+      if (event.kind === 'message.heard' && !event.replayed && event.conversation_id)
+        promoted.set(event.conversation_id, event.entity_id);
+    }
+  }
   const notify: Row[] = [],
     clear: string[] = [];
   for (const row of next) {
@@ -47,6 +54,8 @@ export function notificationChanges(
           row.unread_count > (old?.unread_count ?? 0))
     )
       notify.push(row);
+    else if (promoted.has(row.conversation_id))
+      notify.push({ ...row, last_message_id: promoted.get(row.conversation_id)! });
   }
   return { notify, clear };
 }

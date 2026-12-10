@@ -29,9 +29,15 @@ export async function projectStationChanges(
     if (change.kind === 'checkpoint') continue;
     if (
       !change.conversation_id ||
-      !['message.created', 'conversation.updated', 'operation.updated', 'media.updated'].includes(
-        change.kind,
-      ) ||
+      ![
+        'message.created',
+        'message.observed',
+        'message.updated',
+        'message.heard',
+        'conversation.updated',
+        'operation.updated',
+        'media.updated',
+      ].includes(change.kind) ||
       !prior.conversations.some((row) => row.conversation_id === change.conversation_id)
     )
       return null;
