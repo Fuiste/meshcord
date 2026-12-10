@@ -42,6 +42,38 @@ describe('Open TAK media interoperability', () => {
     expect(acceptsBody(env, 2, new Uint8Array(137))).toBe(false);
     expect(acceptsBody(env, 2, new Uint8Array(138))).toBe(true);
   });
+  it('varies retries on the wire while preserving the Open TAK missing-index set', () => {
+    const sid = 0x12345678;
+    const key = Uint8Array.of(1, 2, 3, 4, 5, 6);
+    const frame = encodeFetch(sid, key, [7, 1, 3, 3], 0x12);
+    // The high nibble picks ordinal 3; the low nibble asks for three copies as salt.
+    expect([...frame]).toEqual([
+      0x72, 0x12, 0x34, 0x56, 0x78, 3, 1, 2, 3, 4, 5, 6, 6, 1, 3, 7, 3, 3, 3,
+    ]);
+    expect(parseFetch(frame)?.indices).toEqual([1, 3, 7]);
+
+    const seen = new Set<string>();
+    for (let attempt = 0; attempt < 16; attempt++) {
+      const retry = encodeFetch(sid, key, [9], attempt);
+      expect(parseFetch(retry)?.indices).toEqual([9]);
+      seen.add(retry.join(','));
+    }
+    expect(seen.size).toBe(16);
+    expect(() => encodeFetch(sid, key, undefined, 1)).toThrow(RangeError);
+  });
+  it('covers every missing packet of a full-size photo in bounded retry windows', () => {
+    const key = new Uint8Array(6);
+    const missing = Array.from({ length: 255 }, (_, index) => index);
+    const covered = new Set<number>();
+    expect([...encodeFetch(7, key)]).toEqual([0x72, 0, 0, 0, 7, 2, 0, 0, 0, 0, 0, 0, 0]);
+    for (let attempt = 15; attempt < 18; attempt++) {
+      const frame = encodeFetch(7, key, missing, attempt);
+      expect(frame.length).toBe(13 + frame[12]);
+      expect(frame.length).toBeLessThanOrEqual(13 + 140);
+      for (const index of parseFetch(frame)!.indices!) covered.add(index);
+    }
+    expect([...covered].sort((a, b) => a - b)).toEqual(missing);
+  });
   it('accepts full AV1 images behind both payload versions', () => {
     expect([...photoObus(new Uint8Array([2, 2, 4, 5, 6, 7]))]).toEqual([6, 7]);
     expect([...photoObus(new Uint8Array([1, 6, 7]))]).toEqual([6, 7]);

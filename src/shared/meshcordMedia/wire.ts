@@ -3,6 +3,8 @@ export const MEDIA_CHANNEL_TYPE = 0x5643;
 export const MAX_MEDIA_PACKETS = 255;
 const BODY_BYTES = 156;
 const FRAME_BYTES = [4, 6, 6, 7, 7, 8, 8] as const;
+const MAX_FETCH_INDICES = 140;
+const MAX_SALT_COPIES = 16;
 
 export interface Envelope {
   kind: 'photo' | 'voice';
@@ -97,10 +99,31 @@ export function parseData(bytes: Uint8Array) {
   return { sid: view.getUint32(1), index, body: bytes.slice(6, end) };
 }
 
+function fetchIndices(missing: readonly number[], retrySequence?: number): number[] {
+  const sorted = [...new Set(missing)].sort((a, b) => a - b);
+  if (retrySequence === undefined) return sorted.slice(0, MAX_FETCH_INDICES);
+  if (!Number.isSafeInteger(retrySequence) || retrySequence < 0 || sorted.length === 0)
+    throw new RangeError('media retry requires a sequence and missing packets');
+
+  // A large photo can need several requests. Rotate through its outstanding indices.
+  const pageSize = MAX_FETCH_INDICES - MAX_SALT_COPIES;
+  const page = retrySequence % Math.ceil(sorted.length / pageSize);
+  const start = page * pageSize;
+  const indices = sorted.slice(start, start + pageSize);
+
+  // Open TAK receivers treat these as a set. Repeating a valid index gives a relay
+  // a new packet hash without asking the sender for any additional media.
+  const repeated = indices[((retrySequence >>> 4) & 15) % indices.length];
+  const copies = (retrySequence & 15) + 1;
+  for (let i = 0; i < copies; i++) indices.push(repeated);
+  return indices;
+}
+
 export function encodeFetch(
   sid: number,
   key: Uint8Array,
   missing?: readonly number[],
+  retrySequence?: number,
 ): Uint8Array<ArrayBuffer> {
   if (
     key.length < 6 ||
@@ -108,7 +131,7 @@ export function encodeFetch(
   ) {
     throw new RangeError('invalid media request');
   }
-  const indices = missing ? [...new Set(missing)].sort((a, b) => a - b).slice(0, 140) : [];
+  const indices = fetchIndices(missing ?? [], retrySequence);
   const request = header(0x72, sid, 13 + indices.length);
   request[5] = 2 | (missing ? 1 : 0);
   request.set(key.subarray(0, 6), 6);
