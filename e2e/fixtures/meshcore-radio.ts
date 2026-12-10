@@ -866,6 +866,10 @@ export async function startMeshcoreRadio(selfId = 171) {
         });
     },
     getChannel: (index: number) => ({ name: channels[index], secret: secrets.get(index) }),
+    setChannel(index: number, name: string, key: Buffer) {
+      channels[index] = name;
+      secrets.set(index, Buffer.from(key));
+    },
     /** Push an RF packet the radio "heard" (companion push 0x88: SNR x4, RSSI, raw bytes). */
     pushRxLog: (raw: Buffer, snr = 6, rssi = -80) => {
       const signal = Buffer.alloc(2);
