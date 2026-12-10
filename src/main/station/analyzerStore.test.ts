@@ -1,5 +1,11 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
 import { afterEach, expect, it } from 'vitest';
 
+import { envelopeText } from '../../shared/meshcordMedia/wire';
 import type { AnalyzerObservation } from '../../shared/stationAnalyzer';
 import { analyzerChannelFingerprint } from './analyzerChannelIdentity';
 import { channelFrameId } from './channelFrameId';
@@ -275,6 +281,85 @@ it('rejects stale polling, invalid channel identity, and conflicting command rep
   );
   expect(history()).toHaveLength(1);
 });
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+
+it('withholds analyzer attribution when two sends later claim the same digest', () => {
+  const { store, id, batch, history } = fixture();
+  const send = (command_id: string) =>
+    store.accept({
+      kind: 'chat.send',
+      command_id,
+      radio_id: radio,
+      conversation_id: id,
+      text: observation.text,
+    }).operation;
+  const first = send('identical-1');
+  store.bindRepeat(first.operation_id, observation.group_digest);
+  batch();
+  expect(store.readMessage(first.message_id).observation?.sources).toHaveLength(1);
+  const second = send('identical-2');
+  store.bindRepeat(second.operation_id, observation.group_digest);
+  batch();
+  expect(history().map((row) => row.observation)).toEqual([undefined, undefined]);
+});
+
+it('keeps shadow and raw-only media offers out of protocol handling, including index rebuilds', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'mesh-analyzer-offer-')),
+    file = join(directory, 'station.sqlite');
+  try {
+    const { store, batch, id } = fixture(file);
+    const text = envelopeText({
+      kind: 'photo',
+      sid: 123,
+      packets: 2,
+      mode: 40,
+      caption: '',
+      measure: 100,
+    });
+    batch([{ ...observation, text }]);
+    expect(store.mediaList(id).artifacts).toHaveLength(0);
+    store.observeGroup(radio, {
+      digest: observation.group_digest,
+      capture: 'a1'.repeat(32),
+      observedAt: now + 100,
+      hops: 1,
+      rssi: -82,
+      snr: 1,
+      relay: true,
+    });
+    expect(store.history(id).messages[0].observation?.local_heard).toBe(true);
+    expect(store.mediaList(id).artifacts).toHaveLength(0);
+    store.close();
+    stores.splice(stores.indexOf(store), 1);
+    const db = new DatabaseSync(file);
+    db.exec("DELETE FROM metadata WHERE key IN ('media_offers_indexed','incidents_indexed')");
+    db.close();
+    const reopened = openStationStore(file, { now: () => now + 300 });
+    try {
+      expect(reopened.mediaList(id).artifacts).toHaveLength(0);
+      const input = {
+        conversation_id: id,
+        frame_id: channelFrameId(
+          radio,
+          fp,
+          0,
+          observation.timestamp / 1000,
+          0,
+          observation.sender + ': ' + text,
+        ),
+        sender: observation.sender,
+        text,
+        timestamp: observation.timestamp,
+        group_digest: observation.group_digest,
+      };
+      reopened.receive(input);
+      reopened.receive(input);
+      expect(reopened.mediaList(id).artifacts).toHaveLength(1);
+      expect(reopened.getConversation(id).unread_count).toBe(1);
+      expect(reopened.history(id).messages).toHaveLength(1);
+    } finally {
+      reopened.close();
+    }
+  } finally {
+    rmSync(directory, { force: true, recursive: true });
+  }
+});

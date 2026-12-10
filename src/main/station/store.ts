@@ -199,7 +199,7 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
         ).run();
         if (!sql("SELECT 1 FROM metadata WHERE key='incidents_indexed'").get()) {
           for (const row of sql(
-            "SELECT m.*,c.radio_id FROM published_message m JOIN published_conversation c USING(conversation_id) WHERE m.text GLOB 'MECP/*' ORDER BY m.seq",
+            "SELECT m.*,c.radio_id FROM published_message m JOIN published_conversation c USING(conversation_id) WHERE m.text GLOB 'MECP/*' AND (m.frame_id IS NULL OR m.frame_id NOT GLOB 'analyzer:*') ORDER BY m.seq",
           ).iterate())
             recordIncident(
               String(row.radio_id),
@@ -215,7 +215,7 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
         }
         if (!sql("SELECT 1 FROM metadata WHERE key='media_offers_indexed'").get()) {
           for (const m of sql(
-            "SELECT conversation_id,sender,text,timestamp FROM published_message WHERE direction='inbound' AND (text GLOB 'VI1:*' OR text GLOB 'VE3:*') ORDER BY seq",
+            "SELECT conversation_id,sender,text,timestamp FROM published_message WHERE direction='inbound' AND frame_id NOT GLOB 'analyzer:*' AND (text GLOB 'VI1:*' OR text GLOB 'VE3:*') ORDER BY seq",
           ).iterate())
             announceMedia(
               channel(String(m.conversation_id)),
@@ -534,7 +534,7 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
     },
   });
   function promoteLocal(destination: StationConversation, input: InboundMessage) {
-    const message = shadowMessages.promote(destination, input);
+    const message = shadowMessages.promote(destination, input, 'inbox');
     if (message) {
       recordIncident(
         destination.radio_id,
@@ -546,14 +546,20 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
         false,
         false,
       );
-      announceMedia(destination, input.sender, input.text, input.timestamp, message.observed_at);
+      announceMedia(
+        destination,
+        input.sender,
+        input.text,
+        input.timestamp,
+        input.observed_at ?? now(),
+      );
     }
     return message;
   }
   function promoteRaw(radio: string, sample: AirReading) {
     const input = shadowMessages.pendingRaw(radio, sample.digest, sample.observedAt);
     if (!input) return;
-    const result = promoteLocal(channel(input.conversation_id), input);
+    const result = shadowMessages.promote(channel(input.conversation_id), input, 'raw');
     if (result) matchAir(radio, sample.digest, result.message_id);
   }
   function receive(input: InboundMessage) {

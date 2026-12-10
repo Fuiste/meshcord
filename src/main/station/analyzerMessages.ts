@@ -21,6 +21,10 @@ export function analyzerEvidence(
     FROM analyzer_observation o JOIN analyzer_source s USING(source_id)
     JOIN message m USING(message_id) JOIN conversation c ON c.conversation_id=m.conversation_id
     LEFT JOIN analyzer_shadow t USING(message_id) WHERE o.message_id IN (SELECT value FROM json_each(?))
+    AND ((t.first_seen IS NOT NULL AND t.local_at IS NULL) OR NOT EXISTS(
+      SELECT 1 FROM air_message a JOIN message other ON other.message_id=a.message_id
+      WHERE a.radio_id=c.radio_id AND a.digest=o.digest AND other.conversation_id=c.conversation_id
+      AND a.message_id<>o.message_id))
     ORDER BY o.message_id,o.at,o.source_id`).all(JSON.stringify(ids));
   const result = new Map<string, AnalyzerMessageEvidence>();
   const grouped = new Map<
@@ -148,24 +152,33 @@ export function analyzerMessages({ sql, now, appendShadow, change }: Dependencie
     );
   }
 
-  function promote(c: StationConversation, input: InboundMessage): StationMessage | undefined {
+  function promote(
+    c: StationConversation,
+    input: InboundMessage,
+    source: 'inbox' | 'raw',
+  ): StationMessage | undefined {
     const lookup = input.group_digest ? 'digest' : 'expected_frame';
     const candidates =
-      sql(`SELECT t.message_id,t.seen,m.seq FROM analyzer_shadow t JOIN message m USING(message_id)
-      WHERE t.conversation_id=? AND t.local_at IS NULL AND t.${lookup}=? LIMIT 2`).all(
+      sql(`SELECT t.message_id,t.seen,m.seq,t.local_at FROM analyzer_shadow t JOIN message m USING(message_id)
+      WHERE t.conversation_id=? AND t.${lookup}=? AND
+      (t.local_at IS NULL OR (? AND m.frame_id GLOB 'analyzer:*')) LIMIT 2`).all(
         c.conversation_id,
         input.group_digest ?? input.frame_id,
+        Number(source === 'inbox'),
       );
     if (candidates.length !== 1) return;
-    const { message_id, seq, seen } = candidates[0];
-    const at = input.observed_at ?? now();
+    const { message_id, seq, seen, local_at } = candidates[0];
+    const at = local_at === null ? (input.observed_at ?? now()) : Number(local_at);
     sql('UPDATE analyzer_shadow SET local_at=? WHERE message_id=?').run(at, message_id);
-    sql('UPDATE message SET frame_id=?,observed_at=? WHERE message_id=?').run(
-      input.frame_id,
+    // A raw capture establishes reception; only the actual inbox frame authorizes
+    // higher-level protocol processing and replaces the analyzer frame id.
+    sql('UPDATE message SET frame_id=coalesce(?,frame_id),observed_at=? WHERE message_id=?').run(
+      source === 'inbox' ? input.frame_id : null,
       at,
       message_id,
     );
-    if (!seen) {
+    const newlyUnread = !seen && local_at === null;
+    if (newlyUnread) {
       // Insert the newly countable receipt at its existing sequence. A read through any later
       // live message already marked this shadow seen, so the established read prefix stays valid.
       sql('UPDATE conversation SET inbound_total=inbound_total+1 WHERE conversation_id=?').run(
@@ -176,7 +189,7 @@ export function analyzerMessages({ sql, now, appendShadow, change }: Dependencie
       ).run(c.conversation_id, seq);
     }
     change(
-      seen ? 'message.updated' : 'message.heard',
+      newlyUnread ? 'message.heard' : 'message.updated',
       c.radio_id,
       c.conversation_id,
       String(message_id),
