@@ -342,6 +342,18 @@ export function registerStationWindow() {
     guard(event);
     return client.mediaContent(profile, id);
   });
+  ipcMain.handle('station:analyzer-sources', (event, profile: string) => {
+    guard(event);
+    return client.analyzerSources(profile);
+  });
+  ipcMain.handle('station:analyzer-preview', (event, profile: string, url: string) => {
+    guard(event);
+    return client.analyzerPreview(profile, url);
+  });
+  ipcMain.handle('station:message', (event, profile: string, id: string) => {
+    guard(event);
+    return client.message(profile, id);
+  });
   ipcMain.handle('station:media-route', (event, profile: string, radio: string) => {
     guard(event);
     return client.mediaRoute(profile, radio);

@@ -1,6 +1,7 @@
 /** Only paged, read-only queries may run on the station's independent WAL reader. */
 const methods = [
   'history',
+  'readMessage',
   'search',
   'profileArchive',
   'profileArchiveIndex',

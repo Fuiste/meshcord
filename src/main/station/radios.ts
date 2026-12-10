@@ -4,6 +4,7 @@ import { Effect, Exit, Scope, Semaphore } from 'effect';
 
 import { storedBluetoothEndpoint } from './bluetoothLocator';
 import { resolveBluetoothHandle, StationBluetooth } from './bluetoothProvider';
+import { channelFrameId } from './channelFrameId';
 import { scopeRecovery } from './channelScope';
 import { asFailure, StationFailure, stationIO } from './failure';
 import { startInstrument } from './instrumentCollector';
@@ -75,19 +76,29 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
         : frame.kind === 'channel'
           ? frame.fingerprint
           : frame.reason;
-    const frameId = createHash('sha256')
-      .update(
-        JSON.stringify([
-          frame.kind,
-          frame.radioId,
-          source,
-          frame.kind === 'direct' ? frame.senderPrefix : frame.slot,
-          frame.timestampSeconds,
-          frame.textType,
-          frame.text,
-        ]),
-      )
-      .digest('hex');
+    const frameId =
+      frame.kind === 'channel'
+        ? channelFrameId(
+            frame.radioId,
+            frame.fingerprint,
+            frame.slot,
+            frame.timestampSeconds,
+            frame.textType,
+            frame.text,
+          )
+        : createHash('sha256')
+            .update(
+              JSON.stringify([
+                frame.kind,
+                frame.radioId,
+                source,
+                frame.kind === 'direct' ? frame.senderPrefix : frame.slot,
+                frame.timestampSeconds,
+                frame.textType,
+                frame.text,
+              ]),
+            )
+            .digest('hex');
     if (frame.kind === 'unassigned')
       return store
         .saveUnassignedChannel({

@@ -6,6 +6,7 @@ import { Schema } from 'effect';
 import { app } from 'electron';
 
 import { MediaContent, MediaPage, MediaRoute } from '../../shared/meshcordMedia/station';
+import { AnalyzerPreview, AnalyzerSources } from '../../shared/stationAnalyzer';
 import { BluetoothDiscovery, BluetoothScan } from '../../shared/stationBluetooth';
 import { StationContactPage, StationContactQuery } from '../../shared/stationContacts';
 import { decodeStationCommand } from '../../shared/stationContract';
@@ -291,6 +292,26 @@ export function createDesktopClient(
     async mediaContent(profile: string, id: string) {
       return Schema.decodeUnknownSync(MediaContent)(
         await stationQuery(profilePath(profile), '/v1/media/' + token(id) + '/content'),
+      );
+    },
+    async analyzerSources(profile: string) {
+      return Schema.decodeUnknownSync(AnalyzerSources)(
+        await stationQuery(profilePath(profile), '/v1/analyzers'),
+      );
+    },
+    async analyzerPreview(profile: string, url: string) {
+      if (typeof url !== 'string' || url.length === 0 || url.length > 2048)
+        throw new Error('invalid analyzer url');
+      return Schema.decodeUnknownSync(AnalyzerPreview)(
+        await stationQuery(
+          profilePath(profile),
+          '/v1/analyzers/preview?' + new URLSearchParams({ url }).toString(),
+        ),
+      );
+    },
+    async message(profile: string, id: string) {
+      return Schema.decodeUnknownSync(StationDesktopHistory.fields.messages.value)(
+        await stationQuery(profilePath(profile), '/v1/messages/' + token(id)),
       );
     },
     async mediaRoute(profile: string, radio: string) {

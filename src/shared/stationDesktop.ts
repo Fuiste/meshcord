@@ -1,4 +1,5 @@
 import type { MediaDesktopApi } from './meshcordMedia/station';
+import type { AnalyzerPreview, AnalyzerSources } from './stationAnalyzer';
 import type { BluetoothChoices } from './stationBluetooth';
 import type { BoardDesktopApi } from './stationBoardDesktop';
 import type {
@@ -55,6 +56,9 @@ export interface StationDesktopApi
     DesktopProfileApi,
     BoardDesktopApi,
     MediaDesktopApi {
+  analyzerSources(profile: string): Promise<typeof AnalyzerSources.Type>;
+  analyzerPreview(profile: string, url: string): Promise<typeof AnalyzerPreview.Type>;
+  message(profile: string, id: string): Promise<StationDesktopHistory['messages'][number]>;
   copyMessageText(text: string): Promise<void>;
   linkPreview(url: string): Promise<StationLinkPreview | null>;
   openWebLink(url: string): Promise<void>;

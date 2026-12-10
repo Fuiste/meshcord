@@ -88,5 +88,10 @@ export function messageAir(sql: Sql) {
       ]),
     );
   }
-  return { match, owners, observe, summaries };
+  function pendingReading(radio: string, digest: string, at: number) {
+    return pending.find(
+      (p) => p.radio === radio && p.sample.digest === digest && at - p.sample.observedAt <= 120_000,
+    )?.sample;
+  }
+  return { match, owners, observe, summaries, pendingReading };
 }

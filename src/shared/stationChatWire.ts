@@ -1,6 +1,7 @@
 import { Schema } from 'effect';
 
 import { MediaArtifact } from './meshcordMedia/station';
+import { AnalyzerMessageEvidence } from './stationAnalyzer';
 
 const nullable = Schema.NullOr(Schema.String);
 export const StationConversationRow = Schema.Struct({
@@ -104,6 +105,7 @@ export const StationHistory = Schema.Struct({
       sender: Schema.String,
       text: Schema.String,
       channel_scope: Schema.optional(Schema.String),
+      observation: Schema.optional(AnalyzerMessageEvidence),
       reception: Schema.optional(
         Schema.Struct({
           snr_db: Schema.optional(Schema.Finite),
@@ -134,6 +136,7 @@ export const StationSearchResults = Schema.Struct({
       message_id: Schema.String,
       conversation_id: Schema.String,
       conversation_name: Schema.String,
+      observation: Schema.optional(AnalyzerMessageEvidence),
       sender: Schema.String,
       text: Schema.String,
       timestamp: Schema.Finite,

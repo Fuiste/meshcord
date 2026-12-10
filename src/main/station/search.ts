@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { StatementSync } from 'node:sqlite';
 
+import { analyzerEvidence } from './analyzerMessages';
 import { type StationMessage, StationStoreError } from './storeTypes';
 
 export const searchSchema = `
@@ -77,8 +78,16 @@ export function searchMessages(
     ...(page.conversation_id ? [page.conversation_id, page.conversation_id] : []),
     limit + 1,
   );
-  const items = rows.slice(0, limit).map((row) => ({
+  const pageRows = rows.slice(0, limit);
+  const evidence = analyzerEvidence(
+    sql,
+    pageRows.map((r) => String(r.message_id)),
+  );
+  const items = pageRows.map((row) => ({
     message_id: String(row.message_id),
+    ...(evidence.has(String(row.message_id))
+      ? { observation: evidence.get(String(row.message_id))! }
+      : {}),
     conversation_id: String(row.conversation_id),
     sender: String(row.sender),
     text: String(row.text),

@@ -6,6 +6,8 @@ import { parseEnvelope } from '../../shared/meshcordMedia/wire';
 import type { RepeaterCommand } from '../../shared/stationRepeater';
 import { MS_PER_MINUTE } from '../../shared/timeConstants';
 import { advertForContact, saveContactReadback } from './advertStore';
+import { analyzerEvidence, analyzerMessages } from './analyzerMessages';
+import { analyzerRegistry } from './analyzerSources';
 import { makeBoardStore } from './boardStore';
 import { makeChannelEvidence } from './channelEvidence';
 import { commandReceipt } from './commandReceipt';
@@ -192,6 +194,9 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
     if (!reader)
       transaction(() => {
         instruments.recover();
+        sql(
+          "UPDATE analyzer_source SET state='connecting',error=NULL WHERE enabled AND NOT removed",
+        ).run();
         if (!sql("SELECT 1 FROM metadata WHERE key='incidents_indexed'").get()) {
           for (const row of sql(
             "SELECT m.*,c.radio_id FROM published_message m JOIN published_conversation c USING(conversation_id) WHERE m.text GLOB 'MECP/*' ORDER BY m.seq",
@@ -437,11 +442,12 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
     observedAt: number | null,
     id: string = randomUUID(),
     selectedIncident?: string,
+    shadow = false,
   ) {
     const direction = frame === null ? 'outbound' : 'inbound';
     const totals = sql(
       'UPDATE conversation SET inbound_total=inbound_total+? WHERE conversation_id=? RETURNING inbound_total',
-    ).get(frame === null ? 0 : 1, conversation.conversation_id);
+    ).get(frame === null || shadow ? 0 : 1, conversation.conversation_id);
     const result =
       sql(`INSERT INTO message(message_id,conversation_id,frame_id,sender,text,timestamp,observed_at,direction,inbound_count)
       VALUES(?,?,?,?,?,?,?,?,?)`).run(
@@ -459,19 +465,25 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
       result.lastInsertRowid,
       conversation.conversation_id,
     );
-    change('message.created', conversation.radio_id, conversation.conversation_id, id);
-    recordIncident(
+    change(
+      shadow ? 'message.observed' : 'message.created',
       conversation.radio_id,
       conversation.conversation_id,
-      sender,
-      text,
-      timestamp,
       id,
-      frame === null,
-      false,
-      selectedIncident,
     );
-    if (frame !== null) announceMedia(conversation, sender, text, timestamp, observedAt);
+    if (!shadow)
+      recordIncident(
+        conversation.radio_id,
+        conversation.conversation_id,
+        sender,
+        text,
+        timestamp,
+        id,
+        frame === null,
+        false,
+        selectedIncident,
+      );
+    if (frame !== null && !shadow) announceMedia(conversation, sender, text, timestamp, observedAt);
     change(
       'conversation.updated',
       conversation.radio_id,
@@ -490,6 +502,60 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
   }
 
   const air = messageAir(sql);
+  const shadowMessages = analyzerMessages({
+    sql,
+    now,
+    change,
+    appendShadow: (c, o) =>
+      append(
+        c,
+        o.sender,
+        o.text,
+        o.timestamp,
+        'analyzer:' + o.group_digest,
+        null,
+        undefined,
+        undefined,
+        true,
+      ),
+  });
+  const analyzers = analyzerRegistry({
+    sql,
+    now,
+    transaction,
+    channel,
+    observe: (source, c, o) => {
+      shadowMessages.observe(source, c, o);
+      const sample = air.pendingReading(c.radio_id, o.group_digest, now());
+      if (sample) promoteRaw(c.radio_id, sample);
+    },
+    changed: (radio, id) => {
+      change('station.updated', radio, null, id);
+    },
+  });
+  function promoteLocal(destination: StationConversation, input: InboundMessage) {
+    const message = shadowMessages.promote(destination, input);
+    if (message) {
+      recordIncident(
+        destination.radio_id,
+        destination.conversation_id,
+        input.sender,
+        input.text,
+        input.timestamp,
+        message.message_id,
+        false,
+        false,
+      );
+      announceMedia(destination, input.sender, input.text, input.timestamp, message.observed_at);
+    }
+    return message;
+  }
+  function promoteRaw(radio: string, sample: AirReading) {
+    const input = shadowMessages.pendingRaw(radio, sample.digest, sample.observedAt);
+    if (!input) return;
+    const result = promoteLocal(channel(input.conversation_id), input);
+    if (result) matchAir(radio, sample.digest, result.message_id);
+  }
   function receive(input: InboundMessage) {
     return transaction(() => {
       const destination = channel(input.conversation_id);
@@ -498,9 +564,11 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
         input.conversation_id,
         input.frame_id,
       );
+      const promoted = !previous && promoteLocal(destination, input);
       const message = previous
         ? (previous as unknown as StationMessage)
-        : append(
+        : promoted ||
+          append(
             destination,
             input.sender,
             input.text,
@@ -583,13 +651,16 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
       );
     if (!anchor)
       throw new StationStoreError('not_found', 'Read position does not belong to conversation');
+    if (anchor.live) shadowMessages.markSeen(conversationId, Number(anchor.seq));
     if (merged || !anchor.live) {
       // Each source owns its own watermark. Advance only the contiguous inbound prefix preceding the anchor.
       const update = sql(`UPDATE conversation AS c SET read_total=coalesce((
         SELECT MIN(inbound_count)-1 FROM published_message WHERE conversation_id=c.conversation_id AND direction='inbound'
+        AND NOT EXISTS(SELECT 1 FROM analyzer_shadow s WHERE s.message_id=published_message.message_id AND (s.seen OR s.local_at IS NULL))
         AND inbound_count>c.read_total AND (live,position,seq)>(?,?,?)),inbound_total)
         WHERE conversation_id IN (SELECT ? UNION ALL SELECT archive_id FROM imported_channel_link WHERE live_id=?) AND read_total<inbound_total
         AND EXISTS(SELECT 1 FROM published_message WHERE conversation_id=c.conversation_id AND inbound_count=read_total+1
+          AND NOT EXISTS(SELECT 1 FROM analyzer_shadow s WHERE s.message_id=published_message.message_id AND (s.seen OR s.local_at IS NULL))
           AND direction='inbound' AND (live,position,seq)<=(?,?,?))`).run(
         anchor.live,
         anchor.position,
@@ -721,7 +792,11 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
     };
   }
 
-  function history(conversationId: string, options: { before?: string; limit?: number } = {}) {
+  function history(
+    conversationId: string,
+    options: { before?: string; limit?: number } = {},
+    exactId?: string,
+  ) {
     const conversation = channel(conversationId);
     const localName = sql('SELECT value FROM metadata WHERE key=?').get(
       'radio-name:' + conversation.radio_id,
@@ -771,7 +846,10 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
     // Seek in each member's index before combining pages. Full transcripts stay in SQLite.
     let filter = 'm.conversation_id=?' + seek;
     let parameters: (string | number)[] = [conversationId, ...cursor];
-    if (merged) {
+    if (exactId) {
+      filter = 'm.message_id=? AND ' + membership;
+      parameters = [exactId, conversationId];
+    } else if (merged) {
       const memberPage = sql(`SELECT m.seq FROM published_message m WHERE ${filter}
         ORDER BY m.live DESC,m.position DESC,m.seq DESC LIMIT ?`);
       const candidates = [conversationId, ...mergedIds].flatMap((member) =>
@@ -818,6 +896,10 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
       }),
     );
     const readings = air.summaries(page.map((row) => String(row.message_id)));
+    const evidence = analyzerEvidence(
+      sql,
+      page.map((row) => String(row.message_id)),
+    );
     const messages = page.map((row) => {
       const {
         operation_id,
@@ -862,6 +944,9 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
       const sample = readings.get(String(message.message_id));
       return {
         ...(message as unknown as StationMessage),
+        ...(evidence.has(String(message.message_id))
+          ? { observation: evidence.get(String(message.message_id))! }
+          : {}),
         ...(rx_frame == null && !sample
           ? {}
           : {
@@ -1097,6 +1182,7 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
 
   function observeGroup(radioId: string, sample: AirReading) {
     return transaction(() => {
+      promoteRaw(radioId, sample);
       const row = air.observe(radioId, sample);
       if (row)
         change(
@@ -1367,6 +1453,7 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
       mute,
       openThread: directory.openThread,
     }),
+    ...analyzers,
     saveChannel,
     reconcileChannels,
     saveDevice,
@@ -1380,6 +1467,16 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
     read,
     snapshot,
     history,
+    readMessage: (id: string) => {
+      const row =
+        sql(`SELECT coalesce(l.live_id,m.conversation_id) AS conversation FROM published_message m
+        LEFT JOIN imported_channel_link l ON l.archive_id=m.conversation_id WHERE m.message_id=?`).get(
+          id,
+        );
+      const message = row && history(String(row.conversation), { limit: 1 }, id).messages[0];
+      if (!message) throw new StationStoreError('not_found', 'Unknown message');
+      return message;
+    },
     accept,
     findAccepted,
     commandReceipt: (id: string) => commandReceipt(sql, id),

@@ -3,6 +3,9 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { StationDesktopApi, StationSearchHit } from '../shared/stationDesktop';
 
 contextBridge.exposeInMainWorld('station', {
+  analyzerSources: (profile) => ipcRenderer.invoke('station:analyzer-sources', profile),
+  analyzerPreview: (profile, url) => ipcRenderer.invoke('station:analyzer-preview', profile, url),
+  message: (profile, id) => ipcRenderer.invoke('station:message', profile, id),
   copyMessageText: (text) => ipcRenderer.invoke('station:copy-message-text', text),
   linkPreview: (url) => ipcRenderer.invoke('station:link-preview', url),
   openWebLink: (url) => ipcRenderer.invoke('station:open-web-link', url),
