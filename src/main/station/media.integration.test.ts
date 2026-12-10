@@ -6,11 +6,12 @@ import { build } from 'esbuild';
 import { expect, it, vi } from 'vitest';
 
 import { startMeshcoreRadio } from '../../../e2e/fixtures/meshcore-radio';
-import type { MediaArtifact } from '../../shared/meshcordMedia/station';
+import type { MediaArtifact, MediaDetail } from '../../shared/meshcordMedia/station';
 import {
   encodeData,
   encodeFetch,
   envelopeText,
+  packetCapacity,
   parseData,
   parseFetch,
 } from '../../shared/meshcordMedia/wire';
@@ -21,7 +22,16 @@ import { acquireLocalStation } from './localServer';
 import { exportMedia, planMedia, publishFile } from './mediaCli';
 import type { StationConversation } from './storeTypes';
 
-it('gates media on radio2, serves advertised payload, resumes missing packets after restart, and opens the result offline', async () => {
+// 32 × 24 AV1 checkerboard with the MediaMesh photo prefix. It spans two radio packets.
+const photo = Buffer.from(
+  'ARIACgkYET92iAhoNCAy5AEWx4eGJUOOOP5VVQAIvONl61b4696800kLhSlG8Y9Ocf4odRCyXm+q' +
+    'dhdMKbMVEjYoDvxzfgUdCM7+AAJlQL+YJYbB2kjPcmFxx/VtbFY6OmPumAf8rLvk0TkjgmApXgyxaLI' +
+    'bnXFvm6grXNCxZB4Ec9aHkjFN1nuHX6QVBUJaQX+UG+qYtv19dUIA9OziONyTctmRMCmfRktXe8PTJdI' +
+    'x9mjQVpKRMEQ+m77E3r/j7uK/2L0I2yvF2i5zixIqkym+KgjHycE5d5OzynKFxq+6xAJddKQoc6j7WzzCN3joQVJeS0w=',
+  'base64',
+);
+
+it('gates and serves media, retries through a deduplicating relay across restart, and opens the photo offline', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'meshcord-media-proof-')),
     profile = join(dir, 'profile'),
     worker = join(dir, 'worker.cjs');
@@ -102,7 +112,7 @@ it('gates media on radio2, serves advertised payload, resumes missing packets af
           kind: 'photo',
           sid,
           mode: 40,
-          measure: 120,
+          measure: 133,
           packets: 2,
           caption: 'incoming',
         }),
@@ -114,6 +124,7 @@ it('gates media on radio2, serves advertised payload, resumes missing packets af
       expect(incoming).toBeDefined();
     });
     const id = incoming!.artifact_id;
+    const detail = () => stationQuery<typeof MediaDetail.Type>(profile, '/v1/media/' + id);
     const fetch = (command_id: string) =>
       send({
         kind: 'media.fetch',
@@ -122,24 +133,55 @@ it('gates media on radio2, serves advertised payload, resumes missing packets af
         allow_cleartext: false,
         command_id,
       });
+    // A companion accepts every send. A repeater forwards each distinct wire payload once.
+    const seenRequests = new Set<string>();
+    const forwardedIndices = async (commandId: string) => {
+      const before = fixture.mediaSends.length;
+      await fetch(commandId);
+      expect(fixture.mediaSends).toHaveLength(before + 1);
+      const { channel, bytes } = fixture.mediaSends[before]!;
+      expect(channel).toBe(0);
+      const request = parseFetch(bytes);
+      expect(request).toMatchObject({ sid });
+      const hash = bytes.toString('hex');
+      if (seenRequests.has(hash)) return [];
+      seenRequests.add(hash);
+      return request!.indices ?? [0, 1];
+    };
+    expect(await forwardedIndices('fetch1')).toEqual([0, 1]); // Entire response lost.
+    const sent = fixture.mediaSends.length;
     await fetch('fetch1');
-    const first = Buffer.alloc(156, 7);
-    first[0] = 1;
-    fixture.receiveMedia(0, encodeData(sid, 0, first));
+    expect(fixture.mediaSends).toHaveLength(sent); // Replaying the command is idempotent.
+    expect(await forwardedIndices('retry-from-zero')).toEqual([0, 1]);
+    expect((await detail()).reception).toEqual([]);
+    const first = photo.subarray(0, packetCapacity(40));
+    const sentFirstAt = Date.now();
+    fixture.receiveMedia(0, encodeData(sid, 0, first), { profile: 'radio2', snrDb: -11.25 });
     await vi.waitFor(async () => {
-      expect((await stationQuery<MediaArtifact>(profile, '/v1/media/' + id)).received).toBe(1);
+      expect(await detail()).toMatchObject({
+        received: 1,
+        reception: [{ ordinal: 0, profile: 'radio2', snr_db: -11.25 }],
+      });
     });
+    const firstRx = (await detail()).reception[0]!;
+    expect(firstRx.observed_at).toBeGreaterThanOrEqual(sentFirstAt);
+    expect(firstRx.observed_at).toBeLessThanOrEqual(Date.now());
+    expect(await forwardedIndices('retry-missing')).toEqual([1]); // Second packet lost again.
     await owner.close();
     owner = await open();
     await connect('connect-again');
+    expect((await detail()).reception).toEqual([firstRx]);
     fixture.setMediaRoute(false);
     const count = fixture.mediaSends.length;
     await expect(fetch('route-changed')).rejects.toMatchObject({ code: 'conflict' });
     expect(fixture.mediaSends).toHaveLength(count);
     fixture.setMediaRoute(true);
-    await fetch('resume');
-    expect(parseFetch(fixture.mediaSends.at(-1)!.bytes)).toMatchObject({ sid, indices: [1] });
-    fixture.receiveMedia(0, encodeData(sid, 1, Buffer.from([8, 9])));
+    expect(await forwardedIndices('resume')).toEqual([1]);
+    const sentLastAt = Date.now();
+    fixture.receiveMedia(0, encodeData(sid, 1, photo.subarray(first.length)), {
+      profile: 'radio2',
+      snrDb: -4.5,
+    });
     const content = '/v1/media/' + id + '/content';
     await vi.waitFor(async () => {
       expect(await stationQuery(profile, content)).toMatchObject({
@@ -147,8 +189,12 @@ it('gates media on radio2, serves advertised payload, resumes missing packets af
       });
     });
     await send({ kind: 'radio.disconnect', radio_id: key, command_id: 'detach' });
+    const reception = (await detail()).reception;
+    expect(reception).toMatchObject([firstRx, { ordinal: 1, profile: 'radio2', snr_db: -4.5 }]);
+    expect(reception[1]!.observed_at).toBeGreaterThanOrEqual(sentLastAt);
+    expect(reception[1]!.observed_at).toBeLessThanOrEqual(Date.now());
     expect(await stationQuery(profile, content)).toMatchObject({
-      body_base64: Buffer.concat([first, Buffer.from([8, 9])]).toString('base64'),
+      body_base64: photo.toString('base64'),
     });
     expect(await fetch('already-complete')).toMatchObject({ state: 'available' });
     const file = join(dir, 'saved.json');
@@ -160,9 +206,7 @@ it('gates media on radio2, serves advertised payload, resumes missing packets af
       key,
       'reimport',
     );
-    expect(portable.body_base64).toBe(
-      Buffer.concat([first, Buffer.from([8, 9])]).toString('base64'),
-    );
+    expect(portable.body_base64).toBe(photo.toString('base64'));
     await connect('auto-photos-connect');
     const offer = (photoSid: number) => {
       fixture.receiveChannel(
