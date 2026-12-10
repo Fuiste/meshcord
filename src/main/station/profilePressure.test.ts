@@ -4,13 +4,23 @@ import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import { build } from 'esbuild';
-import { expect, it } from 'vitest';
+import { expect, it, onTestFailed } from 'vitest';
 
 import { encodeData, envelopeText } from '../../shared/meshcordMedia/wire';
 import { writeCapture } from './fixtures/profileCapture';
 import { startStationStoreWorker } from './storeWorker';
 
+// The timeout covers two worker starts, durable import batches and 80 live writes on a shared disk.
 it('resumes an interrupted import while readers, live messages, a dm ack and a media packet share the worker', async () => {
+  const start = performance.now();
+  const milestones: Record<string, number> = {};
+  const mark = (phase: string) => {
+    milestones[phase] = Math.round(performance.now() - start);
+  };
+  const report = () => {
+    console.info('import pressure milestones (elapsed ms)', milestones);
+  };
+  onTestFailed(report);
   const directory = await mkdtemp(join(tmpdir(), 'meshcord-import-pressure-'));
   const database = join(directory, 'station.sqlite');
   const worker = join(directory, 'store.cjs');
@@ -40,6 +50,7 @@ it('resumes an interrupted import while readers, live messages, a dm ack and a m
       bundle: true,
       outfile: worker,
     });
+    mark('fixture ready');
     store = await startStationStoreWorker(database, worker);
     const interrupted = store.applyProfile(command);
     const close = store.close();
@@ -56,6 +67,7 @@ it('resumes an interrupted import while readers, live messages, a dm ack and a m
     } finally {
       progress.close();
     }
+    mark('partial import verified');
     store = await startStationStoreWorker(database, worker);
     const db = store;
     expect((await db.profileArchiveIndex()).rows).toHaveLength(0);
@@ -106,6 +118,7 @@ it('resumes an interrupted import while readers, live messages, a dm ack and a m
     await db.claimHandoff(operation.operation_id);
     await db.reserveDirectReceipt(operation.operation_id, 'session');
     await db.bindDirectReceipt(operation.operation_id, 'session', 17, 2000);
+    mark('station reopened and live traffic ready');
 
     const applied = db.applyProfile(command);
     const readers = Promise.allSettled(
@@ -125,7 +138,9 @@ it('resumes an interrupted import while readers, live messages, a dm ack and a m
     expect(pressure.filter((row) => row.status === 'rejected')).toHaveLength(64);
     expect(ack?.state).toBe('acknowledged');
     expect((await db.mediaContent(artifact.artifact_id)).body_base64).toBe('AQID');
+    mark('concurrent traffic verified');
     const result = await applied;
+    mark('import published');
     expect(result).toMatchObject({ added: count, conflicts: 0 });
     expect(await db.applyProfile(command)).toEqual(result);
     const live = await db.history(conversation_id);
@@ -155,4 +170,6 @@ it('resumes an interrupted import while readers, live messages, a dm ack and a m
     await store?.close();
     await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 40 });
   }
-}, 45000);
+  mark('cleanup complete');
+  if (performance.now() - start > 30_000) report();
+}, 120_000);

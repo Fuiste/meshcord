@@ -22,6 +22,10 @@ jobs:
         with:
           node-version: '24.23.0'
       - run: pnpm run check:pr
+        env:
+          # The import-pressure fixture drives concurrent reads and writes itself.
+          # Keep other test files off the same hosted Windows disk while it runs.
+          VITEST_MAX_WORKERS: '1'
 
   security:
     runs-on: ubuntu-latest

@@ -24,18 +24,20 @@ async function capture(donor: string, target: string, messages: LegacyMessage[])
   await mkdir(donor);
   const source = new DatabaseSync(join(donor, 'mesh-client.db'));
   try {
-    source.exec(`CREATE TABLE meshcore_contacts(node_id INTEGER PRIMARY KEY,public_key TEXT);
+    source.exec(`BEGIN;
+      CREATE TABLE meshcore_contacts(node_id INTEGER PRIMARY KEY,public_key TEXT);
       CREATE TABLE meshcord_channel_floods(radio TEXT);
       CREATE TABLE meshcore_messages(id INTEGER PRIMARY KEY,channel_idx INTEGER,channel_key TEXT,
         radio_node_id INTEGER,sender_id INTEGER,timestamp INTEGER,payload TEXT,to_node INTEGER);`);
-    for (const receiver of [1, 2])
-      source.prepare('INSERT INTO meshcord_channel_floods VALUES(?)').run(radioKey(receiver));
+    const addReceiver = source.prepare('INSERT INTO meshcord_channel_floods VALUES(?)');
+    for (const receiver of [1, 2]) addReceiver.run(radioKey(receiver));
     source.prepare('INSERT INTO meshcore_contacts VALUES(3,?)').run(radioKey(3));
     const insert = source.prepare(
       'INSERT INTO meshcore_messages VALUES(NULL,?,?,?,3,1700000000,?,?)',
     );
     for (const [slot, key, receiver, body] of messages)
       insert.run(slot, key, receiver, body, slot < 0 ? receiver : null);
+    source.exec('COMMIT');
   } finally {
     source.close();
   }
@@ -77,13 +79,9 @@ it('recovers a retired hashtag only from exact public-key evidence in its own gr
     store = openStationStore(filename);
     store.applyProfile(first);
     store.applyProfile(second);
-    const channelNames = (station: ReturnType<typeof openStationStore>) =>
-      Object.fromEntries(
-        station
-          .snapshot()
-          .conversations.filter((c) => c.kind === 'channel')
-          .map((c) => [c.preview, c.name]),
-      );
+    const before = store.snapshot().conversations;
+    const channelNames = (rows: typeof before) =>
+      Object.fromEntries(rows.filter((c) => c.kind === 'channel').map((c) => [c.preview, c.name]));
     const expected = {
       'original history': '#field-notes (imported)',
       'private history': 'channel 8 (imported)',
@@ -92,8 +90,7 @@ it('recovers a retired hashtag only from exact public-key evidence in its own gr
       'first source': 'channel 11 (imported)',
       'second copy': 'channel 7 (imported)',
     };
-    expect(channelNames(store)).toMatchObject(expected);
-    const before = store.snapshot().conversations;
+    expect(channelNames(before)).toMatchObject(expected);
     const original = before.find((c) => c.preview === 'original history')!;
     expect(original.active).toBe(false);
     expect(store.history(original.conversation_id).messages.map((m) => m.text)).toEqual([
@@ -104,18 +101,20 @@ it('recovers a retired hashtag only from exact public-key evidence in its own gr
 
     const old = new DatabaseSync(filename);
     try {
+      old.exec('BEGIN');
       revertTimeline(old);
       old.exec(`DROP VIEW merged_channel_summary; DROP VIEW merged_channel_member; DROP INDEX channel_history_time;
         DROP TABLE air_reading; DROP TABLE air_message; DROP TABLE imported_channel_link; DROP TABLE observed_channel_key; DROP TABLE message_reception;
         DROP TABLE legacy_channel_name;
         UPDATE conversation SET name='channel ' || channel_index || ' (imported)' WHERE fingerprint LIKE 'legacy:%';
-        PRAGMA user_version=18;`);
+        PRAGMA user_version=18; COMMIT;`);
     } finally {
       old.close();
     }
     store = openStationStore(filename);
-    expect(channelNames(store)).toMatchObject(expected);
-    expect(store.snapshot().conversations).toEqual(before);
+    const after = store.snapshot().conversations;
+    expect(channelNames(after)).toMatchObject(expected);
+    expect(after).toEqual(before);
     expect(store.history(original.conversation_id).messages.map((m) => m.text)).toEqual([
       'original history',
     ]);
