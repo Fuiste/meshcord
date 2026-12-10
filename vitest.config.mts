@@ -14,6 +14,8 @@ export default defineConfig({
         test: {
           name: 'station',
           environment: 'node',
+          // Profile imports and migrations exercise real SQLite files and OS permissions.
+          testTimeout: 15_000,
           include: ['src/{main,shared,architecture}/**/*.test.ts', 'scripts/*.test.mjs'],
         },
       },
