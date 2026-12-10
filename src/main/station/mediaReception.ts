@@ -24,10 +24,11 @@ export const mediaRows = `SELECT m.*,r.last_part_at,r.attempt_at,r.attempt_statu
 
 // Bind the idle cutoff twice. A more recent failed handoff supersedes earlier activity.
 export const activeMediaTransfers = `SELECT m.artifact_id AS id,m.radio_id,
-  CASE WHEN r.last_part_at>=coalesce(r.attempt_at,0) THEN 'fetching'
-       WHEN r.attempt_status='sending' THEN 'requesting' ELSE 'waiting' END AS state
+  CASE WHEN r.attempt_status='sending' THEN 'requesting'
+       WHEN r.last_part_at>=coalesce(r.attempt_at,0) THEN 'fetching' ELSE 'waiting' END AS state
   FROM media_reception r JOIN media_artifact m USING(artifact_id) JOIN conversation c USING(conversation_id)
-  WHERE ((r.attempt_at>? AND r.attempt_at>coalesce(r.last_part_at,0) AND r.attempt_status IN ('sending','accepted'))
+  WHERE (r.attempt_status='sending'
+      OR (r.attempt_at>? AND r.attempt_at>coalesce(r.last_part_at,0) AND r.attempt_status='accepted')
       OR (r.last_part_at>? AND r.last_part_at>=coalesce(r.attempt_at,0)))
     AND c.active AND NOT m.ambiguous AND m.progress<json_extract(m.envelope,'$.packets')`;
 
@@ -36,10 +37,10 @@ export function receptionStatus(
   at: number,
 ): MediaArtifact['status'] {
   const { attempt_at, attempt_status, last_part_at } = row;
+  if (attempt_status === 'sending') return 'requesting';
   if (attempt_at !== null && (last_part_at === null || last_part_at < attempt_at)) {
     if (attempt_status === 'failed') return 'failed';
-    if (at - attempt_at < MEDIA_IDLE_TIMEOUT_MS)
-      return attempt_status === 'accepted' ? 'waiting' : 'requesting';
+    if (attempt_status === 'accepted' && at - attempt_at < MEDIA_IDLE_TIMEOUT_MS) return 'waiting';
     return row.progress || attempt_status !== 'accepted' ? 'paused' : 'no_reply';
   }
   if (last_part_at !== null && at - last_part_at < MEDIA_IDLE_TIMEOUT_MS) return 'fetching';
@@ -140,21 +141,14 @@ export function makePhotoReception(
     return busy ? null : String(photo.artifact_id);
   }
   function startAttempt(id: string, commandId: string, automatic: boolean) {
-    const at = now();
     const attempt =
       sql(`INSERT INTO media_reception(artifact_id,attempt_at,attempt_status,command_id,auto_attempts,fetch_attempts)
       VALUES(?,?,'sending',?,?,1) ON CONFLICT(artifact_id) DO UPDATE SET attempt_at=excluded.attempt_at,
       attempt_status='sending',command_id=excluded.command_id,auto_attempts=media_reception.auto_attempts+excluded.auto_attempts,
       fetch_attempts=media_reception.fetch_attempts+1,
       eligible_since=CASE WHEN excluded.auto_attempts=0 THEN NULL ELSE media_reception.eligible_since END
-      WHERE media_reception.attempt_status IS NOT 'sending' OR media_reception.attempt_at<=?
-      RETURNING fetch_attempts`).get(
-        id,
-        at,
-        commandId,
-        Number(automatic),
-        at - MEDIA_IDLE_TIMEOUT_MS,
-      );
+      WHERE media_reception.attempt_status IS NOT 'sending'
+      RETURNING fetch_attempts`).get(id, now(), commandId, Number(automatic));
     if (!attempt)
       throw new StationStoreError('busy', 'A fetch request is being sent for this attachment');
     return Number(attempt.fetch_attempts);

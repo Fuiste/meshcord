@@ -223,6 +223,8 @@ function makeStationStore(databasePath: string, options: StoreOptions, reader?: 
         sql('UPDATE contact_inventory SET verified=0').run();
         sql('DELETE FROM early_receipt').run();
         interrupt();
+        // The previous writer can no longer finish these handoffs. Receipt is unknown.
+        sql("UPDATE media_reception SET attempt_status=NULL WHERE attempt_status='sending'").run();
         sql(
           "UPDATE control SET state='failed',code='outcome_unknown',message='Station restarted before command completion' WHERE state='pending' AND command_id NOT IN (SELECT command_id FROM identity_restore)",
         ).run();

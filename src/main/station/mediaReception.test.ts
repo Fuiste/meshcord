@@ -136,7 +136,9 @@ describe('channel photo reception', () => {
       tick(4000);
       const first = fetch(artifact_id, true);
       expect(first).toMatchObject({ fetchAttempt: 1, missing: [0, 1] });
+      tick(MEDIA_IDLE_TIMEOUT_MS + 1);
       expect(fetch(artifact_id).replay).toMatchObject({ state: 'failed', code: 'busy' });
+      expect(store.mediaGet(artifact_id).status).toBe('requesting');
       store.finishMedia(first.command_id, { state: 'complete', result: {} }, artifact_id);
       tick(MEDIA_IDLE_TIMEOUT_MS - 1);
       expect(store.nextAutoPhoto(radio)).toBeNull();
@@ -151,6 +153,42 @@ describe('channel photo reception', () => {
       expect(fetch(artifact_id)).toMatchObject({ fetchAttempt: 3, missing: [0, 1] });
     } finally {
       store.close();
+    }
+  });
+  it('releases an interrupted handoff on restart without resending its command', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'meshcord-photo-handoff-'));
+    const path = join(folder, 'station.sqlite');
+    try {
+      const original = setup(path);
+      const { artifact_id } = original.sendOffer(12);
+      let command_id: string;
+      try {
+        const first = original.fetch(artifact_id);
+        command_id = first.command_id;
+        expect(first.fetchAttempt).toBe(1);
+      } finally {
+        original.store.close();
+      }
+      const current = setup(path);
+      try {
+        expect(current.store.mediaGet(artifact_id).status).toBe('paused');
+        const command = {
+          kind: 'media.fetch' as const,
+          command_id,
+          artifact_id,
+          radio_id: radio,
+          allow_cleartext: false,
+        };
+        expect(current.store.reserveMedia(command).replay?.code).toBe('outcome_unknown');
+        expect(current.store.reserveMedia({ ...command, command_id: 'retry' })).toMatchObject({
+          fetchAttempt: 2,
+          missing: [0, 1],
+        });
+      } finally {
+        current.store.close();
+      }
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
     }
   });
   it('collects overheard channel photos and rechecks a revoked preference at reservation', () => {
