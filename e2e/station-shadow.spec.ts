@@ -140,6 +140,10 @@ test('a radio receipt promotes an analyzer message in place while replying', asy
     const details = page.getByRole('complementary', { name: 'message inspector' });
     await expect(details).toContainText('no local receipt');
     await expect(details).toContainText('ferry terminal');
+    if (process.env.MESHCORD_TOUR_CAPTURE === '1') {
+      await page.mouse.move(0, 0);
+      await page.screenshot({ path: test.info().outputPath('station-shadow-message.png') });
+    }
     await page.getByRole('button', { name: 'close message details' }).click();
     await row.hover();
     await row.getByRole('button', { name: 'reply to message' }).click();

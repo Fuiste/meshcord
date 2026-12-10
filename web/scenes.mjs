@@ -13,6 +13,14 @@ export const scenes = [
         alt: 'alpha channel with messages from lookout, you and juniper, and a draft in the composer',
       },
       {
+        id: 'analyzer',
+        name: 'analyzer messages',
+        image: 'station-shadow-message',
+        focus: [0.79, 0.26],
+        caption: 'see which observer heard a public message your radio missed.',
+        alt: 'a dimmed message in the field channel and its details showing the ferry terminal observer',
+      },
+      {
         id: 'repeats',
         name: 'mentions & repeats',
         image: 'station-chatter',
