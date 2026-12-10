@@ -1,14 +1,35 @@
 import { createHash } from 'node:crypto';
 
 import { Effect } from 'effect';
+import { TestClock } from 'effect/testing';
 import { expect, it, vi } from 'vitest';
 
 import { encodeMeshcoreGroupText } from '../../shared/meshcoreGroupText';
+import type { AnalyzerSource } from '../../shared/stationAnalyzer';
 import { analyzerChannelFingerprint, analyzerChannelKey } from './analyzerChannelIdentity';
 import { makeAnalyzerReader, normalizeAnalyzerUrl, previewAnalyzer } from './analyzerCoreScope';
 import type { AnalyzerRead } from './analyzerHttp';
 import { startAnalyzerSources } from './analyzerService';
 import { openStationStore } from './store';
+
+it('sleeps between configuration changes and recovers a failed inventory read', async () => {
+  const inventory = vi.fn(() => Promise.resolve({ sources: [] }));
+  const store = { analyzerSources: inventory, analyzerBatch: vi.fn(), analyzerStatus: vi.fn() };
+  const program = Effect.scoped(
+    Effect.gen(function* () {
+      const wake = yield* startAnalyzerSources(store, () => {});
+      yield* TestClock.adjust('1 hour');
+      expect(inventory).toHaveBeenCalledTimes(1);
+      inventory.mockRejectedValueOnce(new Error('busy'));
+      wake();
+      yield* TestClock.adjust('3 seconds');
+      expect(inventory).toHaveBeenCalledTimes(3);
+      yield* TestClock.adjust('1 hour');
+      expect(inventory).toHaveBeenCalledTimes(3);
+    }),
+  );
+  await Effect.runPromise(program.pipe(Effect.provide(TestClock.layer())));
+});
 
 const base = 'https://fixture.example';
 const at = Date.UTC(2026, 11, 10, 14);
@@ -47,6 +68,56 @@ function sample(text: string, received: number) {
     },
   };
 }
+
+it('restarts a failed child without polling the registry or changing its configuration', async () => {
+  const source: AnalyzerSource = {
+    source_id: 'fixture',
+    base_url: base,
+    name: 'demo',
+    radio_id: radio,
+    enabled: true,
+    bindings: [binding],
+    revision: 1,
+    state: 'connecting',
+    error: null,
+    gap: false,
+    last_success_at: null,
+  };
+  const analyzerSources = vi.fn(() => Promise.resolve({ sources: [source] }));
+  const analyzerBatch = vi.fn(() => Promise.resolve());
+  const wakeups = vi
+    .fn(() => ({ wait: () => Promise.resolve(), close: () => Promise.resolve() }))
+    .mockImplementationOnce(() => {
+      throw new Error('fixture wakeup setup failed');
+    });
+  const program = Effect.scoped(
+    Effect.gen(function* () {
+      yield* startAnalyzerSources(
+        { analyzerSources, analyzerBatch, analyzerStatus: () => Promise.resolve() },
+        () => {},
+        {
+          now: () => at,
+          wakeups,
+          reader: () => makeAnalyzerReader(() => Promise.resolve({ messages: [] })),
+        },
+      );
+      yield* Effect.promise(() =>
+        vi.waitFor(() => {
+          expect(wakeups).toHaveBeenCalledTimes(1);
+        }),
+      );
+      yield* TestClock.adjust('3 seconds');
+      yield* Effect.promise(() =>
+        vi.waitFor(() => {
+          expect(analyzerBatch).toHaveBeenCalledTimes(1);
+        }),
+      );
+      expect(analyzerSources).toHaveBeenCalledTimes(2);
+      expect(wakeups).toHaveBeenCalledTimes(2);
+    }),
+  );
+  await Effect.runPromise(program.pipe(Effect.provide(TestClock.layer())));
+});
 
 it('previews supported public selectors at the site prefix without sharing radio settings', async () => {
   const read = vi.fn<AnalyzerRead>().mockResolvedValue({

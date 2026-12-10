@@ -1,4 +1,4 @@
-import { Effect, Fiber, Schedule } from 'effect';
+import { Cause, Effect, Fiber, Queue } from 'effect';
 
 import type { AnalyzerSource } from '../../shared/stationAnalyzer';
 import { makeAnalyzerReader } from './analyzerCoreScope';
@@ -102,34 +102,61 @@ export const startAnalyzerSources = Effect.fn('Analyzer.startSources')(function*
 ) {
   const live = new Map<string, { revision: number; fiber: Fiber.Fiber<void> }>();
   const scope = yield* Effect.scope;
+  const wake = yield* Queue.sliding<undefined>(1);
+  yield* Effect.addFinalizer(() => Queue.shutdown(wake));
+  const signal = () => {
+    Queue.offerUnsafe(wake, undefined);
+  };
   const synchronize = Effect.gen(function* () {
     const { sources } = yield* stationIO(() => store.analyzerSources());
     for (const [id, entry] of live) {
       if (!sources.some((s) => s.source_id === id && s.enabled && s.revision === entry.revision)) {
-        yield* Fiber.interrupt(entry.fiber);
         live.delete(id);
+        yield* Fiber.interrupt(entry.fiber);
       }
     }
     for (const source of sources) {
       if (!source.enabled || live.has(source.source_id)) continue;
       const fiber = yield* runSource(source, store, changed, deps).pipe(
         Effect.scoped,
-        Effect.catch((error) => Effect.logWarning('analyzer worker stopped', error.code)),
-        Effect.ensuring(
-          Effect.sync(() => {
-            live.delete(source.source_id);
-          }),
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.void
+            : Effect.logWarning('analyzer worker stopped', cause).pipe(
+                Effect.andThen(Effect.sleep('2 seconds')),
+              ),
         ),
         Effect.forkIn(scope),
       );
       live.set(source.source_id, { revision: source.revision, fiber });
+      fiber.addObserver(() => {
+        // Pausing a source explicitly removes this entry before interrupting it.
+        if (live.get(source.source_id)?.fiber !== fiber) return;
+        live.delete(source.source_id);
+        signal();
+      });
     }
   });
-  yield* Effect.forkIn(
-    synchronize.pipe(
-      Effect.catch((error) => Effect.logDebug('analyzer source inventory unavailable', error.code)),
-      Effect.repeat(Schedule.spaced('3 seconds')),
-    ),
-    scope,
-  );
+  const manage = Effect.gen(function* () {
+    let failures = 0;
+    while (true) {
+      const synced = yield* synchronize.pipe(
+        Effect.as(true),
+        Effect.catch((error) =>
+          Effect.logDebug('analyzer source inventory unavailable', error.code).pipe(
+            Effect.as(false),
+          ),
+        ),
+      );
+      if (synced) {
+        failures = 0;
+        yield* Queue.take(wake);
+      } else {
+        const delay = Math.min(30_000, 1000 * 2 ** Math.min(failures++, 5));
+        yield* Effect.raceFirst(Effect.sleep(delay), Queue.take(wake));
+      }
+    }
+  });
+  yield* Effect.forkIn(manage, scope);
+  return signal;
 });

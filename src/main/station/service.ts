@@ -41,7 +41,11 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
   const submit = makeOutbox(store, radios, changed);
   const media = makeMediaCommands(store, radios, submit, changed);
   yield* startPhotoDownloads(store, radios, media);
-  yield* startAnalyzerSources(store, changed);
+  const signalAnalyzerConfig = yield* startAnalyzerSources(store, changed);
+  const analyzerConfigChanged = Effect.sync(() => {
+    signalAnalyzerConfig();
+    changed();
+  });
   const board = yield* makeBoards(store, radios, changed);
   const credentials = yield* makeHostCredentials();
   const radioAccess = makeRadioAccess(store, radios, changed);
@@ -94,21 +98,17 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
           try: () => normalizeAnalyzerUrl(request.base_url),
           catch: asFailure,
         });
-        const result = yield* stationIO(() =>
+        return yield* stationIO(() =>
           store.saveAnalyzerSource(
             { source_id, radio_id, name, base_url, enabled, bindings },
             command_id,
           ),
-        );
-        changed();
-        return result;
+        ).pipe(Effect.tap(analyzerConfigChanged), Effect.uninterruptible);
       }
       case 'analyzer.remove': {
-        const result = yield* stationIO(() =>
+        return yield* stationIO(() =>
           store.removeAnalyzerSource(request.source_id, request.command_id),
-        );
-        changed();
-        return result;
+        ).pipe(Effect.tap(analyzerConfigChanged), Effect.uninterruptible);
       }
       case 'incident.note':
       case 'incident.state':
