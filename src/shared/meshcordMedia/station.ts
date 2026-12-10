@@ -63,6 +63,16 @@ export const MediaArtifact = Schema.Struct({
   allow_cleartext: Schema.Boolean,
 });
 export type MediaArtifact = typeof MediaArtifact.Type;
+export const MediaPartReception = Schema.Struct({
+  ordinal: Schema.Int,
+  observed_at: Schema.Finite,
+  profile: Schema.NullOr(Schema.Literals(['primary', 'radio2'])),
+  snr_db: Schema.Finite,
+});
+export const MediaDetail = Schema.Struct({
+  ...MediaArtifact.fields,
+  reception: Schema.Array(MediaPartReception),
+});
 export const MediaPage = Schema.Struct({
   auto_download: Schema.optional(Schema.Boolean),
   artifacts: Schema.Array(MediaArtifact),

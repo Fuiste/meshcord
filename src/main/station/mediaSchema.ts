@@ -33,3 +33,11 @@ export const mediaReceptionSchema = `
   CREATE INDEX IF NOT EXISTS media_recent_part ON media_reception(last_part_at) WHERE last_part_at IS NOT NULL;
   CREATE INDEX IF NOT EXISTS media_message_photo ON media_artifact(conversation_id,sid);
   PRAGMA user_version=30;`;
+
+// Older stations sent one fixed request format. A previously requested artifact should
+// start with a retry after migration, including v29 artifacts without a reception row.
+export const mediaFetchAttemptsSchema = `
+  ALTER TABLE media_reception ADD COLUMN fetch_attempts INTEGER NOT NULL DEFAULT 0;
+  INSERT INTO media_reception(artifact_id,fetch_attempts)
+    SELECT artifact_id,1 FROM media_artifact WHERE requested
+    ON CONFLICT(artifact_id) DO UPDATE SET fetch_attempts=max(1,media_reception.auto_attempts);`;

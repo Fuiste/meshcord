@@ -65,20 +65,22 @@ export function makeMediaCommands(
           state: 'announcement_queued',
         };
       }
-      const missing = pending.missing;
-      if (!missing)
+      const { missing, fetchAttempt } = pending;
+      if (!missing || !fetchAttempt)
         return yield* new StationFailure({ code: 'internal', message: 'Expected a media request' });
-      if (missing.length) {
-        const mask = missing.length === artifact.packets ? undefined : missing;
-        const frame = encodeFetch(artifact.sid, Buffer.from(command.radio_id, 'hex'), mask);
-        yield* stationIO(() =>
-          entry.session.sendMedia(destination(conversation, command.allow_cleartext), frame),
-        );
-      }
-      return {
-        artifact_id: artifact.artifact_id,
-        state: missing.length ? 'fetch_requested' : 'available',
-      };
+      const retrySequence = fetchAttempt > 1 ? fetchAttempt - 2 : undefined;
+      const mask =
+        retrySequence === undefined && missing.length === artifact.packets ? undefined : missing;
+      const frame = encodeFetch(
+        artifact.sid,
+        Buffer.from(command.radio_id, 'hex'),
+        mask,
+        retrySequence,
+      );
+      yield* stationIO(() =>
+        entry.session.sendMedia(destination(conversation, command.allow_cleartext), frame),
+      );
+      return { artifact_id: artifact.artifact_id, state: 'fetch_requested' };
     });
     const fetchId = command.kind === 'media.fetch' ? artifact.artifact_id : undefined;
     const result = yield* work.pipe(

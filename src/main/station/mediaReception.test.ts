@@ -100,9 +100,10 @@ describe('channel photo reception', () => {
       tick(MEDIA_IDLE_TIMEOUT_MS);
       expect(store.mediaGet(item.artifact_id).status).toBe('no_reply');
       expect(store.outstanding().some((item) => item.kind === 'media')).toBe(false);
-      expect(store.nextAutoPhoto(radio)).toBeNull();
+      expect(store.nextAutoPhoto(radio)?.artifact_id).toBe(item.artifact_id);
       part(4, 1);
       expect(store.mediaGet(item.artifact_id)).toMatchObject({ status: 'fetching', received: 1 });
+      expect(store.nextAutoPhoto(radio)).toBeNull();
       tick(MEDIA_IDLE_TIMEOUT_MS);
       expect(store.mediaGet(item.artifact_id).status).toBe('paused');
       expect(store.nextAutoPhoto(radio)?.sid).toBe(4);
@@ -123,6 +124,31 @@ describe('channel photo reception', () => {
         received: 2,
         status: 'available',
       });
+    } finally {
+      store.close();
+    }
+  });
+  it('retries an unanswered handoff once after the full quiet period and leaves manual retry available', () => {
+    const { store, sendOffer, policy, fetch, tick } = setup();
+    try {
+      policy(true);
+      const { artifact_id } = sendOffer(11);
+      tick(4000);
+      const first = fetch(artifact_id, true);
+      expect(first).toMatchObject({ fetchAttempt: 1, missing: [0, 1] });
+      expect(fetch(artifact_id).replay).toMatchObject({ state: 'failed', code: 'busy' });
+      store.finishMedia(first.command_id, { state: 'complete', result: {} }, artifact_id);
+      tick(MEDIA_IDLE_TIMEOUT_MS - 1);
+      expect(store.nextAutoPhoto(radio)).toBeNull();
+      tick(1);
+      expect(store.nextAutoPhoto(radio)?.artifact_id).toBe(artifact_id);
+      const retry = fetch(artifact_id, true);
+      expect(retry).toMatchObject({ fetchAttempt: 2, missing: [0, 1] });
+      store.finishMedia(retry.command_id, { state: 'complete', result: {} }, artifact_id);
+      tick(MEDIA_IDLE_TIMEOUT_MS);
+      expect(store.nextAutoPhoto(radio)).toBeNull();
+      expect(fetch(artifact_id, true).replay?.state).toBe('failed');
+      expect(fetch(artifact_id)).toMatchObject({ fetchAttempt: 3, missing: [0, 1] });
     } finally {
       store.close();
     }
@@ -187,8 +213,8 @@ describe('channel photo reception', () => {
             artifact_id: partial,
             radio_id: radio,
             allow_cleartext: false,
-          }).missing,
-        ).toEqual([0]);
+          }),
+        ).toMatchObject({ fetchAttempt: 2, missing: [0] });
       } finally {
         current.store.close();
       }

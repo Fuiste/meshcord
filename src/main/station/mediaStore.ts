@@ -179,18 +179,24 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
               'conflict',
               'Only an unambiguous remote offer can be fetched',
             );
-          sql('UPDATE media_artifact SET requested=1,allow_cleartext=? WHERE artifact_id=?').run(
-            Number(command.allow_cleartext),
-            artifact.artifact_id,
-          );
           const present = new Set(parts(artifact.artifact_id).map((p) => p.ordinal));
           const missing = Array.from({ length: view(artifact, now()).packets }, (_, i) => i).filter(
             (i) => !present.has(i),
           );
-          if (missing.length)
-            reception.startAttempt(artifact.artifact_id, command.command_id, automatic);
+          const fetchAttempt = missing.length
+            ? reception.startAttempt(artifact.artifact_id, command.command_id, automatic)
+            : undefined;
+          sql('UPDATE media_artifact SET requested=1,allow_cleartext=? WHERE artifact_id=?').run(
+            Number(command.allow_cleartext),
+            artifact.artifact_id,
+          );
           changed(artifact);
-          return { artifact: view(row(artifact.artifact_id), now()), conversation: c, missing };
+          return {
+            artifact: view(row(artifact.artifact_id), now()),
+            conversation: c,
+            missing,
+            fetchAttempt,
+          };
         }
         const c = channel(command.conversation_id);
         targetScope(c, command);

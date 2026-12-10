@@ -124,7 +124,7 @@ export function makePhotoReception(
       WHERE c.radio_id=? AND c.active AND c.kind='channel' AND r.observed_at BETWEEN ? AND ?
         AND NOT m.ambiguous AND m.progress<json_extract(m.envelope,'$.packets')
         AND ((r.auto_attempts=0 AND NOT m.requested)
-          OR (r.auto_attempts=1 AND r.attempt_status='accepted' AND m.progress>0))
+          OR (r.auto_attempts=1 AND r.attempt_status='accepted'))
       ORDER BY r.auto_attempts DESC,r.observed_at,m.artifact_id LIMIT 1`).get(
         radio,
         at - NEW_PHOTO_WINDOW_MS,
@@ -140,15 +140,24 @@ export function makePhotoReception(
     return busy ? null : String(photo.artifact_id);
   }
   function startAttempt(id: string, commandId: string, automatic: boolean) {
-    sql(`INSERT INTO media_reception(artifact_id,attempt_at,attempt_status,command_id,auto_attempts)
-      VALUES(?,?,'sending',?,?) ON CONFLICT(artifact_id) DO UPDATE SET attempt_at=excluded.attempt_at,
+    const at = now();
+    const attempt =
+      sql(`INSERT INTO media_reception(artifact_id,attempt_at,attempt_status,command_id,auto_attempts,fetch_attempts)
+      VALUES(?,?,'sending',?,?,1) ON CONFLICT(artifact_id) DO UPDATE SET attempt_at=excluded.attempt_at,
       attempt_status='sending',command_id=excluded.command_id,auto_attempts=media_reception.auto_attempts+excluded.auto_attempts,
-      eligible_since=CASE WHEN excluded.auto_attempts=0 THEN NULL ELSE media_reception.eligible_since END`).run(
-      id,
-      now(),
-      commandId,
-      Number(automatic),
-    );
+      fetch_attempts=media_reception.fetch_attempts+1,
+      eligible_since=CASE WHEN excluded.auto_attempts=0 THEN NULL ELSE media_reception.eligible_since END
+      WHERE media_reception.attempt_status IS NOT 'sending' OR media_reception.attempt_at<=?
+      RETURNING fetch_attempts`).get(
+        id,
+        at,
+        commandId,
+        Number(automatic),
+        at - MEDIA_IDLE_TIMEOUT_MS,
+      );
+    if (!attempt)
+      throw new StationStoreError('busy', 'A fetch request is being sent for this attachment');
+    return Number(attempt.fetch_attempts);
   }
   function finishAttempt(id: string, commandId: string, accepted: boolean) {
     return (
