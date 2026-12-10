@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, readFile, rename, rm } from 'node:fs/promises';
 import { dirname, join, toNamespacedPath } from 'node:path';
 
 import type { RepeaterCredentialRole } from '../../shared/stationRepeater';
@@ -84,7 +84,7 @@ export function repeaterClientVault(
       const sealed = await storage.protect('seal', context, password);
       const temp = join(directory, randomUUID() + '.tmp');
       try {
-        await writeFile(temp, sealed, { flag: 'wx', mode: 0o600 });
+        await storage.writeSealedFile(temp, sealed);
         await storage.checkPrivateFile(temp, 'plain');
         await rename(temp, file);
       } finally {

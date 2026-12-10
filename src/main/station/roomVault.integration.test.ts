@@ -7,6 +7,7 @@ import { expect, it, vi } from 'vitest';
 
 import { startMeshcoreRadio } from '../../../e2e/fixtures/meshcore-radio';
 import { stationQuery } from './clientApi';
+import { checkCredentialFileAcl } from './fixtures/credentialFileAcl';
 import { openStationApplication } from './http';
 import { acquireLocalStation } from './localServer';
 import { exportStationProfile } from './profileExport';
@@ -74,6 +75,7 @@ it.skipIf(process.platform !== 'win32')(
       const dir = join(profile, 'room-credentials'),
         files = await readdir(dir);
       expect(files).toHaveLength(1);
+      await checkCredentialFileAcl(join(dir, files[0]));
       expect((await readFile(join(dir, files[0]))).includes(password)).toBe(false);
       const backup = join(root, 'backup.sqlite');
       await exportStationProfile(profile, backup);

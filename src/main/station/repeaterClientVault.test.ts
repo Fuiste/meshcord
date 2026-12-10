@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { stationQuery } from './clientApi';
+import { checkCredentialFileAcl } from './fixtures/credentialFileAcl';
 import { loginWithRepeaterCredential } from './repeaterClientLogin';
 import { repeaterClientVault } from './repeaterClientVault';
 
@@ -59,6 +60,7 @@ it.skipIf(process.platform !== 'win32')(
     const name = radio + '-' + peer + '.dpapi';
     try {
       await vault.save(radio, peer, 'admin', admin);
+      await checkCredentialFileAcl(join(dir, 'admin', name));
       await vault.save(radio, peer, 'guest', guest);
       expect(await vault.roles(radio, peer)).toEqual(['admin', 'guest']);
       expect(await vault.roles(peer, radio)).toEqual([]);

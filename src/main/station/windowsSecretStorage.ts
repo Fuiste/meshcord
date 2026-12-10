@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { win32 } from 'node:path';
 
 import { StationFailure } from './failure';
-import { checkPrivateFile, privateDirectory } from './localPermissions';
+import { checkPrivateFile, openPrivateFile, privateDirectory } from './localPermissions';
 
 const script = [
   "$ErrorActionPreference = 'Stop'",
@@ -53,9 +53,22 @@ export async function protectUserSecret(action: 'seal' | 'open', context: string
   });
 }
 
+// Windows can assign a token's default group as file owner, even in a private directory.
+// Secure the create-new handle before writing any sealed bytes.
+async function writeSealedFile(path: string, sealed: Buffer) {
+  const file = await openPrivateFile(path);
+  try {
+    await file.writeFile(sealed);
+    await file.sync();
+  } finally {
+    await file.close();
+  }
+}
+
 export const windowsSecretStorage = {
   protect: protectUserSecret,
   privateDirectory,
   checkPrivateFile,
+  writeSealedFile,
 };
 export type SecretStorage = typeof windowsSecretStorage;

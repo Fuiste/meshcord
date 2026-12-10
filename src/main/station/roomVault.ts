@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { link, lstat, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { link, lstat, readdir, readFile, rename, rm } from 'node:fs/promises';
 import { basename, join, toNamespacedPath } from 'node:path';
 
 import { StationFailure } from './failure';
@@ -51,7 +51,7 @@ export function roomVault(
     const temp = file + '.' + randomUUID() + '.tmp';
     try {
       await storage.privateDirectory(root, true, 'plain');
-      await writeFile(temp, sealed, { flag: 'wx', mode: 0o600, flush: true });
+      await storage.writeSealedFile(temp, sealed);
       await storage.checkPrivateFile(temp, 'plain');
       if (replace) await rename(temp, file);
       else {
