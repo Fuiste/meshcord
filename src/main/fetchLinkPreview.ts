@@ -5,6 +5,7 @@ import { fetch as undiciFetch } from 'undici';
 import { isLikelyDirectImageUrl } from '../shared/chatDirectImageUrl';
 import { stripConnectHostBrackets } from '../shared/connectHost';
 import { isValidIpv6Literal } from '../shared/ipLiteral';
+import { createPinnedPublicAgent, isGlobalPublicAddress } from '../shared/node/pinnedPublicConnect';
 import {
   baseMimeFromContentType,
   bufferToRasterImageDataUrl,
@@ -12,7 +13,6 @@ import {
   LINK_PREVIEW_IMAGE_MIMES,
   resolveSafeRasterImageMime,
 } from '../shared/safeRasterImageMime';
-import { createPinnedPublicAgent, isGlobalPublicAddress } from './pinnedPublicConnect';
 import { sanitizeLogMessage } from './sanitize-log-message';
 
 export const LINK_PREVIEW_FETCH_TIMEOUT_MS = 10_000;

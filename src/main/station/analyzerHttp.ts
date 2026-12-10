@@ -4,7 +4,10 @@ import { fetch as request } from 'undici';
 
 import { stripConnectHostBrackets } from '../../shared/connectHost';
 import { isValidIpLiteral } from '../../shared/ipLiteral';
-import { createPinnedPublicAgent, isGlobalPublicAddress } from '../pinnedPublicConnect';
+import {
+  createPinnedPublicAgent,
+  isGlobalPublicAddress,
+} from '../../shared/node/pinnedPublicConnect';
 import { StationFailure } from './failure';
 
 const maxBytes = 1024 * 1024;
