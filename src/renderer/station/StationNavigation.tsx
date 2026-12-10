@@ -11,6 +11,7 @@ const marks: Partial<Record<Destination, StationMark>> = {
   rooms: 'rooms',
   boards: 'boards',
   spectrum: 'spectrum',
+  analyzers: 'observations',
 };
 
 const destinations = [
@@ -24,6 +25,7 @@ const destinations = [
   'monitor',
   'incidents',
   'radios',
+  'analyzers',
   'profile',
 ] as const;
 export type Destination = (typeof destinations)[number];
@@ -37,6 +39,11 @@ export interface ToolTarget {
   monitor?: MonitorTab;
 }
 const tools: readonly ToolTarget[] = [
+  {
+    page: 'analyzers',
+    label: 'observation sources',
+    terms: 'analyzer shadow messages corescope channel settings',
+  },
   { page: 'chat', label: 'chat', terms: 'messages channels dms media composer retry' },
   { page: 'network', label: 'network', terms: 'contacts directory nodes', directory: 'contacts' },
   { page: 'map', label: 'map', terms: 'positions coordinates offline' },

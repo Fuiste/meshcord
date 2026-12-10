@@ -19,6 +19,7 @@ import { PendingCommands } from './PendingCommands';
 import { ProfileTransfer } from './ProfileTransfer';
 import { cachedProjection, saveProjection } from './projectionCache';
 import { ReceiverStudy } from './ReceiverStudy';
+import { StationAnalyzerSources } from './StationAnalyzerSources';
 import { StationBoards } from './StationBoards';
 import { StationChat } from './StationChat';
 import { StationDevices } from './StationDevices';
@@ -507,6 +508,14 @@ function StationSession({
             </button>
             <h2>station</h2>
             <button
+              aria-current={page === 'analyzers' ? 'page' : undefined}
+              onClick={() => {
+                setPage('analyzers');
+              }}
+            >
+              <StationIcon name="observations" /> observation sources
+            </button>
+            <button
               onClick={() => {
                 setPage('radios');
               }}
@@ -524,7 +533,16 @@ function StationSession({
             </button>
           </aside>
           <div className="station-tool-view">
-            {page === 'profile' ? (
+            {page === 'analyzers' ? (
+              <StationAnalyzerSources
+                api={api}
+                profile={profile}
+                snapshot={snapshot}
+                preferredRadio={chosen?.radio_id}
+                run={run}
+                disabled={busy || !!connection}
+              />
+            ) : page === 'profile' ? (
               <ProfileTransfer profile={profile} api={api} />
             ) : page === 'rooms' ? (
               <StationRooms
@@ -667,6 +685,13 @@ function StationSession({
             removeChannel={() => {
               manageChannel(chosen.radio_id, chosen);
             }}
+            openAnalyzers={
+              snapshot.capabilities?.includes('analyzer.sources.v1')
+                ? () => {
+                    setPage('analyzers');
+                  }
+                : undefined
+            }
             visible={page === 'chat'}
             stationOffline={!!connection}
             radio={snapshot.radios.find((r) => r.radio_id === chosen.radio_id)?.name}

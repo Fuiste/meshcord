@@ -1,0 +1,93 @@
+.station-analyzers {
+  width: min(100%, 54rem);
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2.5rem);
+}
+.station-analyzers > header,
+.station-source-row > header,
+.station-source-actions,
+.station-analyzers button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.station-analyzers > header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 1rem;
+}
+.station-analyzers h2,
+.station-analyzers h3 {
+  margin: 0;
+}
+.station-analyzers p {
+  color: var(--muted);
+  margin: 0.38rem 0 0;
+  overflow-wrap: anywhere;
+}
+.station-source-list,
+.station-source-form {
+  margin-top: 1.25rem;
+}
+.station-source-row {
+  padding-block: 0.85rem;
+  border-bottom: 1px solid var(--rule);
+}
+.station-source-row header small {
+  color: var(--muted);
+  margin-inline-start: auto;
+}
+.station-source-row [data-state='live'] {
+  color: var(--accent);
+}
+.station-source-row [data-state='offline'] {
+  color: var(--alert);
+}
+.station-source-url {
+  font-family: var(--mono, monospace);
+  font-size: 0.82rem;
+}
+.station-source-actions {
+  margin-top: 0.85rem;
+}
+.station-source-form {
+  max-width: 36rem;
+}
+.station-source-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.station-source-form label,
+.station-source-form legend {
+  font-size: 0.85rem;
+}
+.station-source-form > fieldset > label {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.8rem 0;
+}
+.station-source-form input:not([type='checkbox']),
+.station-source-form select {
+  width: 100%;
+  min-width: 0;
+}
+.station-source-form .station-source-bindings {
+  display: flex;
+  gap: 0.6rem 1.05rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+.station-source-bindings legend {
+  margin-bottom: 0.6rem;
+}
+.station-source-bindings label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+.station-source-bindings input {
+  width: auto;
+}
