@@ -8,6 +8,25 @@ export interface ChatPart extends MessageLinkPart {
   mention?: true;
 }
 
+// Keep raw message text available for packet identity and reaction hashes.
+function displayedParts(body: string): MessageLinkPart[] {
+  return messageLinks(body).map((part) => {
+    if (part.href || !part.text.includes('@[') || !part.text.includes('#')) return part;
+    const text = part.text.replace(/(?<![\p{L}\p{M}\p{N}_@/])@\[[^\]\r\n]*\]/gu, (marker) => {
+      const { targetName, wireReplyKey } = parseMeshcoreBracketPrefix(marker);
+      return wireReplyKey === undefined ? marker : `@[${targetName ?? ''}]`;
+    });
+    return { ...part, text };
+  });
+}
+
+export function messagePreviewText(body: string): string {
+  if (!body.includes('@[') || !body.includes('#')) return body;
+  return displayedParts(body)
+    .map((part) => part.text)
+    .join('');
+}
+
 /** Match a complete wire name, keeping punctuation, neighbouring names and links intact. */
 export function mentionMatcher(name: string | undefined) {
   const local = normalizeMeshcoreChatName(name ?? '');
@@ -48,7 +67,7 @@ export function presentMessage(
 ) {
   const quoted = parseMeshcoreBracketPrefix(row.text);
   const body = quoted.hadBracketPrefix ? quoted.body : row.text;
-  const plain = messageLinks(body);
+  const plain = displayedParts(body);
   const parts: ChatPart[] =
     matcher && row.direction === 'inbound'
       ? plain.flatMap((part) => markMentions(part, matcher))

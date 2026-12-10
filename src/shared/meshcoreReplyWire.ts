@@ -14,24 +14,15 @@ export function sanitizeMeshcoreWireName(name: string): string {
   return UNSAFE_WIRE_NAME.test(normalized) ? '' : normalized;
 }
 
-/** Build a keyed reply prefix, e.g. `@[Name#1780235760]`. */
-export function formatMeshcoreWireReplyPrefix(displayName: string, replyKey: number): string {
-  const clean = sanitizeMeshcoreWireName(displayName);
-  const name = clean.length > 0 ? clean : 'Unknown';
-  const key = Math.trunc(replyKey);
-  if (!Number.isFinite(key) || key <= 0) return `@[${name}]`;
-  return `@[${name}#${key}]`;
-}
-
-/** Keyless tapback prefix: `@[Display Name]` (official companion tapback wire). */
-export function formatMeshcoreWireTapbackPrefix(displayName: string): string {
+/** Companion clients address replies and text tapbacks by display name. */
+export function formatMeshcoreWireMention(displayName: string): string {
   const clean = sanitizeMeshcoreWireName(displayName);
   return `@[${clean.length > 0 ? clean : 'Unknown'}]`;
 }
 
 /** Outbound tapback wire: keyless `@[Display Name] emoji` (official companion shape). */
 export function buildMeshcoreOutboundTapbackWire(displayName: string, glyph: string): string {
-  return `${formatMeshcoreWireTapbackPrefix(displayName)} ${glyph}`;
+  return `${formatMeshcoreWireMention(displayName)} ${glyph}`;
 }
 
 function parseMeshcoreBracketTarget(rawTarget: string): {

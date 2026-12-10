@@ -8,7 +8,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { getByteLength } from '../../shared/mecp/engine';
 import { chatPacketBudget } from '../../shared/mecp/reportDraft';
 import { parseEnvelope } from '../../shared/meshcordMedia/wire';
-import { parseMeshcoreBracketPrefix } from '../../shared/meshcoreReplyWire';
+import {
+  formatMeshcoreWireMention,
+  parseMeshcoreBracketPrefix,
+} from '../../shared/meshcoreReplyWire';
 import { isChannelScope } from '../../shared/stationChannelScope';
 import type {
   StationDesktopApi,
@@ -20,6 +23,7 @@ import { chatterIdentity } from './chatterContour';
 import { presentChatTimeline } from './chatTimeline';
 import { conversationLabel } from './conversationLabel';
 import { ConversationMute } from './ConversationMute';
+import { messagePreviewText } from './messageAttention';
 import { RemoveChannelButton } from './RemoveChannelButton';
 import { StationAvatar } from './StationAvatar';
 import { StationIcon } from './StationIcon';
@@ -27,13 +31,7 @@ import { StationMedia } from './StationMedia';
 import { StationMessageActions, StationMessageArticle } from './StationMessageActions';
 import { StationMessageDetails } from './StationMessageDetails';
 import { StationMessageText } from './StationMessageText';
-import {
-  type ChatRow,
-  isAnalyzerOnly,
-  reactionParents,
-  reactionText,
-  replyPrefix,
-} from './stationMessageWire';
+import { type ChatRow, isAnalyzerOnly, reactionParents, reactionText } from './stationMessageWire';
 import { StationPhoto } from './StationPhoto';
 import { StationReportComposer } from './StationReportComposer';
 import { describeFailure, type RunCommand } from './StationWorkspace';
@@ -244,7 +242,10 @@ export function StationChat({
   }, [history, viewingMatch]);
   const canTransmit = !!radio && conversation.active && writable && !stationOffline;
   const budget = chatPacketBudget(direct, radio);
-  const wireDraft = (reply ? reply + ' ' : '') + draft.trim();
+  // Drafts saved by older clients may include a timestamp inside the reply marker.
+  const replyTarget = parseMeshcoreBracketPrefix(reply).targetName;
+  const wireDraft =
+    (replyTarget ? formatMeshcoreWireMention(replyTarget) + ' ' : '') + draft.trim();
   const bytes = getByteLength(wireDraft);
   const authorOf = useCallback(
     (m: ChatRow) =>
@@ -476,7 +477,7 @@ export function StationChat({
                         author={authorOf(m)}
                         budget={budget}
                         reply={() => {
-                          chooseReply(replyPrefix(m, authorOf(m)));
+                          chooseReply(formatMeshcoreWireMention(authorOf(m)));
                           document.getElementById('station-compose')?.focus();
                         }}
                         react={(glyph) => {
@@ -543,7 +544,7 @@ export function StationChat({
                                 ? 'reacted to ' +
                                   authorOf(parent) +
                                   ' · ' +
-                                  parent.text.slice(0, 64)
+                                  messagePreviewText(parent.text).slice(0, 64)
                                 : 'reaction to an earlier message'}
                             </small>
                             {reaction.emoji}
@@ -670,7 +671,7 @@ export function StationChat({
           {reply && (
             <div className="station-reply-preview">
               <span>
-                replying to {parseMeshcoreBracketPrefix(reply + ' …').targetName || 'message'}
+                replying to {replyTarget || 'message'}
                 {radio && <small className="station-reply-route"> · send via {radio}</small>}
               </span>
               <button

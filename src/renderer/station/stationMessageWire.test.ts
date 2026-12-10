@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { parseMeshcoreOpenReactionWire } from '../../shared/meshcoreOpenReactionWire';
+import { formatMeshcoreWireMention } from '../../shared/meshcoreReplyWire';
 import {
   type ChatRow,
   reactionHash,
   reactionParents,
   reactionText,
-  replyPrefix,
   signalText,
 } from './stationMessageWire';
 
@@ -21,8 +21,11 @@ const row: ChatRow = {
   latest_attempt: null,
 };
 describe('station message actions', () => {
-  it('uses the sender and radio timestamp for replies and interoperable emoji reactions', () => {
-    expect(replyPrefix(row, 'alder')).toBe('@[alder#1800000000]');
+  it('addresses replies by display name, preserving digits in callsigns and tags', () => {
+    expect(formatMeshcoreWireMention('N7ABC  Ridge#42')).toBe('@[N7ABC Ridge#42]');
+    expect(formatMeshcoreWireMention('12345')).toBe('@[12345]');
+  });
+  it('uses the sender and radio timestamp for interoperable emoji reactions', () => {
     const parsed = parseMeshcoreOpenReactionWire(reactionText(row, 'alder', false, '👍'));
     expect(parsed).toEqual({ targetHash: reactionHash(row, 'alder', false), emoji: '👍' });
     expect(reactionHash(row, 'alder', true)).toBe(reactionHash(row, 'renamed contact', true));
@@ -32,7 +35,7 @@ describe('station message actions', () => {
   it('reports only saved reception evidence and respects the entire encoded byte budget', () => {
     expect(signalText(row, 'alder', 150)).toBeNull();
     expect(signalText({ ...row, reception: { hops: 0, snr_db: -4.5 } }, 'alder', 150)).toBe(
-      '@[alder#1800000000] ack: SNR -4.5 dB, 0 hops',
+      '@[alder] ack: SNR -4.5 dB, 0 hops',
     );
     expect(signalText({ ...row, reception: {} }, 'alder', 150)).toContain('received via RF');
     expect(signalText({ ...row, reception: {} }, 'alder', 10)).toBeNull();

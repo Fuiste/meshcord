@@ -6,7 +6,7 @@ import {
 } from '../../shared/meshcoreOpenReactionWire';
 import {
   buildMeshcoreOutboundTapbackWire,
-  formatMeshcoreWireReplyPrefix,
+  formatMeshcoreWireMention,
 } from '../../shared/meshcoreReplyWire';
 import { formatChatSignalReport } from '../../shared/meshcoreSignalReport';
 import type { StationDesktopHistory } from '../../shared/stationDesktop';
@@ -15,10 +15,6 @@ export type ChatRow = StationDesktopHistory['messages'][number];
 
 export function isAnalyzerOnly(row: ChatRow) {
   return row.direction === 'inbound' && row.observation?.local_heard === false;
-}
-
-export function replyPrefix(row: Pick<ChatRow, 'timestamp'>, author: string) {
-  return formatMeshcoreWireReplyPrefix(author, Math.floor(row.timestamp / 1000));
 }
 
 export function reactionHash(row: ChatRow, author: string, direct: boolean) {
@@ -38,7 +34,7 @@ export function reactionText(row: ChatRow, author: string, direct: boolean, glyp
 
 export function signalText(row: ChatRow, author: string, budget: number) {
   if (row.direction !== 'inbound' || !row.reception || isAnalyzerOnly(row)) return null;
-  const prefix = replyPrefix(row, author) + ' ';
+  const prefix = formatMeshcoreWireMention(author) + ' ';
   const report = formatChatSignalReport(
     { snr: row.reception.snr_db, hops: row.reception.hops },
     budget - new TextEncoder().encode(prefix).length,

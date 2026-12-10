@@ -8,6 +8,7 @@ import type {
   StationDesktopSnapshot,
   StationSearchHit,
 } from '../../shared/stationDesktop';
+import { messagePreviewText } from './messageAttention';
 import { radioChoices } from './radioChoices';
 import { StationIcon } from './StationIcon';
 import { describeFailure } from './StationWorkspace';
@@ -222,7 +223,7 @@ export function MessageSearch({
                     {m.observed_at === null && 'sent '}
                     {new Date(m.observed_at ?? m.timestamp).toLocaleString()}
                   </small>
-                  <strong>{m.text}</strong>
+                  <strong>{messagePreviewText(m.text)}</strong>
                 </button>
               ))}
             </div>

@@ -43,6 +43,7 @@ test('a radio receipt promotes an analyzer message in place while replying', asy
   const clock = Math.floor(Date.now() / 1000);
   const sender = 'Tideline';
   const body = 'is the north landing open?';
+  let draftKey: string;
   try {
     const { conversation_id } = store.saveChannel({
       radio_id,
@@ -50,6 +51,7 @@ test('a radio receipt promotes an analyzer message in place while replying', asy
       channel_index: 1,
       fingerprint: createHash('sha256').update(key).digest('hex'),
     });
+    draftKey = 'meshcord.station.draft.default.' + conversation_id;
     store.saveDevice({
       device_id: 'fixture',
       transport: 'tcp',
@@ -119,9 +121,19 @@ test('a radio receipt promotes an analyzer message in place while replying', asy
     });
     app = await launchApp({ stationHome: home });
     const page = app.page;
+    await page.evaluate((key) => {
+      localStorage.setItem(key, 'checking now');
+      localStorage.setItem(key + '.reply', '@[Tideline#1800000000]');
+    }, draftKey);
     await page.getByRole('button', { name: 'open station', exact: true }).click();
     await page.getByRole('button', { name: 'chat', exact: true }).click();
     await page.getByRole('button', { name, exact: true }).click();
+    const draft = page.getByRole('textbox', { name: 'message ' + name });
+    await expect(draft).toHaveValue('checking now');
+    await draft.press('Enter');
+    await expect.poll(() => radio.channelSends[0]?.text).toBe('@[Tideline] checking now');
+    await expect(draft).toHaveValue('');
+    expect(await page.evaluate((key) => localStorage.getItem(key + '.reply'), draftKey)).toBeNull();
     const row = page.locator('article').filter({ hasText: body });
     await expect(row).toHaveCount(1);
     await row.getByRole('button', { name: 'analyzer only · message details' }).click();
@@ -131,20 +143,13 @@ test('a radio receipt promotes an analyzer message in place while replying', asy
     await page.getByRole('button', { name: 'close message details' }).click();
     await row.hover();
     await row.getByRole('button', { name: 'reply to message' }).click();
-    const draft = page.getByRole('textbox', { name: 'message ' + name });
     await draft.fill('the landing is open');
     radio.receiveChannel(1, sender + ': ' + body, clock, { snr: 4, hops: 2 });
     await expect(row).not.toHaveAttribute('data-shadow', 'true');
     await expect(row).toHaveCount(1);
     await expect(draft).toHaveValue('the landing is open');
     await draft.press('Enter');
-    await expect
-      .poll(() =>
-        radio.channelSends
-          .map((post) => post.text)
-          .some((text) => text.includes('the landing is open')),
-      )
-      .toBe(true);
+    await expect.poll(() => radio.channelSends[1]?.text).toBe('@[Tideline] the landing is open');
   } finally {
     try {
       if (app) await closeApp(app);

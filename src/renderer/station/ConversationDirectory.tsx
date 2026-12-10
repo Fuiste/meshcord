@@ -4,6 +4,7 @@ import type { StationDesktopSnapshot } from '../../shared/stationDesktop';
 import { conversationGroup as group } from '../../shared/stationProjection';
 import { conversationLabel } from './conversationLabel';
 import { ConversationMute } from './ConversationMute';
+import { messagePreviewText } from './messageAttention';
 import { radioChoices } from './radioChoices';
 import { RemoveChannelButton } from './RemoveChannelButton';
 import { StationIcon } from './StationIcon';
@@ -191,7 +192,9 @@ export function ConversationDirectory({
                                 <strong>{conversationLabel(row.name, kind === 'channels')}</strong>
                                 <small>
                                   {row.muted ? 'muted · ' : ''}
-                                  {row.preview || choice.get(radio) || radio.slice(0, 12)}
+                                  {row.preview
+                                    ? messagePreviewText(row.preview)
+                                    : choice.get(radio) || radio.slice(0, 12)}
                                 </small>
                               </span>
                               {!row.muted && row.unread_count > 0 && (

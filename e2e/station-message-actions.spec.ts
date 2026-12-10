@@ -117,7 +117,7 @@ test('row actions transmit measured acknowledgements, replies and reactions to t
     await send.click();
     await expect
       .poll(() => radio.channelSends.map((s) => [s.channel, s.text]))
-      .toEqual([[1, '@[Juniper#1800000000] copy']]);
+      .toEqual([[1, '@[Juniper] copy']]);
     await row.hover();
     await row.getByRole('button', { name: 'react to message' }).click();
     await page
@@ -129,7 +129,7 @@ test('row actions transmit measured acknowledgements, replies and reactions to t
     await row.getByRole('button', { name: 'send signal acknowledgement' }).click();
     await expect
       .poll(() => radio.channelSends[2])
-      .toMatchObject({ channel: 1, text: '@[Juniper#1800000000] ack: SNR -4.5 dB, 2 hops' });
+      .toMatchObject({ channel: 1, text: '@[Juniper] ack: SNR -4.5 dB, 2 hops' });
     expect(radio.directSends).toEqual([]);
 
     radio.receiveDirect(51, 'private observation', undefined, 1800000010);
