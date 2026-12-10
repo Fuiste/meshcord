@@ -64,11 +64,16 @@ export async function verifyStationMedia(
     }
     return canvas.toDataURL('image/png').split(',')[1];
   });
-  await panel.locator('input[type=file]').setInputFiles({
+  const [chooser] = await Promise.all([
+    station.waitForEvent('filechooser'),
+    panel.getByRole('button', { name: 'attach photo or voice' }).click(),
+  ]);
+  await chooser.setFiles({
     name: 'fixture.png',
     mimeType: 'image/png',
     buffer: Buffer.from(png, 'base64'),
   });
+  await expect(panel.getByRole('status')).toHaveText('announcement queued');
   await expect
     .poll(() => radio.channelSends.some((s) => parseEnvelope(s.text)?.kind === 'photo'))
     .toBe(true);
