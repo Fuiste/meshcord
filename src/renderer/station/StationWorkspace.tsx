@@ -109,8 +109,8 @@ export function StationWorkspace({ api }: { api: StationDesktopApi }) {
           </div>
           <h1>open your station</h1>
           <p>
-            choose a profile on this computer. the desktop and cli share its chat history and
-            radios.
+            chat over meshcore radio and see which messages nearby repeaters heard. your station
+            keeps the history on this computer and can keep listening after you close the window.
           </p>
           <form
             onSubmit={(e) => {
@@ -126,6 +126,7 @@ export function StationWorkspace({ api }: { api: StationDesktopApi }) {
             <label htmlFor="station-profile">local profile</label>
             <input
               id="station-profile"
+              aria-describedby="station-profile-help"
               value={profile}
               onChange={(e) => {
                 setProfile(e.target.value);
@@ -149,9 +150,9 @@ export function StationWorkspace({ api }: { api: StationDesktopApi }) {
               </button>
             </div>
           </form>
-          <p className="station-caption">
-            the station stays available after this window closes. connect a companion when you’re
-            ready to go on air.
+          <p id="station-profile-help" className="station-caption">
+            for your first radio, keep the default profile and choose open station. the desktop and
+            cli share this profile.
           </p>
           {error && (
             <p role="alert" className="station-error">

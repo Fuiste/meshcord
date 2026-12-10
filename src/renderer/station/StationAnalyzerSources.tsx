@@ -67,7 +67,11 @@ export function StationAnalyzerSources(props: AnalyzerSettingsProps) {
       <header>
         <div>
           <h2>observation sources</h2>
-          <p>show public channel messages heard by other receivers.</p>
+          <p>
+            an optional internet feed fills gaps in public channels. dimmed messages were heard by
+            the analyzer and become ordinary chat messages when your radio hears them too. replies
+            go through your radio.
+          </p>
         </div>
         {supported && !editing && (
           <button

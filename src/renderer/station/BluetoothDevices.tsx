@@ -50,6 +50,10 @@ export function BluetoothDevices({
   return (
     <section className="station-device-form">
       <h2>add a bluetooth companion</h2>
+      <p className="station-caption">
+        power on your bluetooth companion and scan for its name. if it needs pairing, follow the
+        windows prompt, then select the paired radio and add it.
+      </p>
       <button
         disabled={scanning || disabled}
         onClick={() => {

@@ -76,8 +76,9 @@ export function ProfileTransfer({ api, profile }: { api: StationDesktopApi; prof
       <section>
         <h2>import an existing profile</h2>
         <p>
-          close the source meshcord or cascadia app, then choose its profile folder. review the
-          capture before adding anything to this station.
+          to bring in history from mesh client cascadia or meshcord 1.x, close that app and choose
+          the profile folder containing <code>mesh-client.db</code>. preview its messages and
+          contacts before importing.
         </p>
         <button
           disabled={busy}
