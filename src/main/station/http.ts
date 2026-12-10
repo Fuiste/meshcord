@@ -241,7 +241,10 @@ const dispatch = Effect.fn('Station.http')(function* (
     return;
   }
   if (endpoint.response === 'Message') {
-    const id = path.split('/')[3];
+    const id = yield* Effect.try({
+      try: () => decodeURIComponent(path.split('/')[3]),
+      catch: () => bad('invalid message id'),
+    });
     if (url.search || !/^[\w.:-]{1,128}$/u.test(id)) return yield* bad('invalid message id');
     json(res, 200, yield* stationIO(() => station.store.readMessage(id)));
     return;
