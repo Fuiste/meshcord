@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -22,16 +22,9 @@ import { acquireLocalStation } from './localServer';
 import { exportMedia, planMedia, publishFile } from './mediaCli';
 import type { StationConversation } from './storeTypes';
 
-// 32 × 24 AV1 checkerboard with the MediaMesh photo prefix. It spans two radio packets.
-const photo = Buffer.from(
-  'ARIACgkYET92iAhoNCAy5AEWx4eGJUOOOP5VVQAIvONl61b4696800kLhSlG8Y9Ocf4odRCyXm+q' +
-    'dhdMKbMVEjYoDvxzfgUdCM7+AAJlQL+YJYbB2kjPcmFxx/VtbFY6OmPumAf8rLvk0TkjgmApXgyxaLI' +
-    'bnXFvm6grXNCxZB4Ec9aHkjFN1nuHX6QVBUJaQX+UG+qYtv19dUIA9OziONyTctmRMCmfRktXe8PTJdI' +
-    'x9mjQVpKRMEQ+m77E3r/j7uK/2L0I2yvF2i5zixIqkym+KgjHycE5d5OzynKFxq+6xAJddKQoc6j7WzzCN3joQVJeS0w=',
-  'base64',
-);
-
 it('gates and serves media, retries through a deduplicating relay across restart, and opens the photo offline', async () => {
+  // 32 × 24 AV1 photo with the MediaMesh prefix. It spans two radio packets.
+  const photo = await readFile('e2e/fixtures/checkerboard.mediamesh');
   const dir = await mkdtemp(join(tmpdir(), 'meshcord-media-proof-')),
     profile = join(dir, 'profile'),
     worker = join(dir, 'worker.cjs');
@@ -139,7 +132,7 @@ it('gates and serves media, retries through a deduplicating relay across restart
       const before = fixture.mediaSends.length;
       await fetch(commandId);
       expect(fixture.mediaSends).toHaveLength(before + 1);
-      const { channel, bytes } = fixture.mediaSends[before]!;
+      const { channel, bytes } = fixture.mediaSends[before];
       expect(channel).toBe(0);
       const request = parseFetch(bytes);
       expect(request).toMatchObject({ sid });
@@ -163,7 +156,7 @@ it('gates and serves media, retries through a deduplicating relay across restart
         reception: [{ ordinal: 0, profile: 'radio2', snr_db: -11.25 }],
       });
     });
-    const firstRx = (await detail()).reception[0]!;
+    const firstRx = (await detail()).reception[0];
     expect(firstRx.observed_at).toBeGreaterThanOrEqual(sentFirstAt);
     expect(firstRx.observed_at).toBeLessThanOrEqual(Date.now());
     expect(await forwardedIndices('retry-missing')).toEqual([1]); // Second packet lost again.
@@ -191,8 +184,8 @@ it('gates and serves media, retries through a deduplicating relay across restart
     await send({ kind: 'radio.disconnect', radio_id: key, command_id: 'detach' });
     const reception = (await detail()).reception;
     expect(reception).toMatchObject([firstRx, { ordinal: 1, profile: 'radio2', snr_db: -4.5 }]);
-    expect(reception[1]!.observed_at).toBeGreaterThanOrEqual(sentLastAt);
-    expect(reception[1]!.observed_at).toBeLessThanOrEqual(Date.now());
+    expect(reception[1].observed_at).toBeGreaterThanOrEqual(sentLastAt);
+    expect(reception[1].observed_at).toBeLessThanOrEqual(Date.now());
     expect(await stationQuery(profile, content)).toMatchObject({
       body_base64: photo.toString('base64'),
     });
