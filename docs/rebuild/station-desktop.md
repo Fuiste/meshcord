@@ -2,7 +2,7 @@
 
 ## open a profile
 
-choose a local profile name at first launch. **open station** attaches to the running station for that profile or starts it on this computer. an empty profile opens **radios**. **explore offline** opens chat, and **import existing profile** opens the transfer screen. the next launch returns to your last profile. select the station name at the top right to switch profiles.
+if you just unboxed your radio, [prepare it for your local mesh](../install.md#prepare-your-radio). keep the default local profile on first launch, or name one to keep a separate history. **open station** attaches to the running station for that profile or starts it on this computer. an empty profile opens **radios**. **explore offline** opens chat, and **import existing profile** opens the transfer screen. the next launch returns to your last profile. select the station name at the top right to switch profiles.
 
 on windows, drag an empty part of the toolbar to move the window. minimize, maximize, snap and close use the windows caption controls.
 
@@ -38,10 +38,10 @@ on wide windows, the traffic strip beside the station name shows the last minute
 
 ## connect a companion
 
-release the companion in its previous app. open **radios**, register its endpoint, then choose **connect**. the device row shows the full meshcore public key after the handshake.
+if another app has the radio open, disconnect it there first. open **all tools → radios**, add the companion’s connection, then choose **connect** beside the saved device. the radio name, **connected** status and public key identify the radio in use.
 
-- for usb, choose **find serial ports**. match the port, manufacturer and serial number when available.
-- for windows bluetooth, choose **scan for companions**. select the name and address. choose **pair with windows** for a new device, finish the windows prompt, then add the paired companion.
+- for usb, choose **find serial ports**. select the radio’s port, using the manufacturer or serial number when available, then **add usb companion**.
+- for windows bluetooth, choose **scan for companions**. select the name and address. choose **pair companion** for a new device, finish the windows prompt, then **add bluetooth companion**.
 - for tcp, enter the companion’s host and port.
 
 ## bring in existing data
@@ -90,6 +90,8 @@ hover over a message or tab to its actions to reply, react, copy text, or inspec
 in a channel, **scope** selects where the next message may flood. leave the field blank for the companion’s saved default, enter a region such as `#valley`, or select `unscoped`. the desktop remembers your choice for that conversation. the terminal uses `chat send <conversation> --text "check in" --scope "#valley"`. an explicit re-send retains the original message’s scope.
 
 the station serializes the temporary scope, transmission and return to the radio default. if the connection drops during restoration, the next connection repairs the temporary override before accepting work. named regions require companion protocol v8 or newer. explicit unscoped sends require v12 or newer. firmware can still reject a supported command. [companion command implementation](https://github.com/meshcore-dev/MeshCore/blob/main/examples/companion_radio/MyMesh.cpp) · [scope recovery fixture](../../src/main/station/channelScope.integration.test.ts)
+
+if other receivers in your area share channel traffic, connect an optional regional analyzer. dimmed chat rows show messages your radio has yet to hear. [set up an observation source](analyzer-observations.md#connect-a-source)
 
 open **broadcasts** to edit recurring messages or send one saved slot now. [scheduled broadcasts](station-broadcasts.md)
 

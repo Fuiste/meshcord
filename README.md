@@ -1,30 +1,26 @@
 # meshcord
 
-meshcord is a chat-first desktop and command-line client for meshcore radios. the local station owns the radio connection and saves messages while the desktop is closed. open either client with the same profile to see the same conversations, unread counts and send receipts.
+meshcord puts your local meshcore radio network in a desktop chat window. pick a channel, reply to a neighbor, or open a message to see which repeaters your radio heard. switch to the map to find a node or check the latest reading from a repeater you look after.
 
-[try the visual demo](https://fuiste.github.io/meshcord/) · [download the windows x64 installer](https://github.com/Fuiste/meshcord/releases/download/v2.1.0/meshcord-2.1.0-win-x64-setup.exe) · [portable cli](https://github.com/Fuiste/meshcord/releases/download/v2.1.0/meshcord-cli-2.1.0-win-x64.zip) · [release notes and checksums](https://github.com/Fuiste/meshcord/releases/tag/v2.1.0)
+[download for windows x64](https://github.com/Fuiste/meshcord/releases/download/v2.2.0/meshcord-2.2.0-win-x64-setup.exe) · [see the visual demo](https://fuiste.github.io/meshcord/) · [portable cli](https://github.com/Fuiste/meshcord/releases/download/v2.2.0/meshcord-cli-2.2.0-win-x64.zip) · [release notes and checksums](https://github.com/Fuiste/meshcord/releases/tag/v2.2.0)
 
 ![meshcord channel chat with the conversation list, message timeline and composer](docs/rebuild/assets/station-chat.png)
 
-## your first conversation
+## from a new radio to a first message
 
-1. run the installer, then open **meshcord 2** from the windows start menu. the installer includes the station, desktop, cli and runtime.
-2. choose a profile name and select **open station**. a new profile opens **radios**. you can also choose **explore offline** to browse before connecting hardware.
-3. release your meshcore companion in any other app. for usb, select **find serial ports** and match the device. for bluetooth, scan and pair the companion. for tcp, enter the radio’s host and port. register the endpoint, select **connect**, and check the radio name and public key.
-4. open **chat** and select an existing channel, or use **+** beside **channels** to join one. compose a message and select **send**. open its send details for relay observations or direct acknowledgements. retry requests another transmission.
+1. use a radio running **meshcore companion** firmware. the companion is the radio that connects your computer to the mesh. if you bought a bare board, the [setup guide](docs/install.md#prepare-your-radio) covers choosing firmware for your board and connection.
+2. run the windows installer, open **meshcord 2**, leave the profile set to `default`, and choose **open station**.
+3. for a usb companion, plug in a data cable. under **radios**, select **find serial ports**, choose the radio, then **add usb companion → connect**. if another app has it open, disconnect it there first. bluetooth and tcp companions have their own [connection steps](docs/install.md#connect-it-to-windows).
+4. check that the radio uses your local mesh’s tuning. open **chat → public**, send a short hello, and ask a nearby operator to reply. a heard repeat tells you a relay retransmitted your message. a reply tells you someone read it.
 
-**switching from meshcord 1.x or cascadia?** back up the old profile, close the old client, and preview the import before connecting the radio. existing station-preview users can keep their v2 profiles and offline map packs through the upgrade. [migration and backup](docs/rebuild/profile-migration.md) · [installation and upgrades](docs/install.md)
+## what makes it different
 
-## at your station
+your radio carries the conversation over the air. a small program on your pc, the **station**, keeps the radio connected and saves the messages it hears. close the desktop and the station keeps listening while the computer is awake. reopen it or use the cli with the same profile to see the same history and send receipts.
 
-| task                                                            | where to go                                                                                                                                                    |
-| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| message a contact, mute a channel or check a transmission       | [chat and desktop controls](docs/rebuild/station-desktop.md)                                                                                                   |
-| join a room or read a board while offline                       | [rooms](docs/rebuild/station-desktop.md#use-a-room) · [boards](docs/rebuild/station-desktop.md#use-a-board)                                                    |
-| exchange a photo or voice clip with compatible firmware         | [mediamesh and radio2](docs/rebuild/station-media.md)                                                                                                          |
-| pin node readings, trace a repeater or follow receiver activity | [node watchlist and map](docs/rebuild/station-contacts.md) · [repeaters](docs/rebuild/station-repeaters.md) · [receiver instruments](docs/rebuild/spectrum.md) |
-| operate a receiver without a desktop window                     | [cli quick start](docs/rebuild/station-preview.md) · [commands and wire contract](docs/rebuild/clients.md)                                                     |
+- **see what your radio missed.** connect a regional analyzer to see public messages heard by other receivers. they appear dimmed until your radio hears them too. replies always go through your own radio. [observation sources](docs/rebuild/analyzer-observations.md#connect-a-source)
+- **follow the network behind the chat.** open a node from the map, trace a repeater path, or watch its battery and sensor history. add a regional map pack for street detail offline. [nodes and maps](docs/rebuild/station-contacts.md) · [repeaters](docs/rebuild/station-repeaters.md)
+- **keep more than a transcript.** read cached board discussions, or download photos inline on a compatible mediamesh route. interrupted photo downloads can resume. [boards](docs/rebuild/station-desktop.md#use-a-board) · [mediamesh](docs/rebuild/station-media.md)
 
-the map includes an offline world overview. import a raster mbtiles pack for detailed coverage in your region. boards need a compatible host. mediamesh needs a supported radio route; photos and audio on a cleartext route can be heard by other receivers. the desktop download targets windows x64 and connects local clients under one operating-system account. [capabilities and hardware coverage](docs/rebuild/station-coverage.md)
+already using another meshcore app? start with the same companion and its configured channels. if you have a cascadia or meshcord 1.x database, you can also preview an optional history import. [switching apps](docs/install.md#switching-from-another-app)
 
-[operator wiki](docs/rebuild/index.md) · [architecture](ARCHITECTURE.md) · [build and contribute](CONTRIBUTING.md) · [credits](docs/credits.md) · [gpl-3.0-or-later](LICENSE)
+[operator guide](docs/rebuild/index.md) · [cli quick start](docs/rebuild/station-preview.md) · [architecture](ARCHITECTURE.md) · [build and contribute](CONTRIBUTING.md) · [credits](docs/credits.md) · [gpl-3.0-or-later](LICENSE)

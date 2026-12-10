@@ -13,7 +13,7 @@ pnpm exec playwright test --config=playwright.station.config.ts
 node scripts/check-station-package.mjs
 node scripts/package-station-cli.mjs
 node scripts/build-station-desktop.mjs --win --from-unpacked
-node scripts/check-station-installer.mjs "release/station/meshcord-2.1.0-win-x64-setup.exe"
+node scripts/check-station-installer.mjs "release/station/meshcord-2.2.0-win-x64-setup.exe"
 ```
 
 find the installer, unpacked desktop and portable cli under `release/station`. the package checks open a disposable profile, load native bindings and confirm that the bundled cli can query the station after the window closes. the installer check repeats the package test against an extracted installation. the [windows workflow](../../.github/workflows/station-windows.yaml) also tests a per-user installation and generates `SHA256SUMS`.
