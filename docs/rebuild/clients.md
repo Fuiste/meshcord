@@ -73,11 +73,15 @@ the running station serves its [openapi 3.1 description](api/openapi.json) at `G
 
 the durable command id belongs to the station profile. identical resubmission recovers a receipt. reusing an id with different arguments can return a conflict. after an interrupted radio handoff the station preserves uncertainty about delivery. relay observations, direct acknowledgements, board-host saved receipts and complete media files are distinct evidence.
 
+if a reply is lost, reopen the desktop to review the pending action, or run `meshcord operation pending --profile field` for cli actions. checking a receipt sends nothing to the radio. a missing receipt or an unavailable station leaves the outcome uncertain. review the evidence before dismissing the reminder. `meshcord operation dismiss <command-id> --profile field` clears a cli reminder. submitting again with a fresh id starts a new attempt. the client journal stores identifiers only.
+
 chat history returns the newest entries first. keep that order when paging and reverse it for a bottom-up chat view. `timestamp` is the original message time used by meshcore replies and reactions. `observed_at` is the local observation time in milliseconds. it can be null for older records or absent on an older station.
 
 ### replay and backpressure
 
-treat cursors as opaque. resume a watch from the last applied id with `--after`, the `after` query parameter, or the http `Last-Event-ID` header. an expired cursor or one from another station generation returns `resync_required`; fetch a new snapshot and subscribe from its cursor. the cli reports the failure to a script. desktop clients can refresh the affected views.
+treat cursors as opaque. resume a watch from the last applied id with `--after`, the `after` query parameter, or the http `Last-Event-ID` header. an expired cursor or one from another station generation returns `resync_required`; fetch a new snapshot and subscribe from its cursor. the cli reports the failure to a script. the desktop stores the first conversation page and its cursor in one indexeddb record per profile. a warm attach checks the station process identity and replay cursor. changes to known conversations refresh those summaries and the selected chat. a restarted station, an expired cursor, or a change outside the loaded page triggers a fresh snapshot.
+
+each new stream marks changes committed before it attached with `replayed: true`. clients can catch up quietly and notify on later arrivals. when present, `previous_cursor` names the preceding frame visible to this subscription, including filtered checkpoints. a mismatch requires a new snapshot. v2.1 streams omit these optional fields.
 
 the server reads up to 128 committed changes from sqlite at a time. a one-slot wake-up signal tells readers to check the log again. a subscriber blocked on a socket write has a ten-second drain timeout, and subscriptions release their resources when the client leaves. [event transport](../../src/main/station/http.ts) · [bounded replay](../../src/main/station/store.ts)
 
@@ -95,6 +99,6 @@ the server reads up to 128 committed changes from sqlite at a time. a one-slot w
 |    5 | conflict, busy, missing entity or expired cursor   |
 |    6 | submitted command has an unknown outcome           |
 |    7 | incompatible station api or unsupported capability |
-|  130 | interrupted event watch                            |
+|  130 | interrupted before a confirmed response            |
 
 after changing a route or effect schema, run `pnpm exec vitest run src/main/station/openApi.test.ts --update` and inspect the generated json diff. the [live api test](../../src/main/station/openApi.integration.test.ts) checks fixture responses against the published schemas. [release checks](verification.md)

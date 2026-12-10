@@ -2,6 +2,8 @@ import { Schema } from 'effect';
 
 export const StationEvent = Schema.Struct({
   cursor: Schema.NonEmptyString,
+  previous_cursor: Schema.optional(Schema.NonEmptyString),
+  replayed: Schema.optional(Schema.Boolean),
   kind: Schema.Literals([
     'board.updated',
     'contacts.updated',
@@ -11,6 +13,9 @@ export const StationEvent = Schema.Struct({
     'incident.updated',
     'media.updated',
     'message.created',
+    'message.observed',
+    'message.updated',
+    'message.heard',
     'operation.updated',
     'station.updated',
   ]),
@@ -19,7 +24,12 @@ export const StationEvent = Schema.Struct({
   entity_id: Schema.String,
 });
 export type StationEvent = typeof StationEvent.Type;
-export const StationCheckpoint = Schema.Struct({ cursor: Schema.NonEmptyString });
+export const StationCheckpoint = Schema.Struct({
+  cursor: Schema.NonEmptyString,
+  previous_cursor: Schema.optional(Schema.NonEmptyString),
+});
+export type StationChange = StationEvent | ({ kind: 'checkpoint' } & typeof StationCheckpoint.Type);
+export type StationChangePage = readonly StationChange[] | 'resync';
 
 export const ChatOperation = Schema.Struct({
   operation_id: Schema.String,

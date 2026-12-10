@@ -711,11 +711,17 @@ export async function startMeshcoreRadio(selfId = 171) {
     setMediaRoute(value: boolean) {
       routeReady = value;
     },
-    receiveMedia(channel: number | null, bytes: Uint8Array) {
+    receiveMedia(
+      channel: number | null,
+      bytes: Uint8Array,
+      rx?: { profile: 'primary' | 'radio2'; snrDb: number },
+    ) {
+      const marker = rx ? (rx.profile === 'radio2' ? 0xa1 : 0xa0) : 0;
+      const snr = rx ? Math.round(rx.snrDb * 4) : 12;
       const payload = Buffer.concat([
         channel === null
-          ? Buffer.from([0x84, 12, 0xb0, 0])
-          : Buffer.from([27, 12, 0, 0, channel, 255, 0x43, 0x56, bytes.length]),
+          ? Buffer.from([0x84, snr, 0xb0, marker])
+          : Buffer.from([27, snr, marker, 0, channel, 255, 0x43, 0x56, bytes.length]),
         bytes,
       ]);
       const header = Buffer.from([0x3e, payload.length & 255, payload.length >>> 8]);
@@ -860,6 +866,10 @@ export async function startMeshcoreRadio(selfId = 171) {
         });
     },
     getChannel: (index: number) => ({ name: channels[index], secret: secrets.get(index) }),
+    setChannel(index: number, name: string, key: Buffer) {
+      channels[index] = name;
+      secrets.set(index, Buffer.from(key));
+    },
     /** Push an RF packet the radio "heard" (companion push 0x88: SNR x4, RSSI, raw bytes). */
     pushRxLog: (raw: Buffer, snr = 6, rssi = -80) => {
       const signal = Buffer.alloc(2);

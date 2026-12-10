@@ -8,7 +8,7 @@ import type {
   ProfileImportResult,
   ProfilePreview,
 } from '../../shared/stationMigration';
-import type { ArchivePage } from '../../shared/stationProfileDesktop';
+import type { ArchiveIndex } from '../../shared/stationProfileDesktop';
 import { NotificationPreferences } from './NotificationPreferences';
 import { describeFailure } from './StationWorkspace';
 
@@ -24,10 +24,21 @@ const kinds = {
   media_refs: 'media references',
   radio_evidence: 'radio evidence',
   radio_attempts: 'radio attempts',
+  radio_floods: 'radio floods',
+  conflicts: 'conflicts',
   preferences: 'preferences',
 } satisfies Record<string, string>;
 const kindName = (key: string) =>
   Object.hasOwn(kinds, key) ? kinds[key as keyof typeof kinds] : key.replaceAll('_', ' ');
+
+function formatRecord(preview: string) {
+  try {
+    return JSON.stringify(JSON.parse(preview), null, 2);
+  } catch {
+    // catch-no-log-ok the original text remains readable for legacy archive formats.
+    return preview;
+  }
+}
 
 export function ProfileTransfer({ api, profile }: { api: StationDesktopApi; profile: string }) {
   const [preview, setPreview] = useState<ProfilePreview | null>(null),
@@ -37,7 +48,7 @@ export function ProfileTransfer({ api, profile }: { api: StationDesktopApi; prof
     [error, setError] = useState(''),
     [id, setId] = useState('');
   const [kind, setKind] = useState('messages'),
-    [archive, setArchive] = useState<ArchivePage | null>(null);
+    [archive, setArchive] = useState<ArchiveIndex | null>(null);
   const perform = async (task: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
@@ -65,8 +76,9 @@ export function ProfileTransfer({ api, profile }: { api: StationDesktopApi; prof
       <section>
         <h2>import an existing profile</h2>
         <p>
-          close the source meshcord or cascadia app, then choose its profile folder. review the
-          capture before adding anything to this station.
+          to bring in history from mesh client cascadia or meshcord 1.x, close that app and choose
+          the profile folder containing <code>mesh-client.db</code>. preview its messages and
+          contacts before importing.
         </p>
         <button
           disabled={busy}
@@ -197,15 +209,34 @@ export function ProfileTransfer({ api, profile }: { api: StationDesktopApi; prof
         {archive && (
           <div className="profile-archive">
             {archive.rows.length === 0 && <p>no preserved records of this type</p>}
-            {archive.rows.map((row) => (
-              <details key={row.seq}>
-                <summary>
-                  {kindName(row.kind)} · {row.source_key} ·{' '}
-                  {row.radio_id?.slice(0, 12) ?? 'unresolved'}
-                </summary>
-                <pre>{JSON.stringify(row.record, null, 2)}</pre>
-              </details>
-            ))}
+            {archive.rows.map((row) => {
+              const truncated = new TextEncoder().encode(row.preview).byteLength < row.bytes;
+              return (
+                <details key={row.seq}>
+                  <summary>
+                    {kindName(row.kind)} · {row.source_key} ·{' '}
+                    {row.radio_id?.slice(0, 12) ?? 'unresolved'}
+                  </summary>
+                  <pre>{truncated ? row.preview + '…' : formatRecord(row.preview)}</pre>
+                  {truncated && (
+                    <button
+                      disabled={busy}
+                      onClick={() => {
+                        void perform(() =>
+                          api.saveArchiveRecord(
+                            profile,
+                            kind === 'conflicts' ? 'conflicts' : 'records',
+                            row.seq,
+                          ),
+                        );
+                      }}
+                    >
+                      save full record · {row.bytes.toLocaleString()} bytes
+                    </button>
+                  )}
+                </details>
+              );
+            })}
             {archive.next !== null && (
               <button
                 disabled={busy}

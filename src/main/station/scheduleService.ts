@@ -1,4 +1,4 @@
-import { Clock, Effect, Queue } from 'effect';
+import { Clock, Duration, Effect, Queue, Result, Schedule } from 'effect';
 
 import type { BroadcastTarget, ScheduleCommand } from '../../shared/stationSchedules';
 import { StationFailure, stationIO } from './failure';
@@ -9,6 +9,11 @@ import type { StationStoreClient } from './storeWorker';
 
 const gapMs = 10_000;
 const driftMs = 5_000;
+const journalBackoff = Schedule.exponential('1 second').pipe(
+  Schedule.modifyDelay(({ duration }) =>
+    Effect.succeed(Duration.min(duration, Duration.seconds(30))),
+  ),
+);
 type Radios = Effect.Success<ReturnType<typeof makeRadioRegistry>>;
 const skipped = (message: string) => new StationFailure({ code: 'conflict', message });
 
@@ -46,7 +51,7 @@ export const makeScheduledBroadcasts = Effect.fn('Broadcasts.initialize')(functi
     return thread;
   });
 
-  const dispatch = Effect.fn('Broadcasts.dispatch')(function* (
+  const enqueue = Effect.fn('Broadcasts.enqueue')(function* (
     run: ScheduledRun,
     target: BroadcastTarget,
     index: number,
@@ -56,7 +61,7 @@ export const makeScheduledBroadcasts = Effect.fn('Broadcasts.initialize')(functi
     const verify = Effect.flatMap(check(run, target, latest), (current) =>
       current === thread ? Effect.void : Effect.fail(skipped('target identity changed')),
     );
-    const operation = yield* submit(
+    return yield* submit(
       {
         kind: 'chat.send',
         command_id: 'sched-' + run.id + '-' + String(index),
@@ -66,6 +71,27 @@ export const makeScheduledBroadcasts = Effect.fn('Broadcasts.initialize')(functi
       },
       verify,
     );
+  });
+  const dispatch = Effect.fn('Broadcasts.dispatch')(function* (
+    run: ScheduledRun,
+    target: BroadcastTarget,
+    index: number,
+    latest: number,
+  ) {
+    const attempt = yield* Effect.result(enqueue(run, target, index, latest));
+    if (Result.isFailure(attempt)) {
+      const error = attempt.failure;
+      return yield* stationIO(() =>
+        store.scheduleRecord(
+          run.id,
+          index,
+          error.code === 'internal' ? 'failed' : 'skipped',
+          error.message,
+          null,
+        ),
+      );
+    }
+    const operation = attempt.success;
     yield* stationIO(() =>
       store.scheduleRecord(run.id, index, 'queued', null, operation.operation_id),
     );
@@ -93,29 +119,29 @@ export const makeScheduledBroadcasts = Effect.fn('Broadcasts.initialize')(functi
         );
         continue;
       }
-      yield* dispatch(run, target, index, nextStart + driftMs).pipe(
-        Effect.catch((error) =>
-          stationIO(() =>
-            store.scheduleRecord(
-              run.id,
-              index,
-              error.code === 'internal' ? 'failed' : 'skipped',
-              error.message,
-              null,
-            ),
-          ),
-        ),
-      );
+      yield* dispatch(run, target, index, nextStart + driftMs);
       changed();
       nextStart = (yield* Clock.currentTimeMillis) + gapMs;
     }
-    const finished = yield* Clock.currentTimeMillis;
-    yield* stationIO(() => store.scheduleFinish(run.id, finished));
+  });
+  const finalize = Effect.fn('Broadcasts.finalize')(function* (run: ScheduledRun) {
+    const at = yield* Clock.currentTimeMillis;
+    // A lost write response only retries SQLite, never a radio handoff.
+    yield* stationIO(() => store.scheduleFinish(run.id, at)).pipe(
+      Effect.tapError((error) =>
+        Effect.logWarning('broadcast journal finalization delayed', error.code),
+      ),
+      Effect.retry(journalBackoff),
+    );
     signal();
   });
   const launch = (run: ScheduledRun) =>
     execute(run).pipe(
-      Effect.catch((error) => Effect.logError('broadcast journal unavailable', error.code)),
+      Effect.catch((error) =>
+        Effect.logWarning('broadcast interrupted while recording handoff', error.code),
+      ),
+      Effect.andThen(finalize(run)),
+      Effect.interruptible,
       Effect.forkIn(scope),
     );
   const command = Effect.fn('Broadcasts.command')(function* (request: ScheduleCommand) {
@@ -125,7 +151,7 @@ export const makeScheduledBroadcasts = Effect.fn('Broadcasts.initialize')(functi
     if (result.run) yield* launch(result.run);
     signal();
     return result.receipt;
-  });
+  }, Effect.uninterruptible);
 
   let lastWake: number | undefined, lastCheck: number | undefined;
   const tick = Effect.fn('Broadcasts.tick')(function* () {

@@ -38,7 +38,7 @@ export const makeRooms = Effect.fn('Rooms.initialize')(function* (
     pending: ReturnType<typeof take>,
   ) {
     if (cmd.kind === 'room.forget') {
-      yield* stationIO(() => vault.forget(cmd.radio_id, cmd.peer_key));
+      yield* stationIO(() => vault.forget(cmd.radio_id, cmd.peer_key, cmd.expected_version));
       return { joined: !!radios.roomRole(cmd.radio_id, cmd.peer_key), forgotten: true };
     }
     const radio = yield* radios.selected(cmd.radio_id);
@@ -71,7 +71,13 @@ export const makeRooms = Effect.fn('Rooms.initialize')(function* (
               Effect.catch(() => Effect.succeed(false)),
             )
           : undefined;
-      return { joined: true, role, conversation_id: thread.conversation_id, remembered };
+      return {
+        joined: true,
+        role,
+        conversation_id: thread.conversation_id,
+        remembered,
+        ...(pending?.verification && { verification: pending.verification }),
+      };
     }).pipe(
       Effect.ensuring(
         Effect.sync(() => {

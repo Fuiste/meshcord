@@ -12,6 +12,44 @@ import { connectMeshcoreTcp, type MeshcoreTcpSession, openMeshcoreTcp } from './
 import { meshcoreSocketTransport } from './meshcoreTransport';
 
 describe('standalone companion over TCP', () => {
+  it('marks an incomplete drain and retires queued handlers after the deadline', async () => {
+    const radio = await startMeshcoreRadio();
+    let release!: () => void;
+    const gate = new Promise<void>((done) => {
+      release = done;
+    });
+    const onMessage = vi.fn(() => gate);
+    const onReceiveGap = vi.fn();
+    let session: MeshcoreTcpSession | undefined;
+    try {
+      session = await connectMeshcoreTcp(
+        { host: '127.0.0.1', port: radio.port },
+        {
+          onMessage,
+          onReceiveGap,
+          onDisconnect: vi.fn(),
+        },
+      );
+      await session.startReceiving();
+      radio.receiveDirect(51, 'in flight');
+      radio.receiveDirect(51, 'queued');
+      await session.contacts();
+      expect(onMessage).toHaveBeenCalledOnce();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const closed = session.close();
+      await vi.advanceTimersByTimeAsync(5000);
+      await closed;
+      expect(onReceiveGap).toHaveBeenCalledExactlyOnceWith('drain_timeout', 2);
+      release();
+      await new Promise<void>((done) => setImmediate(done));
+      expect(onMessage).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+      release();
+      await session?.close();
+      await radio.close();
+    }
+  });
   it('decodes signed radio measurements, counters, and skips polling while a command owns the lane', async () => {
     const fixture = await startMeshcoreRadio();
     const stats = Buffer.alloc(14);
@@ -51,6 +89,10 @@ describe('standalone companion over TCP', () => {
         uptimeSeconds: 233,
         rxPackets: 911,
       });
+      fixture.setStatsReply(1, Buffer.from([1]));
+      await expect(session.pollRadioStats()).rejects.toMatchObject({ code: 'rejected' });
+      fixture.setStatsReply(1, Buffer.from([15]));
+      await expect(session.pollRadioStats()).resolves.toEqual({ kind: 'unsupported' });
       fixture.setStatsReply(1, Buffer.from([1, 1]));
       await expect(session.pollRadioStats()).resolves.toEqual({ kind: 'unsupported' });
       expect((await session.contacts()).length).toBeGreaterThan(0);

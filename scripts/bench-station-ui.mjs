@@ -19,7 +19,7 @@ import {
   messageCount,
   contactCount,
 } from './station-benchmark-fixture.mjs';
-import { installPaintProbe, untilPaint } from './station-benchmark-paint.mjs';
+import { installPaintProbe, observeFrameScenario, untilPaint } from './station-benchmark-paint.mjs';
 import { runStationSoak } from './station-soak.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url))),
@@ -27,6 +27,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url))),
 const packagePath = resolve(
   process.env.MESHCORD_BENCH_PACKAGE ?? join(root, 'release/station/win-unpacked'),
 );
+const softwareCompositor = process.env.MESHCORD_BENCH_SOFTWARE === '1';
 const sampleCount = Number(process.env.MESHCORD_BENCH_SAMPLES ?? 200);
 const soakMinutes = Number(process.env.MESHCORD_BENCH_SOAK_MINUTES ?? 0);
 const soakCycles = Number(process.env.MESHCORD_BENCH_SOAK_CYCLES ?? 20);
@@ -47,7 +48,11 @@ const prof = join(home, 'stations', 'default'),
   filename = join(prof, 'station.sqlite'),
   pack = join(home, 'package'),
   bin = join(pack, 'resources', 'station');
-const env = { ...process.env, MESHCORD_STATION_HOME: dirname(prof) },
+const env = {
+    ...process.env,
+    MESHCORD_STATION_HOME: dirname(prof),
+    MESHCORD_CLIENT_HOME: join(home, 'client'),
+  },
   node = join(bin, 'node.exe'),
   entry = join(bin, 'meshcord.cjs');
 const cli = async (...args) =>
@@ -193,7 +198,10 @@ try {
   watch.stderr.resume();
   app = await electron.launch({
     executablePath: join(pack, 'meshcord-station.exe'),
-    args: ['--user-data-dir=' + join(home, 'desktop')],
+    args: [
+      '--user-data-dir=' + join(home, 'desktop'),
+      ...(softwareCompositor ? ['--disable-gpu'] : []),
+    ],
     env,
   });
   const page = await app.firstWindow();
@@ -287,6 +295,7 @@ try {
       }
     }
     const samples = [];
+    const presentation = {};
     for (const concurrent of [false, true]) {
       if (concurrent) {
         background = mediaTraffic().catch((e) => {
@@ -296,6 +305,8 @@ try {
         if (mediaError) throw mediaError;
         assert(activeMedia);
       }
+      const suffix = concurrent ? '_with_media' : '';
+      const finishCached = await observeFrameScenario(app, page, metric);
       for (let i = 0; i < count; i++) {
         const name = 'field ' + ((i % 2) + 1);
         const dest = reader
@@ -331,6 +342,7 @@ try {
             ids: !!observed.id,
           });
       }
+      presentation['cached' + suffix] = await finishCached();
       const target = await query('/v1/snapshot?radio=' + radioKey).then((s) =>
         s.conversations.find((c) => c.name === 'field 0'),
       );
@@ -338,6 +350,7 @@ try {
         .locator('.station-row')
         .filter({ has: page.getByText('field 0', { exact: true }) })
         .click();
+      const finishInbound = await observeFrameScenario(app, page, metric);
       for (let i = 0; i < count; i++) {
         const t = ++token,
           text = 'paint-in-' + t + '!',
@@ -351,9 +364,11 @@ try {
             concurrent,
             token: t,
             paint: observed.ns,
+            marker_to_capture: observed.markerToCaptureMs,
             id: observed.id,
           });
       }
+      presentation['inbound' + suffix] = await finishInbound();
     }
     stopMedia = true;
     await background;
@@ -380,8 +395,21 @@ try {
       sample.ingest = elapsed(BigInt(rx.ns), BigInt(done.ns));
       assert(sample.ms >= 0 && sample.ingest >= 0, 'inconsistent commit/presentation clock');
     }
+    const observations = (await readFile(join(home, 'soak-0.ndjson'), 'utf8'))
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
+    const last = observations.at(-1);
     const result = {
+      station_io: {
+        requests: last?.requests,
+        response_bytes: last?.response_bytes,
+        peak_store_queue: last?.queue_peak,
+        sampled_at: last?.at,
+      },
       samples: sampleCount,
+      presentation_conditions: presentation,
       warmup_per_scenario: warm,
       fixture: {
         messages: messageCount,
@@ -394,6 +422,8 @@ try {
       },
       verified_dom_message_ids: samples.every((s) => (s.kind === 'cached' ? s.ids : !!s.id)),
       environment: {
+        compositor: softwareCompositor ? 'software' : 'default',
+        gpu_compositing: await app.evaluate(({ app }) => app.getGPUFeatureStatus().gpu_compositing),
         package_sha256: await sha(join(pack, 'resources', 'app.asar')),
         station_sha256: await sha(entry),
         node: native.stdout,
@@ -417,6 +447,13 @@ try {
       );
       result.timings['commit_to_presented' + suffix] = metric(
         rows.filter((s) => s.kind === 'inbound').map((s) => s.ms),
+      );
+      const inbound = rows.filter((row) => row.kind === 'inbound');
+      result.timings['commit_to_visible_marker' + suffix] = metric(
+        inbound.map((row) => row.ms - row.marker_to_capture),
+      );
+      result.timings['visible_marker_to_capture' + suffix] = metric(
+        inbound.map((row) => row.marker_to_capture),
       );
       result.timings['receive_to_commit' + suffix] = metric(
         rows.filter((s) => s.kind === 'inbound').map((s) => s.ingest),

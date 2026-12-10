@@ -3,9 +3,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { StationCommand } from '../../shared/stationContract';
 import type {
   StationDesktopApi,
+  StationDesktopHistory,
   StationDesktopSnapshot,
   StationSearchHit,
 } from '../../shared/stationDesktop';
+import { projectStationChanges, snapshotAfterPage } from '../../shared/stationProjection';
 import { AppearanceControl } from './AppearanceControl';
 import { ChatChannelDialog } from './ChatChannelDialog';
 import type { ChatChannelTarget } from './chatChannelSlot';
@@ -13,8 +15,11 @@ import { ConversationDirectory } from './ConversationDirectory';
 import { describeFailure } from './describeFailure';
 import { MessageSearch } from './MessageSearch';
 import { notificationChanges, notificationPolicy } from './notificationPolicy';
+import { PendingCommands } from './PendingCommands';
 import { ProfileTransfer } from './ProfileTransfer';
+import { cachedProjection, saveProjection } from './projectionCache';
 import { ReceiverStudy } from './ReceiverStudy';
+import { StationAnalyzerSources } from './StationAnalyzerSources';
 import { StationBoards } from './StationBoards';
 import { StationChat } from './StationChat';
 import { StationDevices } from './StationDevices';
@@ -51,7 +56,11 @@ export function StationWorkspace({ api }: { api: StationDesktopApi }) {
       setWorking(true);
       setError('');
       try {
-        const snapshot = await api.open(name);
+        const cached = await cachedProjection(name);
+        const snapshot =
+          cached?.session_id && (await api.resumeProjection(name, cached.session_id, cached.cursor))
+            ? cached
+            : await api.open(name);
         localStorage.setItem(profileKey, name);
         setSession({ profile: name, snapshot, destination });
       } catch (cause) {
@@ -100,8 +109,8 @@ export function StationWorkspace({ api }: { api: StationDesktopApi }) {
           </div>
           <h1>open your station</h1>
           <p>
-            choose a profile on this computer. the desktop and cli share its chat history and
-            radios.
+            chat over meshcore radio and see which messages nearby repeaters heard. your station
+            keeps the history on this computer and can keep listening after you close the window.
           </p>
           <form
             onSubmit={(e) => {
@@ -117,6 +126,7 @@ export function StationWorkspace({ api }: { api: StationDesktopApi }) {
             <label htmlFor="station-profile">local profile</label>
             <input
               id="station-profile"
+              aria-describedby="station-profile-help"
               value={profile}
               onChange={(e) => {
                 setProfile(e.target.value);
@@ -140,9 +150,9 @@ export function StationWorkspace({ api }: { api: StationDesktopApi }) {
               </button>
             </div>
           </form>
-          <p className="station-caption">
-            the station stays available after this window closes. connect a companion when you’re
-            ready to go on air.
+          <p id="station-profile-help" className="station-caption">
+            for your first radio, keep the default profile and choose open station. the desktop and
+            cli share this profile.
           </p>
           {error && (
             <p role="alert" className="station-error">
@@ -168,7 +178,9 @@ function StationSession({
   switchProfile: () => void;
   destination?: Destination;
 }) {
+  const [recentHistory] = useState(() => new Map<string, StationDesktopHistory>());
   const [snapshot, setSnapshot] = useState(initial);
+  const [chatRevision, setChatRevision] = useState(initial.cursor);
   const [selected, setSelected] = useState<string | null>(
     initial.conversations[0]?.conversation_id ?? null,
   );
@@ -183,7 +195,7 @@ function StationSession({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
-  const intents = useRef(new Map<string, string>());
+  const [receiptEpoch, setReceiptEpoch] = useState(0);
   const [extra, setExtra] = useState<StationDesktopSnapshot['conversations']>([]);
   const [more, setMore] = useState(initial.next);
   const [detail, setDetail] = useState(false);
@@ -200,29 +212,49 @@ function StationSession({
 
   useEffect(() => {
     let mounted = true;
-    let cursor = initial.cursor;
     let reconnect = false;
-    let prior = initial.conversations;
+    let prior = initial;
+    let saveTimer: ReturnType<typeof setTimeout> | undefined;
+    function queueSave() {
+      saveTimer ??= setTimeout(() => {
+        saveTimer = undefined;
+        void saveProjection(profile, prior);
+      }, 1000);
+    }
+    queueSave();
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function observe() {
       while (mounted) {
         try {
-          if (!reconnect) await api.changed(profile, cursor);
+          const changes = await api.changed(profile, prior.cursor);
           if (!mounted) return;
-          const fresh = await api.snapshot(profile);
+          // The visible transcript and the sidebar can read the same commit independently.
+          if (
+            visibleConversation.current &&
+            changes !== 'resync' &&
+            changes.some(
+              (event) =>
+                event.kind !== 'checkpoint' &&
+                event.conversation_id === visibleConversation.current,
+            )
+          )
+            setChatRevision(changes.at(-1)!.cursor);
+          const patch = await projectStationChanges(prior, changes, (id) =>
+            api.conversation(profile, id),
+          ).catch(() => null);
+          const fresh = patch ?? snapshotAfterPage(prior, await api.snapshot(profile), changes);
           if (!mounted) return;
-          cursor = fresh.cursor;
           const policy = notificationPolicy(profile);
           if (!reconnect && policy.enabled) {
-            const changes = notificationChanges(prior, fresh.conversations);
+            const notices = notificationChanges(prior.conversations, fresh.conversations, changes);
             const visible =
               document.hasFocus() &&
               document.querySelector('.station-chat')?.getClientRects().length
                 ? visibleConversation.current
                 : null;
             const tasks = [
-              ...changes.clear.map((id) => api.clearNotifications(profile, id)),
-              ...changes.notify
+              ...notices.clear.map((id) => api.clearNotifications(profile, id)),
+              ...notices.notify
                 .filter((row) => row.conversation_id !== visible)
                 .map((row) =>
                   api.notify(profile, row.conversation_id, row.last_message_id!, policy.contents),
@@ -232,12 +264,16 @@ function StationSession({
               if (mounted) setError(describeFailure(cause));
             });
           }
-          prior = fresh.conversations;
+          if (prior !== fresh) queueSave();
+          prior = fresh;
+          if (!patch) setChatRevision(fresh.cursor);
           if (reconnect) setConnectionEpoch((n) => n + 1);
           reconnect = false;
           setSnapshot(fresh);
-          setExtra([]);
-          setMore(fresh.next);
+          if (!patch) {
+            setExtra([]);
+            setMore(fresh.next);
+          }
           setConnection('');
         } catch (cause) {
           // catch-no-log-ok stale status explains reconnects to the operator
@@ -254,6 +290,10 @@ function StationSession({
     return () => {
       mounted = false;
       clearTimeout(timer);
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        void saveProjection(profile, prior);
+      }
       void api.cancelWatch().catch(() => undefined);
       void api.clearNotifications(profile).catch(() => undefined);
     };
@@ -312,16 +352,13 @@ function StationSession({
     pending.current = true;
     setBusy(true);
     setError('');
-    const key = JSON.stringify(input);
-    const id = intents.current.get(key) ?? crypto.randomUUID();
-    intents.current.set(key, id);
     try {
-      await api.command(profile, { ...input, command_id: id });
-      intents.current.delete(key);
+      await api.command(profile, { ...input, command_id: crypto.randomUUID() });
       return true;
     } catch (cause) {
       // catch-no-log-ok the command alert displays the station error
       setError(describeFailure(cause));
+      setReceiptEpoch((n) => n + 1);
       return false;
     } finally {
       pending.current = false;
@@ -420,6 +457,7 @@ function StationSession({
           </button>
         </div>
       )}
+      <PendingCommands api={api} profile={profile} online={!connection} epoch={receiptEpoch} />
       {page !== 'chat' && (
         <div className="station-tool-workspace">
           <aside className="station-tool-sidebar" aria-label="station shortcuts">
@@ -471,6 +509,14 @@ function StationSession({
             </button>
             <h2>station</h2>
             <button
+              aria-current={page === 'analyzers' ? 'page' : undefined}
+              onClick={() => {
+                setPage('analyzers');
+              }}
+            >
+              <StationIcon name="observations" /> observation sources
+            </button>
+            <button
               onClick={() => {
                 setPage('radios');
               }}
@@ -488,7 +534,16 @@ function StationSession({
             </button>
           </aside>
           <div className="station-tool-view">
-            {page === 'profile' ? (
+            {page === 'analyzers' ? (
+              <StationAnalyzerSources
+                api={api}
+                profile={profile}
+                snapshot={snapshot}
+                preferredRadio={chosen?.radio_id}
+                run={run}
+                disabled={busy || !!connection}
+              />
+            ) : page === 'profile' ? (
               <ProfileTransfer profile={profile} api={api} />
             ) : page === 'rooms' ? (
               <StationRooms
@@ -622,6 +677,7 @@ function StationSession({
         />
         {chosen ? (
           <StationChat
+            recentHistory={recentHistory}
             key={chosen.conversation_id + '|' + (searchHit?.message_id ?? '')}
             searchHit={searchHit}
             api={api}
@@ -630,10 +686,17 @@ function StationSession({
             removeChannel={() => {
               manageChannel(chosen.radio_id, chosen);
             }}
+            openAnalyzers={
+              snapshot.capabilities?.includes('analyzer.sources.v1')
+                ? () => {
+                    setPage('analyzers');
+                  }
+                : undefined
+            }
             visible={page === 'chat'}
             stationOffline={!!connection}
             radio={snapshot.radios.find((r) => r.radio_id === chosen.radio_id)?.name}
-            cursor={snapshot.cursor}
+            cursor={chatRevision}
             disabled={busy || !!connection}
             run={run}
             back={() => {

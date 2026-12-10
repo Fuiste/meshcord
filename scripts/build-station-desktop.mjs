@@ -19,7 +19,7 @@ if (fromUnpacked && !process.argv.includes('--win'))
 if (!fromUnpacked) {
   await import('./build-station.mjs');
   await mkdir(root, { recursive: true });
-  // The unpackaged desktop starts this CLI for profile transfers and station ownership.
+  // The unpackaged desktop launches the station and its isolated profile reader here.
   // The Windows package uses the separate resources/station runtime staged below.
   await cp(join(project, 'dist-electron', 'station'), join(root, 'dist-electron', 'station'), {
     recursive: true,
@@ -83,11 +83,12 @@ if (process.argv.includes('--win') || process.argv.includes('--dir')) {
     ? join(project, 'dist-electron', 'station-windows', 'x64')
     : await stageStationRuntime('x64', project);
   const unpack = process.argv.includes('--dir');
+  const output = resolve(project, 'release', process.env.MESHCORD_PACKAGE_DIRECTORY ?? 'station');
   const config = {
     appId,
     productName,
     directories: {
-      output: resolve(project, 'release', 'station'),
+      output,
       buildResources: join(project, 'resources'),
     },
     electronVersion: require('electron/package.json').version,
@@ -124,6 +125,6 @@ if (process.argv.includes('--win') || process.argv.includes('--dir')) {
     targets: Platform.WINDOWS.createTarget(unpack ? 'dir' : 'nsis', Arch.x64),
     publish: 'never',
     config,
-    ...(fromUnpacked ? { prepackaged: join(project, 'release', 'station', 'win-unpacked') } : {}),
+    ...(fromUnpacked ? { prepackaged: join(output, 'win-unpacked') } : {}),
   });
 }

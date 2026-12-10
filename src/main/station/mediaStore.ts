@@ -1,7 +1,12 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import type { StatementSync } from 'node:sqlite';
 
-import type { MediaArtifact, MediaFetch, MediaPublish } from '../../shared/meshcordMedia/station';
+import type {
+  MediaArtifact,
+  MediaAutoDownload,
+  MediaFetch,
+  MediaPublish,
+} from '../../shared/meshcordMedia/station';
 import {
   acceptsBody,
   type Envelope,
@@ -12,6 +17,8 @@ import {
   parseFetch,
   photoObus,
 } from '../../shared/meshcordMedia/wire';
+import { type MediaRx, partReceptions, recordPartReception } from './mediaPartReception';
+import { makePhotoReception, mediaRows, type Reception, receptionStatus } from './mediaReception';
 import { type ControlEntry, finishCommand, reserveCommand } from './storeControl';
 import { type StationConversation, type StationEvent, StationStoreError } from './storeTypes';
 
@@ -28,7 +35,7 @@ interface Dependencies {
   ) => void;
 }
 type MediaCommand = MediaFetch | MediaPublish;
-interface Row {
+interface Row extends Reception {
   artifact_id: string;
   radio_id: string;
   conversation_id: string;
@@ -44,7 +51,7 @@ interface Row {
   ambiguous: number;
   announcement_command: string | null;
 }
-function view(row: Row): MediaArtifact {
+function view(row: Row, at: number): MediaArtifact {
   const e = JSON.parse(row.envelope) as Envelope;
   return {
     artifact_id: row.artifact_id,
@@ -60,13 +67,13 @@ function view(row: Row): MediaArtifact {
     received: row.progress,
     created_at: row.created_at,
     serve_until: row.serve_until,
+    last_activity_at:
+      row.last_part_at === null ? row.attempt_at : Math.max(row.last_part_at, row.attempt_at ?? 0),
     status: row.ambiguous
       ? 'ambiguous'
       : row.progress === e.packets
         ? 'available'
-        : row.requested
-          ? 'fetching'
-          : 'announced',
+        : receptionStatus(row, at),
     allow_cleartext: Boolean(row.allow_cleartext),
   };
 }
@@ -110,8 +117,11 @@ function prepare(command: MediaPublish, sid: number) {
 }
 
 export function makeMediaStore({ sql, transaction, channel, now, change }: Dependencies) {
+  const reception = makePhotoReception(sql, channel, now, (radio, conversation) => {
+    change('conversation.updated', radio, conversation, conversation);
+  });
   function row(id: string): Row {
-    const value = sql('SELECT * FROM media_artifact WHERE artifact_id=?').get(id);
+    const value = sql(mediaRows + ' WHERE m.artifact_id=?').get(id);
     if (!value) throw new StationStoreError('not_found', 'Unknown MediaMesh attachment');
     return value as unknown as Row;
   }
@@ -132,7 +142,7 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
         'Direct MediaMesh packets are unencrypted; explicit consent is required',
       );
   }
-  function reserveMedia(command: MediaCommand) {
+  function reserveMedia(command: MediaCommand, automatic = false) {
     return transaction(() => {
       const fields =
         command.kind === 'media.publish'
@@ -160,21 +170,34 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
           const artifact = row(command.artifact_id);
           const c = channel(artifact.conversation_id);
           targetScope(c, command);
+          if (automatic && reception.nextAutoId(c.radio_id) !== artifact.artifact_id)
+            throw new StationStoreError(
+              'conflict',
+              'Photo is no longer eligible for auto-download',
+            );
           if (artifact.ambiguous || artifact.origin !== 'remote')
             throw new StationStoreError(
               'conflict',
               'Only an unambiguous remote offer can be fetched',
             );
+          const present = new Set(parts(artifact.artifact_id).map((p) => p.ordinal));
+          const missing = Array.from({ length: view(artifact, now()).packets }, (_, i) => i).filter(
+            (i) => !present.has(i),
+          );
+          const fetchAttempt = missing.length
+            ? reception.startAttempt(artifact.artifact_id, command.command_id, automatic)
+            : undefined;
           sql('UPDATE media_artifact SET requested=1,allow_cleartext=? WHERE artifact_id=?').run(
             Number(command.allow_cleartext),
             artifact.artifact_id,
           );
           changed(artifact);
-          const present = new Set(parts(artifact.artifact_id).map((p) => p.ordinal));
-          const missing = Array.from({ length: view(artifact).packets }, (_, i) => i).filter(
-            (i) => !present.has(i),
-          );
-          return { artifact: view(row(artifact.artifact_id)), conversation: c, missing };
+          return {
+            artifact: view(row(artifact.artifact_id), now()),
+            conversation: c,
+            missing,
+            fetchAttempt,
+          };
         }
         const c = channel(command.conversation_id);
         targetScope(c, command);
@@ -202,7 +225,7 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
         const artifact = row(id);
         changed(artifact);
         return {
-          artifact: view(artifact),
+          artifact: view(artifact, now()),
           conversation: c,
           announcement: envelopeText(encoded.envelope),
         };
@@ -218,7 +241,13 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
       }
     });
   }
-  function announceMedia(c: StationConversation, sender: string, text: string, at: number) {
+  function announceMedia(
+    c: StationConversation,
+    sender: string,
+    text: string,
+    at: number,
+    observedAt?: number | null,
+  ) {
     const e = parseEnvelope(text);
     if (!e) return;
     const previous = sql(
@@ -238,6 +267,8 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
     sql(
       "INSERT INTO media_artifact(artifact_id,radio_id,conversation_id,sid,origin,sender,envelope,created_at) VALUES(?,?,?,?,'remote',?,?,?)",
     ).run(id, c.radio_id, c.conversation_id, e.sid, sender, JSON.stringify(e), at);
+    if (observedAt != null && e.kind === 'photo' && c.kind === 'channel' && c.active)
+      reception.observePhoto(id, c.conversation_id, observedAt, at);
     changed(row(id));
   }
   function mediaFrame(
@@ -245,20 +276,18 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
     conversationId: string | null,
     bytes: Uint8Array,
     authenticatedPrefix?: string,
+    rx?: MediaRx,
   ) {
     const data = parseData(bytes),
       fetch = parseFetch(bytes);
     const sid = data?.sid ?? fetch?.sid;
     if (sid === undefined) return;
     return transaction(() => {
-      const hits = sql(`SELECT m.* FROM media_artifact m JOIN conversation c USING(conversation_id)
-        WHERE m.radio_id=? AND m.sid=? AND c.active=1 AND ((? IS NOT NULL AND m.conversation_id=? AND c.kind='channel') OR (? IS NULL AND c.kind='direct')) LIMIT 2`).all(
-        radioId,
-        sid,
-        conversationId,
-        conversationId,
-        conversationId,
-      ) as unknown as Row[];
+      const hits = sql(
+        mediaRows +
+          ` JOIN conversation c USING(conversation_id)
+        WHERE m.radio_id=? AND m.sid=? AND c.active=1 AND ((? IS NOT NULL AND m.conversation_id=? AND c.kind='channel') OR (? IS NULL AND c.kind='direct')) LIMIT 2`,
+      ).all(radioId, sid, conversationId, conversationId, conversationId) as unknown as Row[];
       if (hits.length !== 1 || hits[0].ambiguous) return;
       const item = hits[0],
         c = channel(item.conversation_id),
@@ -293,7 +322,7 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
         )
           return;
         return {
-          artifact: view(item),
+          artifact: view(item, now()),
           conversation: c,
           indices: fetch.indices,
           saltOk: fetch.saltOk,
@@ -302,7 +331,7 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
       if (
         !data ||
         item.origin !== 'remote' ||
-        !item.requested ||
+        (!item.requested && (c.kind !== 'channel' || e.kind !== 'photo')) ||
         !acceptsBody(e, data.index, data.body)
       )
         return;
@@ -317,7 +346,14 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
         }
         return;
       }
+      if (!item.requested && item.progress === 0) {
+        const evicted = reception.makeRoom();
+        if (evicted === false) return;
+        if (evicted !== null) changed(row(evicted));
+      }
       sql('INSERT INTO media_part VALUES(?,?,?)').run(item.artifact_id, data.index, data.body);
+      if (rx) recordPartReception(sql, item.artifact_id, data.index, rx);
+      reception.receivedPart(item.artifact_id);
       sql('UPDATE media_artifact SET progress=progress+1 WHERE artifact_id=?').run(
         item.artifact_id,
       );
@@ -339,10 +375,11 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
     )
       throw new StationStoreError('invalid_input', 'Invalid media cursor');
     const rows = sql(
-      'SELECT * FROM media_artifact WHERE conversation_id IN ' +
+      mediaRows +
+        ' WHERE conversation_id IN ' +
         members +
         (sid === undefined ? '' : ' AND sid=?') +
-        ' AND (created_at,artifact_id)<(?,?) ORDER BY created_at DESC,artifact_id DESC LIMIT 51',
+        ' AND (created_at,m.artifact_id)<(?,?) ORDER BY created_at DESC,m.artifact_id DESC LIMIT 51',
     ).all(
       conversation,
       conversation,
@@ -351,7 +388,8 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
       after ?? '~',
     ) as unknown as Row[];
     return {
-      artifacts: rows.slice(0, 50).map(view),
+      auto_download: reception.mediaPhotoPolicy(conversation).auto_download,
+      artifacts: rows.slice(0, 50).map((item) => view(item, now())),
       next: rows.length > 50 ? rows[49].artifact_id : null,
     };
   }
@@ -360,11 +398,31 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
     announceMedia,
     reserveMedia,
     mediaList,
-    finishMedia: (id: string, entry: ControlEntry) =>
-      transaction(() => finishCommand(sql, id, entry)),
-    mediaGet: (id: string) => view(row(id)),
+    mediaForMessages: (pairs: readonly { conversation_id: string; sid: number }[]) => {
+      if (!pairs.length) return [];
+      const rows = sql(
+        mediaRows +
+          ` WHERE (m.conversation_id,m.sid) IN (SELECT
+        json_extract(value,'$.conversation_id'),json_extract(value,'$.sid') FROM json_each(?))`,
+      ).all(JSON.stringify(pairs)) as unknown as Row[];
+      return rows.map((item) => view(item, now()));
+    },
+    mediaPhotoPolicy: reception.mediaPhotoPolicy,
+    setMediaAutoDownload: (command: MediaAutoDownload) =>
+      transaction(() => reception.setPolicy(command)),
+    nextAutoPhoto: (radioId: string) => {
+      const id = reception.nextAutoId(radioId);
+      return id ? view(row(id), now()) : null;
+    },
+    finishMedia: (id: string, entry: ControlEntry, artifactId?: string) =>
+      transaction(() => {
+        if (artifactId && reception.finishAttempt(artifactId, id, entry.state === 'complete'))
+          changed(row(artifactId));
+        return finishCommand(sql, id, entry);
+      }),
+    mediaGet: (id: string) => ({ ...view(row(id), now()), reception: partReceptions(sql, id) }),
     mediaContent: (id: string) => {
-      const artifact = view(row(id));
+      const artifact = view(row(id), now());
       if (artifact.origin !== 'self' && artifact.status !== 'available')
         throw new StationStoreError('conflict', 'Attachment is incomplete or ambiguous');
       return {

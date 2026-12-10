@@ -1,11 +1,17 @@
 import { once } from 'node:events';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 
-import { Effect, ManagedRuntime, Option, PubSub, Schema } from 'effect';
+import { Effect, Layer, ManagedRuntime, Option, PubSub, Schema } from 'effect';
 
-import { decodeStationCommand, type StationFailureCode } from '../../shared/stationContract';
+import {
+  CommandId,
+  decodeStationCommand,
+  type StationFailureCode,
+} from '../../shared/stationContract';
+import { repeaterReceiptEndpoint } from '../../shared/stationNodeEndpoints';
 import { RoomCredential } from '../../shared/stationRooms';
 import { WifiRevealRequest } from '../../shared/stationWifi';
+import { archiveQuery } from './archiveApi';
 import { boardQuery } from './boardApi';
 import { commandHttpStatus } from './commandReplies';
 import { contactQuery } from './contactHttp';
@@ -14,11 +20,13 @@ import { incidentQuery } from './incidentApi';
 import { instrumentQuery } from './instrumentApi';
 import { mediaQuery } from './mediaApi';
 import { monitorQuery } from './monitorApi';
+import { nativeRadioLayer } from './nativeRadioLayer';
 import { nodeQuery } from './nodeApi';
 import { stationOpenApi } from './openApi';
+import { profileWorker } from './profileTransferFiles';
+import { profileTransfers } from './profileTransferHttp';
 import { lookupRoute } from './routeCatalog';
 import { Station } from './service';
-import type { StationEvent } from './storeTypes';
 
 const statuses: Record<StationFailureCode, number> = {
   invalid_input: 400,
@@ -121,6 +129,9 @@ const events = Effect.fn('Station.events')(function* (
   let cursor =
     after ?? header ?? (yield* stationIO(() => station.store.snapshot({ limit: 1 }))).cursor;
   let page = yield* stationIO(() => station.store.events(cursor, { limit: 128 }));
+  const replayThrough = page.replay_through;
+  let replaying = cursor !== replayThrough;
+  let sent = cursor;
   res.writeHead(200, {
     'content-type': 'text/event-stream',
     'cache-control': 'no-store',
@@ -129,18 +140,31 @@ const events = Effect.fn('Station.events')(function* (
   res.flushHeaders();
   while (true) {
     if (page.events.length) {
-      const batch = page.events.filter((e: StationEvent) => !radio_id || e.radio_id === radio_id);
-      for (const event of batch)
-        yield* writeStream(
-          res,
-          'id: ' + event.cursor + '\nevent: change\ndata: ' + JSON.stringify(event) + '\n\n',
-        );
+      const frames: string[] = [];
+      let filtered = false;
+      for (const event of page.events) {
+        if (!radio_id || event.radio_id === radio_id) {
+          const record = { ...event, previous_cursor: sent, replayed: replaying };
+          frames.push(
+            'id: ' + event.cursor + '\nevent: change\ndata: ' + JSON.stringify(record) + '\n\n',
+          );
+          sent = event.cursor;
+        } else filtered = true;
+        if (event.cursor === replayThrough) replaying = false;
+      }
       cursor = page.cursor;
-      if (batch.length !== page.events.length)
-        yield* writeStream(
-          res,
-          'id: ' + cursor + '\nevent: checkpoint\ndata: ' + JSON.stringify({ cursor }) + '\n\n',
+      if (filtered) {
+        frames.push(
+          'id: ' +
+            cursor +
+            '\nevent: checkpoint\ndata: ' +
+            JSON.stringify({ cursor, previous_cursor: sent }) +
+            '\n\n',
         );
+        sent = cursor;
+      }
+      // One bounded write keeps changes from the same commit together for fast subscribers.
+      yield* writeStream(res, frames.join(''));
     } else {
       const ping = yield* PubSub.take(sub).pipe(Effect.timeoutOption('15 seconds'));
       if (Option.isNone(ping)) yield* writeStream(res, ': keepalive\n\n');
@@ -149,7 +173,11 @@ const events = Effect.fn('Station.events')(function* (
   }
 }, Effect.scoped);
 
-const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res: ServerResponse) {
+const dispatch = Effect.fn('Station.http')(function* (
+  req: IncomingMessage,
+  res: ServerResponse,
+  transfer: ReturnType<typeof profileTransfers>,
+) {
   const url = yield* Effect.try({
     try: () => new URL(req.url ?? '/', 'http://localhost'),
     catch: () => bad('invalid url'),
@@ -159,6 +187,10 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
   const endpoint = lookupRoute(req.method, path);
   if (!endpoint)
     return yield* new StationFailure({ code: 'not_found', message: 'unknown station route' });
+  if (endpoint.binary) {
+    yield* stationIO((signal) => transfer(req, res, url, signal));
+    return;
+  }
   if (endpoint.response === 'OpenApi') {
     if (url.search) return yield* bad('openapi takes no parameters');
     json(res, 200, stationOpenApi());
@@ -203,6 +235,36 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
   }
   if (req.method !== 'GET')
     return yield* new StationFailure({ code: 'not_found', message: 'unknown station route' });
+  if (endpoint.response === 'AnalyzerSources') {
+    if (url.search) return yield* bad('analyzer sources take no query parameters');
+    json(res, 200, yield* stationIO(() => station.store.analyzerSources()));
+    return;
+  }
+  if (endpoint.response === 'Message') {
+    const id = yield* Effect.try({
+      try: () => decodeURIComponent(path.split('/')[3]),
+      catch: () => bad('invalid message id'),
+    });
+    if (url.search || !/^[\w.:-]{1,128}$/u.test(id)) return yield* bad('invalid message id');
+    json(res, 200, yield* stationIO(() => station.store.readMessage(id)));
+    return;
+  }
+  if (endpoint.response === 'AnalyzerPreview') {
+    const address = url.searchParams.get('url');
+    if (!address || address.length > 2048 || [...url.searchParams].length !== 1)
+      return yield* bad('one analyzer url is required');
+    json(res, 200, yield* station.previewAnalyzer(address));
+    return;
+  }
+  if (endpoint.response === 'CommandReceipt') {
+    const id = yield* Effect.try({
+      try: () => decodeURIComponent(path.split('/')[3]),
+      catch: () => bad('invalid command id'),
+    });
+    if (url.search || !Schema.is(CommandId)(id)) return yield* bad('invalid command id');
+    json(res, 200, yield* stationIO(() => station.store.commandReceipt(id)));
+    return;
+  }
   if (path === '/v1/profile/archive') {
     const params = yield* Effect.try({
       try: () => query(url, ['kind', 'after', 'limit']),
@@ -223,6 +285,10 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     return;
   }
   if (path === '/v1/events') return yield* events(req, res, url);
+  if (endpoint.response === 'ArchiveIndex' || endpoint.response === 'ArchiveChunk') {
+    json(res, 200, yield* archiveQuery(url));
+    return;
+  }
   if (path.startsWith('/v1/nodes/')) {
     json(res, 200, yield* nodeQuery(url));
     return;
@@ -270,9 +336,13 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     );
     return;
   }
-  if (path === '/v1/bluetooth') {
+  if (path === '/v1/bluetooth' || path === '/v1/bluetooth/discovery') {
     if (url.searchParams.size) return yield* bad('scan takes no parameters');
-    json(res, 200, yield* station.bluetooth());
+    json(
+      res,
+      200,
+      path === '/v1/bluetooth' ? yield* station.bluetooth() : yield* station.bluetoothDiscovery(),
+    );
     return;
   }
   if (path === '/v1/diagnostics' || path.startsWith('/v1/monitor/')) {
@@ -310,9 +380,12 @@ const dispatch = Effect.fn('Station.http')(function* (req: IncomingMessage, res:
     });
     return;
   }
-  const repeaterOperation = /^\/v1\/repeaters\/operations\/([-\w.:]{1,128})$/.exec(path);
-  if (repeaterOperation && !url.searchParams.size) {
-    json(res, 200, yield* stationIO(() => station.store.repeaterOperation(repeaterOperation[1])));
+  if (endpoint === repeaterReceiptEndpoint) {
+    const { id } = yield* Effect.try({
+      try: () => repeaterReceiptEndpoint.parse(url),
+      catch: () => bad('invalid repeater receipt'),
+    });
+    json(res, 200, yield* stationIO(() => station.store.repeaterOperation(id)));
     return;
   }
   const roomOp = /^\/v1\/rooms\/operations\/([\w.:-]{1,128})$/.exec(path);
@@ -452,13 +525,16 @@ export async function openStationApplication(
   workerPath: string,
   requestShutdown?: () => void,
 ) {
-  const runtime = ManagedRuntime.make(Station.layer(profileDirectory, workerPath));
+  const runtime = ManagedRuntime.make(
+    Station.layer(profileDirectory, workerPath).pipe(Layer.provide(nativeRadioLayer)),
+  );
   try {
     await runtime.runPromise(Station);
   } catch (cause) {
     await runtime.dispose();
     throw cause;
   }
+  const transfer = profileTransfers(profileDirectory, profileWorker(process.execPath, workerPath));
   const handler: RequestListener = (req, res) => {
     const abort = new AbortController();
     const cancel = () => {
@@ -486,7 +562,7 @@ export async function openStationApplication(
                 more_outstanding: outstanding.length > 200,
               });
             })
-          : dispatch(req, res)
+          : dispatch(req, res, transfer)
         ).pipe(
           Effect.catch((error) =>
             Effect.sync(() => {

@@ -6,7 +6,8 @@ import { Schema } from 'effect';
 import { app } from 'electron';
 
 import { MediaContent, MediaPage, MediaRoute } from '../../shared/meshcordMedia/station';
-import { BluetoothScan } from '../../shared/stationBluetooth';
+import { AnalyzerPreview, AnalyzerSources } from '../../shared/stationAnalyzer';
+import { BluetoothDiscovery, BluetoothScan } from '../../shared/stationBluetooth';
 import { StationContactPage, StationContactQuery } from '../../shared/stationContacts';
 import { decodeStationCommand } from '../../shared/stationContract';
 import {
@@ -27,7 +28,9 @@ import {
   type WindowSpan,
 } from '../../shared/stationInstruments';
 import { RadioSettings } from '../../shared/stationSettings';
-import { stationQuery, StationRemoteError, stationWatch } from './clientApi';
+import { stationQuery, StationRemoteError } from './clientApi';
+import { stationCommands } from './clientCommands';
+import { createClientSubscription } from './clientSubscription';
 import { desktopBoards } from './desktopBoards';
 import { desktopDirectory } from './desktopDirectory';
 import { desktopIncidents } from './desktopIncidents';
@@ -94,7 +97,7 @@ export function createDesktopClient(
   launch: (profile: string) => Promise<void>,
   profilePath: (profile: string) => string = stationDirectory,
 ) {
-  let watching: AbortController | undefined;
+  const subscription = createClientSubscription();
   let opening: Promise<unknown> | undefined;
   const getSnapshot = async (profile: string, after?: string) => {
     const path = '/v1/snapshot?limit=100' + (after ? '&after=' + token(after) : '');
@@ -120,11 +123,23 @@ export function createDesktopClient(
       'Station did not start. Run meshcord serve --profile ' + profile + ' to inspect startup.',
     );
   };
-  const cancelWatch = () => {
-    watching?.abort();
-    watching = undefined;
-  };
   return {
+    async resumeProjection(profile: string, session: string, cursor: string) {
+      token(cursor);
+      if (typeof session !== 'string' || session.length > 64)
+        throw new Error('invalid station session');
+      const directory = profilePath(profile);
+      try {
+        const current = snapshotDecoder(await stationQuery(directory, '/v1/snapshot?limit=1'));
+        if (current.session_id !== session) return false;
+        return (
+          current.cursor === cursor || (await subscription.next(directory, cursor)) !== 'resync'
+        );
+      } catch (cause) {
+        if (offline(cause)) return false;
+        throw cause;
+      }
+    },
     open(profile: string) {
       if (opening) throw new Error('Station startup already in progress');
       const result = attach(profile).finally(() => {
@@ -212,6 +227,14 @@ export function createDesktopClient(
       }
     },
     async bluetooth(profile: string) {
+      try {
+        return Schema.decodeUnknownSync(BluetoothDiscovery)(
+          await stationQuery(profilePath(profile), '/v1/bluetooth/discovery'),
+        );
+      } catch (cause) {
+        // Older v1 stations expose only the Windows address-based discovery route.
+        if (!(cause instanceof StationRemoteError && cause.code === 'not_found')) throw cause;
+      }
       return Schema.decodeUnknownSync(BluetoothScan)(
         await stationQuery(profilePath(profile), '/v1/bluetooth'),
       );
@@ -271,6 +294,26 @@ export function createDesktopClient(
         await stationQuery(profilePath(profile), '/v1/media/' + token(id) + '/content'),
       );
     },
+    async analyzerSources(profile: string) {
+      return Schema.decodeUnknownSync(AnalyzerSources)(
+        await stationQuery(profilePath(profile), '/v1/analyzers'),
+      );
+    },
+    async analyzerPreview(profile: string, url: string) {
+      if (typeof url !== 'string' || url.length === 0 || url.length > 2048)
+        throw new Error('invalid analyzer url');
+      return Schema.decodeUnknownSync(AnalyzerPreview)(
+        await stationQuery(
+          profilePath(profile),
+          '/v1/analyzers/preview?' + new URLSearchParams({ url }).toString(),
+        ),
+      );
+    },
+    async message(profile: string, id: string) {
+      return Schema.decodeUnknownSync(StationDesktopHistory.fields.messages.value)(
+        await stationQuery(profilePath(profile), '/v1/messages/' + token(id)),
+      );
+    },
     async mediaRoute(profile: string, radio: string) {
       return Schema.decodeUnknownSync(MediaRoute)(
         await stationQuery(profilePath(profile), '/v1/media/route?radio=' + token(radio)),
@@ -301,29 +344,16 @@ export function createDesktopClient(
       if (!command) throw new Error('invalid station command');
       if (command.kind === 'profile.apply')
         throw new Error('use the profile transfer panel for imports');
-      await stationQuery(profilePath(profile), '/v1/commands', {
-        method: 'POST',
-        body: JSON.stringify(command),
-      });
+      await stationCommands(profilePath(profile), 'desktop').send(command);
     },
-    cancelWatch,
-    async changed(profile: string, cursor: string) {
+    pendingCommands: (profile: string) =>
+      stationCommands(profilePath(profile), 'desktop').recover(),
+    dismissCommand: (profile: string, id: string) =>
+      stationCommands(profilePath(profile), 'desktop').dismiss(id),
+    cancelWatch: subscription.cancel,
+    changed(profile: string, cursor: string) {
       token(cursor);
-      cancelWatch();
-      const controller = new AbortController();
-      watching = controller;
-      try {
-        for await (const change of stationWatch(profilePath(profile), cursor, controller.signal)) {
-          if (change.kind !== 'checkpoint' || change.cursor !== cursor) return;
-        }
-        if (!controller.signal.aborted) throw new Error('Station event stream disconnected');
-      } catch (cause) {
-        if (cause instanceof StationRemoteError && cause.code === 'resync_required') return;
-        if (!controller.signal.aborted) throw cause;
-      } finally {
-        controller.abort();
-        if (watching === controller) watching = undefined;
-      }
+      return subscription.next(profilePath(profile), cursor);
     },
   };
 }

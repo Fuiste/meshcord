@@ -2,26 +2,24 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { Effect, Exit, Scope, Semaphore } from 'effect';
 
+import { storedBluetoothEndpoint } from './bluetoothLocator';
+import { resolveBluetoothHandle, StationBluetooth } from './bluetoothProvider';
+import { channelFrameId } from './channelFrameId';
 import { scopeRecovery } from './channelScope';
 import { asFailure, StationFailure, stationIO } from './failure';
 import { startInstrument } from './instrumentCollector';
 import { authenticatedMediaFetch, makeMediaReceiver } from './mediaService';
-import { openMeshcoreBluetooth } from './meshcoreBluetooth';
-import { openMeshcoreSerial } from './meshcoreSerial';
-import type { MeshcoreHandlers } from './meshcoreSession';
-import {
-  type MeshcoreStationMessage,
-  type MeshcoreTcpSession,
-  openMeshcoreTcp,
-} from './meshcoreTcp';
+import type { MeshcoreHandlers, MeshcoreSession } from './meshcoreSession';
+import { type MeshcoreStationMessage, openMeshcoreTcp } from './meshcoreTcp';
 import { companionReception } from './messageReception';
 import { radioClaims } from './radioClaims';
+import { StationSerial } from './serialProvider';
 import type { StationConversation, StationDevice } from './storeTypes';
 import type { StationStoreClient } from './storeWorker';
 
 export interface ConnectedRadio {
   readonly media: ReturnType<typeof makeMediaReceiver>;
-  readonly session: MeshcoreTcpSession;
+  readonly session: MeshcoreSession;
   readonly device: StationDevice;
   readonly scope: Scope.Closeable;
   readonly epoch: string;
@@ -31,6 +29,7 @@ export interface ConnectedRadio {
   readonly instrument: Effect.Success<ReturnType<typeof startInstrument>>;
   readonly channels: Map<number, StationConversation>;
   observing: boolean;
+  closing: boolean;
 }
 
 export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function* (
@@ -43,18 +42,24 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
   const acquireClaims = radioClaims(profileDirectory);
   const admission = yield* Semaphore.make(1);
   const live = new Map<string, ConnectedRadio>();
+  const bluetooth = yield* StationBluetooth;
+  const serial = yield* StationSerial;
 
   function companion(device: StationDevice, handlers: MeshcoreHandlers) {
     return device.transport === 'ble'
-      ? openMeshcoreBluetooth(device, handlers)
+      ? Effect.try({
+          try: () => resolveBluetoothHandle(bluetooth, storedBluetoothEndpoint(device.address)),
+          catch: asFailure,
+        }).pipe(Effect.flatMap((handle) => bluetooth.open(handle, handlers)))
       : device.transport === 'serial'
-        ? openMeshcoreSerial(device, handlers)
+        ? serial.open(device, handlers)
         : openMeshcoreTcp(device, handlers);
   }
   const disconnected = Effect.fn('Radio.disconnect')(function* (entry: ConnectedRadio) {
     if (live.get(entry.session.radioId) !== entry) return;
-    live.delete(entry.session.radioId);
+    entry.closing = true;
     yield* Scope.close(entry.scope, Exit.void);
+    live.delete(entry.session.radioId);
     yield* stationIO(() => store.interruptRadio(entry.session.radioId));
     yield* stationIO(() => store.boardInterrupt(entry.session.radioId));
     yield* stationIO(() =>
@@ -71,19 +76,29 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
         : frame.kind === 'channel'
           ? frame.fingerprint
           : frame.reason;
-    const frameId = createHash('sha256')
-      .update(
-        JSON.stringify([
-          frame.kind,
-          frame.radioId,
-          source,
-          frame.kind === 'direct' ? frame.senderPrefix : frame.slot,
-          frame.timestampSeconds,
-          frame.textType,
-          frame.text,
-        ]),
-      )
-      .digest('hex');
+    const frameId =
+      frame.kind === 'channel'
+        ? channelFrameId(
+            frame.radioId,
+            frame.fingerprint,
+            frame.slot,
+            frame.timestampSeconds,
+            frame.textType,
+            frame.text,
+          )
+        : createHash('sha256')
+            .update(
+              JSON.stringify([
+                frame.kind,
+                frame.radioId,
+                source,
+                frame.kind === 'direct' ? frame.senderPrefix : frame.slot,
+                frame.timestampSeconds,
+                frame.textType,
+                frame.text,
+              ]),
+            )
+            .digest('hex');
     if (frame.kind === 'unassigned')
       return store
         .saveUnassignedChannel({
@@ -195,6 +210,15 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
           if (event.groupReading && (await store.observeGroup(event.radioId, event.groupReading)))
             changed();
         },
+        onReceiveGap: (reason, pending) => {
+          if (entry) {
+            entry.coverageEpoch++;
+            entry.instrument.receiveGap();
+          }
+          Effect.runFork(
+            Effect.logWarning('companion receive coverage incomplete', reason, pending),
+          );
+        },
         onDisconnect: () => {
           lost = true;
           if (entry)
@@ -254,9 +278,12 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
         coverageEpoch: 0,
         instrument: yield* startInstrument(store, session, changed),
         observing: false,
+        closing: false,
         channels: new Map(saved.map((channel) => [channel.channel_index, channel])),
       };
       live.set(session.radioId, entry);
+      // Drain while the receiver's instrument and identity claim are still in scope.
+      yield* Effect.addFinalizer(() => Effect.promise(() => session.close()));
       yield* refresh(entry).pipe(
         Effect.catch((error) =>
           Effect.logWarning('station contact inventory unavailable', error.code),
@@ -325,7 +352,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
     }));
   const selected = (key: string) => {
     const entry = live.get(key);
-    return entry
+    return entry && !entry.closing
       ? Effect.succeed(entry)
       : Effect.fail(
           new StationFailure({
@@ -412,7 +439,7 @@ export const makeRadioRegistry = Effect.fn('Station.makeRadioRegistry')(function
           }),
         ),
       ),
-    current: (entry: ConnectedRadio) => live.get(entry.session.radioId) === entry,
+    current: (entry: ConnectedRadio) => !entry.closing && live.get(entry.session.radioId) === entry,
     connect: (device: StationDevice) => admission.withPermit(connect(device)),
     disconnect: (key: string) => admission.withPermit(Effect.flatMap(selected(key), disconnected)),
   };

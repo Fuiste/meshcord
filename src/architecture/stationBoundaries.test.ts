@@ -26,6 +26,26 @@ async function dependencies(entryPoints: string[], platform: 'node' | 'browser')
 
 describe('standalone station entry points', () => {
   const inheritedSdk = /^(?:@liamcottle\/meshcore\.js|@meshtastic\/|@jsr\/meshtastic)/;
+  it('loads the shared protocol and projection without a host or native runtime', async () => {
+    const { source, packages } = await dependencies(
+      [
+        'src/shared/stationProtocol.ts',
+        'src/shared/stationIntent.ts',
+        'src/shared/stationNodeEndpoints.ts',
+        'src/shared/stationProjection.ts',
+      ],
+      'browser',
+    );
+    expect(source.every((path) => path.startsWith('src/shared/'))).toBe(true);
+    expect(packages.every((name) => name === 'effect')).toBe(true);
+  });
+  it('keeps native device discovery and handles out of the station service', async () => {
+    const { source } = await dependencies(['src/main/station/service.ts'], 'node');
+    expect(source).not.toContain('src/main/station/meshcoreBluetooth.ts');
+    expect(source).not.toContain('src/main/station/meshcoreSerial.ts');
+    expect(source).not.toContain('src/main/station/windowsBluetoothProvider.ts');
+  });
+
   it('runs the cli and database worker headlessly with the native station protocol', async () => {
     const { source, packages } = await dependencies(
       ['src/main/station/cli.ts', 'src/main/station/storeWorkerEntry.ts'],

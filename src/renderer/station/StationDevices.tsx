@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import type { BluetoothScan } from '../../shared/stationBluetooth';
+import type { BluetoothChoices } from '../../shared/stationBluetooth';
 import type { StationDesktopSnapshot, StationSerialPorts } from '../../shared/stationDesktop';
 import type { RadioSettings } from '../../shared/stationSettings';
 import { BluetoothDevices } from './BluetoothDevices';
@@ -26,7 +26,7 @@ export function StationDevices({
   disabled: boolean;
   run: RunCommand;
   listPorts: () => Promise<StationSerialPorts>;
-  discover: () => Promise<BluetoothScan>;
+  discover: () => Promise<BluetoothChoices>;
   readSettings: (radio: string) => Promise<RadioSettings>;
   readDevice: ReadDeviceSetting;
   revealWifi: (radio: string) => Promise<string>;
@@ -41,6 +41,13 @@ export function StationDevices({
   return (
     <main className="station-devices">
       <h1>radio settings</h1>
+      {snapshot.devices.length === 0 && (
+        <p>
+          start with a radio running meshcore companion firmware. if another app is connected to it,
+          disconnect there first. add your radio below, then choose connect beside its name to load
+          its channels in chat.
+        </p>
+      )}
       {snapshot.devices.map((d) => {
         const radio = snapshot.radios.find((r) => r.device_id === d.device_id);
         const name = deviceName(d);
@@ -123,6 +130,9 @@ export function StationDevices({
         {transport === 'usb' && (
           <section className="station-device-form">
             <h2>add a usb companion</h2>
+            <p className="station-caption">
+              plug the radio into this computer with a usb data cable.
+            </p>
             <button
               disabled={disabled || searching}
               onClick={async () => {
@@ -145,7 +155,9 @@ export function StationDevices({
               {searching ? 'finding ports…' : 'find serial ports'}
             </button>
             {portError && <p role="alert">{portError}</p>}
-            {ports?.length === 0 && <p role="status">no usb serial ports found</p>}
+            {ports?.length === 0 && (
+              <p role="status">no usb serial ports found. check the cable and try again.</p>
+            )}
             {!!ports?.length && (
               <>
                 <label>
@@ -166,6 +178,12 @@ export function StationDevices({
                     ))}
                   </select>
                 </label>
+                {ports.length > 1 && (
+                  <small className="station-caption">
+                    unsure which port is yours? search once with the radio unplugged, then plug it
+                    back in and search again. choose the port that appeared.
+                  </small>
+                )}
                 <button
                   className="station-primary"
                   disabled={disabled || !selectedPath}
@@ -193,6 +211,9 @@ export function StationDevices({
             }}
           >
             <h2>add a tcp companion</h2>
+            <p className="station-caption">
+              enter the host and port configured on your network companion.
+            </p>
             <label>
               host
               <input

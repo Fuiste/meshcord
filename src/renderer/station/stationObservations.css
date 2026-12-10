@@ -1,0 +1,50 @@
+.station-message[data-shadow] .station-msg-layout {
+  border-inline-start: 2px dashed var(--muted);
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--muted) 7%, transparent);
+}
+.station-message[data-shadow] .station-msg-body > p,
+.station-message[data-shadow] .station-msg-body > header strong {
+  color: color-mix(in srgb, var(--ink) 24%, var(--muted));
+}
+.station-message[data-shadow] .station-avatar {
+  filter: grayscale(1);
+}
+.station-msg-body .station-shadow-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.12rem 0.42rem;
+  margin-top: 0.15rem;
+  border: 0;
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
+  color: var(--ink);
+  font-size: 0.75rem;
+}
+.station-shadow-label .station-icon {
+  width: 0.91rem;
+  height: 0.91rem;
+}
+.station-reply-route,
+.station-observation-evidence small {
+  color: var(--muted);
+}
+.station-observation-evidence ul {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.65rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.station-observation-evidence li {
+  display: flex;
+  align-items: start;
+  gap: 0.55rem;
+}
+.station-observation-evidence li > .station-icon {
+  color: var(--muted);
+}
+.station-observation-evidence small {
+  display: block;
+  overflow-wrap: anywhere;
+}

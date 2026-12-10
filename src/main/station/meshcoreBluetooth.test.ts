@@ -85,12 +85,25 @@ it('scans, pairs, registers, connects and exchanges raw GATT frames from the sta
     expect(await cli(['radio', 'bluetooth'], 'scan')).toEqual({
       devices: [{ address, name: 'Fixture BLE', nearby: true, paired: true }],
     });
+    expect(await cli(['radio', 'bluetooth', '--handles'], 'discover')).toEqual({
+      devices: [
+        {
+          endpoint: { provider: 'windows', handle: address },
+          name: 'Fixture BLE',
+          nearby: true,
+          paired: true,
+        },
+      ],
+    });
     expect(await cli(['radio', 'pair-ble', address], 'pair')).toEqual({ address, paired: true });
     const registered = await cli<{ device_id: string }>(
       ['radio', 'add-ble', '00:11:22:33:44:55'],
       'register',
     );
     expect(await cli(['radio', 'add-ble', address], 'dedupe')).toEqual(registered);
+    expect(
+      await cli(['radio', 'add-ble', address, '--provider', 'windows'], 'dedupe-provider'),
+    ).toEqual(registered);
     await cli(['radio', 'connect', registered.device_id], 'connect');
     const key = 'ab' + '00'.repeat(31);
     const conversations = await cli<{ conversations: { conversation_id: string }[] }>(

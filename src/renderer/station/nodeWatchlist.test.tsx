@@ -32,7 +32,7 @@ it('loads favorites in bulk and opens a retained reading for a missing contact w
   const watchlist: WatchlistPage = {
     radio_id: radio,
     next: null,
-    nodes: [row, { ...row, peer_key: '3'.repeat(64), name: 'old fern', pins: [] }],
+    nodes: [row, { ...row, peer_key: '3'.repeat(64), name: 'old fern', type: 0, pins: [] }],
   };
   const api = {
     nodeWatchlist: vi.fn().mockResolvedValue(watchlist),
@@ -54,6 +54,9 @@ it('loads favorites in bulk and opens a retained reading for a missing contact w
     }),
     repeaterAction: vi.fn(),
     repeaterRole: vi.fn(),
+    repeaterCredentialLogin: vi.fn(),
+    repeaterSavedRoles: vi.fn().mockResolvedValue(['guest']),
+    repeaterForgetPassword: vi.fn().mockResolvedValue(undefined),
     command: vi.fn(),
   };
   const proto = HTMLDialogElement.prototype;
@@ -102,11 +105,34 @@ it('loads favorites in bulk and opens a retained reading for a missing contact w
       expect.arrayContaining([radio, peer, series.series_id]),
     );
     expect(within(inspector).getByRole('button', { name: 'request status' })).toBeDisabled();
+    const forget = await within(inspector).findByRole('button', {
+      name: 'forget saved guest password',
+    });
+    expect(within(inspector).getByRole('button', { name: 'log in as saved guest' })).toBeDisabled();
+    fireEvent.click(forget);
+    await waitFor(() => expect(forget).not.toBeInTheDocument());
+    expect(api.repeaterForgetPassword).toHaveBeenCalledWith('watchlist-test', radio, peer, 'guest');
+    expect(api.repeaterCredentialLogin).not.toHaveBeenCalled();
     expect(api.repeaterRole).not.toHaveBeenCalled();
     expect(api.repeaterAction).not.toHaveBeenCalled();
     expect(api.command).not.toHaveBeenCalled();
     fireEvent.click(within(inspector).getByRole('button', { name: 'close details' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /old fern/ }));
+    const local = await screen.findByRole('dialog', { name: 'old fern' });
+    fireEvent.click(
+      await within(local).findByRole('button', { name: 'forget saved guest password' }),
+    );
+    expect(api.repeaterForgetPassword).toHaveBeenLastCalledWith(
+      'watchlist-test',
+      radio,
+      '3'.repeat(64),
+      'guest',
+    );
+    expect(within(local).queryByRole('button', { name: /log in/ })).toBeNull();
+    expect(api.repeaterAction).not.toHaveBeenCalled();
+    expect(api.repeaterCredentialLogin).not.toHaveBeenCalled();
+    fireEvent.click(within(local).getByRole('button', { name: 'close details' }));
   } finally {
     for (const key of ['showModal', 'close'] as const) {
       if (descriptors[key]) Object.defineProperty(proto, key, descriptors[key]);

@@ -1,7 +1,7 @@
-import type { ArchivePage } from './stationArchiveWire';
+import type { ArchiveIndex } from './stationArchiveWire';
 import type { ProfileExport, ProfileImportResult, ProfilePreview } from './stationMigration';
 
-export { ArchivePage } from './stationArchiveWire';
+export { ArchiveIndex } from './stationArchiveWire';
 
 export interface DesktopProfileApi {
   chooseImport(profile: string): Promise<ProfilePreview | null>;
@@ -12,5 +12,10 @@ export interface DesktopProfileApi {
     digest: string,
   ): Promise<ProfileImportResult>;
   exportProfile(profile: string): Promise<ProfileExport | null>;
-  archive(profile: string, kind: string, after?: number): Promise<ArchivePage>;
+  saveArchiveRecord(
+    profile: string,
+    collection: 'records' | 'conflicts',
+    seq: number,
+  ): Promise<void>;
+  archive(profile: string, kind: string, after?: number): Promise<ArchiveIndex>;
 }

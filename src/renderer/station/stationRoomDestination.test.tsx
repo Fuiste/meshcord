@@ -23,6 +23,7 @@ it('opens a room on a later host page for an offline directory radio', async () 
       ),
     ),
     roomAction: vi.fn(),
+    roomClientCredential: vi.fn().mockResolvedValue({ saved: false }),
   };
   const snapshot = {
     directory_radios: [radio],

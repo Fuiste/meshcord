@@ -3,8 +3,12 @@ import { Option, Schema } from 'effect';
 import { type RoomDesktopApi, RoomDirectory, RoomOperation } from '../../shared/stationRoomDesktop';
 import { RoomCommand, RoomCredential } from '../../shared/stationRooms';
 import { stationQuery, StationRemoteError } from './clientApi';
+import { roomClientCredential } from './roomClientCredentials';
 
 export const desktopRooms = (profilePath: (profile: string) => string): RoomDesktopApi => ({
+  roomClientCredential(profile, radio, peer, action) {
+    return roomClientCredential(profile, profilePath(profile), radio, peer, action);
+  },
   async roomHosts(profile, radio, after) {
     if (!/^[a-f0-9]{64}$/.test(radio) || (after !== undefined && !/^[a-f0-9]{64}$/.test(after)))
       throw new Error('invalid room directory scope');

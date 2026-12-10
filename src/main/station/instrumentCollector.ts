@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { Effect } from 'effect';
+import { Clock, Effect, Result } from 'effect';
 
 import { stationIO } from './failure';
 import { type InstrumentInput, pollIntervalMs } from './instrumentTypes';
@@ -26,12 +26,20 @@ interface LocalReceiver {
 
 /** One bounded, lossy sink per receiver. The companion's receive callback never waits for optional telemetry writes. */
 export const startInstrument = Effect.fn('Instrument.start')(function* (
-  store: StationStoreClient,
+  store: Pick<
+    StationStoreClient,
+    'instrumentStart' | 'instrumentObserveBatch' | 'instrumentObserve'
+  >,
   radio: LocalReceiver,
   changed: () => void,
 ) {
   const origin = { radio_id: radio.radioId, session_id: randomUUID() };
-  const stamp = () => ({ ...origin, observed_at: Date.now(), monotonic_ms: performance.now() });
+  const clock = yield* Clock.Clock;
+  const stamp = () => ({
+    ...origin,
+    observed_at: clock.currentTimeMillisUnsafe(),
+    monotonic_ms: performance.now(),
+  });
   yield* stationIO(() =>
     store.instrumentStart({
       ...origin,
@@ -87,9 +95,17 @@ export const startInstrument = Effect.fn('Instrument.start')(function* (
   const poll = radio.pollRadioStats?.bind(radio);
   if (poll) {
     const sampling = Effect.gen(function* () {
+      let delay = pollIntervalMs;
       while (true) {
-        yield* Effect.sleep(pollIntervalMs);
-        const result = yield* stationIO(poll);
+        yield* Effect.sleep(delay);
+        const attempt = yield* Effect.result(stationIO(poll));
+        if (Result.isFailure(attempt)) {
+          put({ ...stamp(), kind: 'gap', reason: 'sampling_gap' });
+          delay = Math.min(delay * 2, 4 * pollIntervalMs);
+          continue;
+        }
+        delay = pollIntervalMs;
+        const result = attempt.success;
         if (result.kind === 'unsupported') {
           put({ ...stamp(), kind: 'gap', reason: 'unsupported' });
           return;
@@ -110,17 +126,14 @@ export const startInstrument = Effect.fn('Instrument.start')(function* (
           });
         } else put({ ...stamp(), kind: 'gap', reason: 'busy' });
       }
-    }).pipe(
-      Effect.catch(() =>
-        Effect.sync(() => {
-          put({ ...stamp(), kind: 'gap', reason: 'sampling_gap' });
-        }),
-      ),
-    );
+    });
     yield* Effect.forkScoped(sampling);
   } else put({ ...stamp(), kind: 'gap', reason: 'unsupported' });
 
   return {
+    receiveGap() {
+      put({ ...stamp(), kind: 'gap', reason: 'receive_incomplete' });
+    },
     pause() {
       paused = true;
     },

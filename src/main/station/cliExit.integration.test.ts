@@ -12,8 +12,12 @@ import { stationDirectory } from './profile';
 it('distinguishes offline, denied, conflicting, incompatible, interrupted and unconfirmed commands', async () => {
   const root = await mkdtemp(join(tmpdir(), 'meshcord-cli-status-')),
     sink = new PassThrough();
-  sink.resume();
+  let output = '';
+  sink.on('data', (chunk: Buffer) => {
+    output += chunk.toString();
+  });
   vi.stubEnv('MESHCORD_STATION_HOME', root);
+  vi.stubEnv('MESHCORD_CLIENT_HOME', join(root, 'client'));
   const profile = 'fixture';
   const radio = 'a9'.repeat(32),
     args = [
@@ -36,9 +40,10 @@ it('distinguishes offline, denied, conflicting, incompatible, interrupted and un
     });
   let station: Awaited<ReturnType<typeof startLocalStation>> | undefined;
   let version = 2,
-    mode: 'denied' | 'conflict' | 'lost' = 'denied',
+    mode: 'denied' | 'conflict' | 'lost' | 'interrupted' = 'denied',
     handoffs = 0;
   const watching = new AbortController();
+  const sending = new AbortController();
   try {
     expect(await run(args)).toBe(4);
     station = await startLocalStation(stationDirectory(profile), (req, res) => {
@@ -55,7 +60,25 @@ it('distinguishes offline, denied, conflicting, incompatible, interrupted and un
         });
         return;
       }
+      if (req.method === 'GET' && req.url === '/v1/commands/same-command/receipt') {
+        res.end(
+          JSON.stringify({
+            command_id: 'same-command',
+            status: 'complete',
+            operation_id: 'original',
+            evidence: 'listening',
+          }),
+        );
+        return;
+      }
       handoffs++;
+      if (mode === 'interrupted') {
+        req.resume();
+        req.once('end', () => {
+          sending.abort();
+        });
+        return;
+      }
       if (mode === 'lost') {
         req.resume();
         req.once('end', () => req.socket.destroy());
@@ -79,7 +102,16 @@ it('distinguishes offline, denied, conflicting, incompatible, interrupted and un
     expect(await run(args)).toBe(5);
     mode = 'lost';
     expect(await run(args)).toBe(6);
+    output = '';
+    expect(await run(['operation', 'pending', '--json'])).toBe(0);
+    expect(JSON.parse(output)).toMatchObject([
+      { receipt: { command_id: 'same-command', operation_id: 'original', evidence: 'listening' } },
+    ]);
     expect(handoffs).toBe(3);
+    expect(await run(['operation', 'dismiss', 'same-command'])).toBe(0);
+    mode = 'interrupted';
+    expect(await run(args, sending.signal)).toBe(6);
+    expect(await run(args, AbortSignal.abort())).toBe(130);
     expect(await run(['chat', 'watch', '--ndjson'], watching.signal)).toBe(130);
   } finally {
     await station?.close();

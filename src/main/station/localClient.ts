@@ -1,5 +1,10 @@
+import { UnconfirmedStationCommand } from '../../shared/stationProtocol';
+
+export { UnconfirmedStationCommand } from '../../shared/stationProtocol';
 import type { IncomingMessage } from 'node:http';
 import { request as httpsRequest } from 'node:https';
+import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 import {
   localSocketPath,
@@ -11,15 +16,10 @@ import {
 export interface LocalRequestOptions {
   readonly method?: 'GET' | 'POST';
   readonly body?: string;
+  readonly upload?: { readonly stream: Readable; readonly bytes: number };
+  readonly deadlineMs?: number;
   readonly headers?: Readonly<Record<string, string>>;
   readonly signal?: AbortSignal;
-}
-
-/** The client handed a command to authenticated TLS but did not receive its response. */
-export class UnconfirmedStationCommand extends Error {
-  constructor() {
-    super('command response lost; retry using the same command id');
-  }
 }
 
 /** The caller owns the returned stream and can cancel the entire exchange using its signal. */
@@ -45,10 +45,13 @@ export async function requestLocalStation(
     headers['content-type'] ??= 'application/json';
     headers['content-length'] = String(Buffer.byteLength(options.body));
   }
+  if (options.upload) {
+    headers['content-type'] = 'application/octet-stream';
+    headers['content-length'] = String(options.upload.bytes);
+  }
 
   return new Promise((resolve, reject) => {
     let secured = false;
-    let flushed = false;
     const request = httpsRequest(
       {
         hostname: stationHostname,
@@ -71,25 +74,25 @@ export async function requestLocalStation(
     const deadline = setTimeout(
       () =>
         request.destroy(Object.assign(new Error('Station did not respond'), { code: 'ETIMEDOUT' })),
-      30000,
+      options.deadlineMs ?? 30000,
     );
     request.once('socket', (socket) =>
       socket.once('secureConnect', () => {
         secured = true;
       }),
     );
-    request.once('finish', () => {
-      flushed = true;
-    });
     deadline.unref();
     request.once('error', (cause) => {
       clearTimeout(deadline);
       reject(
-        path === '/v1/commands' && options.method === 'POST' && secured && flushed
+        // The peer can already have the body before Node emits 'finish' on a Windows pipe.
+        path === '/v1/commands' && options.method === 'POST' && secured && request.writableEnded
           ? new UnconfirmedStationCommand()
           : cause,
       );
     });
-    request.end(options.body);
+    if (options.upload) {
+      void pipeline(options.upload.stream, request, { signal: options.signal }).catch(reject);
+    } else request.end(options.body);
   });
 }

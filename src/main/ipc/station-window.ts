@@ -15,7 +15,12 @@ import type { BoardSection } from '../../shared/stationBoardDesktop';
 import type { WindowSpan } from '../../shared/stationInstruments';
 import { ExportSelection } from '../../shared/stationInterchange';
 import { webLink } from '../../shared/stationLinks';
-import type { RepeaterCommand } from '../../shared/stationRepeater';
+import type {
+  RepeaterCommand,
+  RepeaterCredentialLogin,
+  RepeaterCredentialRole,
+} from '../../shared/stationRepeater';
+import type { RoomClientAction } from '../../shared/stationRoomDesktop';
 import type { RoomCommand } from '../../shared/stationRooms';
 import { contrastRatio } from '../../shared/wcagContrast';
 import { fetchLinkPreview } from '../fetchLinkPreview';
@@ -196,6 +201,13 @@ export function registerStationWindow() {
     return client.roomOperation(profile, id);
   });
   ipcMain.handle(
+    'station:room-client-credential',
+    (event, profile: string, radio: string, peer: string, action: RoomClientAction) => {
+      guard(event);
+      return client.roomClientCredential(profile, radio, peer, action);
+    },
+  );
+  ipcMain.handle(
     'station:room-action',
     (event, profile: string, command: RoomCommand, password?: string) => {
       guard(event);
@@ -221,6 +233,27 @@ export function registerStationWindow() {
     guard(event);
     return client.repeaterRole(profile, radio, peer);
   });
+  ipcMain.handle(
+    'station:repeater-saved-roles',
+    (event, profile: string, radio: string, peer: string) => {
+      guard(event);
+      return client.repeaterSavedRoles(profile, radio, peer);
+    },
+  );
+  ipcMain.handle(
+    'station:repeater-forget-password',
+    (event, profile: string, radio: string, peer: string, role: RepeaterCredentialRole) => {
+      guard(event);
+      return client.repeaterForgetPassword(profile, radio, peer, role);
+    },
+  );
+  ipcMain.handle(
+    'station:repeater-credential-login',
+    (event, profile: string, radio: string, peer: string, options: RepeaterCredentialLogin) => {
+      guard(event);
+      return client.repeaterCredentialLogin(profile, radio, peer, options);
+    },
+  );
   ipcMain.handle('station:node-paths', (event, profile: string, radio: string, peer: string) => {
     guard(event);
     return client.nodePaths(profile, radio, peer);
@@ -309,10 +342,29 @@ export function registerStationWindow() {
     guard(event);
     return client.mediaContent(profile, id);
   });
+  ipcMain.handle('station:analyzer-sources', (event, profile: string) => {
+    guard(event);
+    return client.analyzerSources(profile);
+  });
+  ipcMain.handle('station:analyzer-preview', (event, profile: string, url: string) => {
+    guard(event);
+    return client.analyzerPreview(profile, url);
+  });
+  ipcMain.handle('station:message', (event, profile: string, id: string) => {
+    guard(event);
+    return client.message(profile, id);
+  });
   ipcMain.handle('station:media-route', (event, profile: string, radio: string) => {
     guard(event);
     return client.mediaRoute(profile, radio);
   });
+  ipcMain.handle(
+    'station:resume-projection',
+    (event, profile: string, session: string, cursor: string) => {
+      guard(event);
+      return client.resumeProjection(profile, session, cursor);
+    },
+  );
   ipcMain.handle('station:open', (event, profile: string) => {
     guard(event);
     return client.open(profile);
@@ -404,6 +456,14 @@ export function registerStationWindow() {
   ipcMain.handle('station:command', (event, profile: string, command: unknown) => {
     guard(event);
     return client.command(profile, command);
+  });
+  ipcMain.handle('station:pending-commands', (event, profile: string) => {
+    guard(event);
+    return client.pendingCommands(profile);
+  });
+  ipcMain.handle('station:dismiss-command', (event, profile: string, id: string) => {
+    guard(event);
+    return client.dismissCommand(profile, id);
   });
   ipcMain.handle('station:changed', (event, profile: string, cursor: string) => {
     guard(event);

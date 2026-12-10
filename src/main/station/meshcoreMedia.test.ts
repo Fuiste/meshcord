@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest';
 
 import { startMeshcoreRadio } from '../../../e2e/fixtures/meshcore-radio';
 import { encodeData } from '../../shared/meshcordMedia/wire';
+import { decodeRadioMedia } from './meshcoreMedia';
 import { connectMeshcoreTcp } from './meshcoreTcp';
 
 it('requires explicit plaintext consent for every direct transfer and verifies the current radio2 route before each packet', async () => {
@@ -30,4 +31,16 @@ it('requires explicit plaintext consent for every direct transfer and verifies t
     await s.close();
     await fixture.close();
   }
+});
+
+it.each([
+  [0xa0, 'primary'],
+  [0xa1, 'radio2'],
+  [0xff, null],
+] as const)('decodes raw media reception with profile marker %i', (marker, profile) => {
+  const frame = Buffer.from([0x84, 0xec, 0xa0, marker, 1, 2]);
+  expect(decodeRadioMedia(frame, 'radio', 1234)).toMatchObject({
+    bytes: Buffer.from([1, 2]),
+    reception: { observed_at: 1234, profile, snr_db: -5 },
+  });
 });

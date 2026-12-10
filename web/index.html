@@ -7,12 +7,12 @@
     <title>meshcord · meshcore radio chat</title>
     <meta
       name="description"
-      content="chat, share media and map your meshcore network with a desktop app and cli."
+      content="use a meshcore radio to chat off-grid, see which repeaters heard you, and map nearby nodes from your windows pc."
     />
     <meta property="og:title" content="meshcord" />
     <meta
       property="og:description"
-      content="chat, share media and map your meshcore network with a desktop app and cli."
+      content="use a meshcore radio to chat off-grid, see which repeaters heard you, and map nearby nodes from your windows pc."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://fuiste.github.io/meshcord/" />
@@ -29,12 +29,12 @@
   <body>
     <a class="skip" href="#demo">skip to the demo</a>
     <header class="topline">
-      <a class="release" href="#v2-1-0" aria-label="meshcord 2.1 release notes">
-        <img src="./meshcord.svg" alt="" width="28" height="28" /> meshcord <span>v2.1</span>
+      <a class="release" href="#v2-2-0" aria-label="meshcord 2.2 release notes">
+        <img src="./meshcord.svg" alt="" width="28" height="28" /> meshcord <span>v2.2</span>
       </a>
       <nav aria-label="project links">
-        <a href="https://github.com/Fuiste/meshcord/blob/main/docs/rebuild/index.md"
-          >guide <span aria-hidden="true">↗</span></a
+        <a href="https://github.com/Fuiste/meshcord/blob/main/docs/install.md"
+          >first radio guide <span aria-hidden="true">↗</span></a
         >
         <a href="https://github.com/Fuiste/meshcord">source <span aria-hidden="true">↗</span></a>
       </nav>
@@ -43,17 +43,17 @@
       <section class="intro" aria-labelledby="wordmark">
         <div>
           <h1 id="wordmark">meshcord</h1>
-          <p>chat, share media and map your meshcore network with a desktop app and cli.</p>
+          <p>chat over a meshcore radio, see which repeaters heard you, and map nearby nodes.</p>
         </div>
         <div class="downloads">
           <a
             class="download"
-            href="https://github.com/Fuiste/meshcord/releases/download/v2.1.0/meshcord-2.1.0-win-x64-setup.exe"
-            ><span aria-hidden="true">↓</span> download for windows</a
+            href="https://github.com/Fuiste/meshcord/releases/download/v2.2.0/meshcord-2.2.0-win-x64-setup.exe"
+            ><span aria-hidden="true">↓</span> download for windows x64</a
           >
           <a
             class="cli"
-            href="https://github.com/Fuiste/meshcord/releases/download/v2.1.0/meshcord-cli-2.1.0-win-x64.zip"
+            href="https://github.com/Fuiste/meshcord/releases/download/v2.2.0/meshcord-cli-2.2.0-win-x64.zip"
             >portable cli <span aria-hidden="true">↗</span></a
           >
         </div>
@@ -95,10 +95,41 @@
           </figcaption>
         </figure>
       </section>
-      <section class="release-note" id="v2-1-0" aria-labelledby="release-title">
+      <section class="release-note" id="v2-2-0" aria-labelledby="release-title">
+        <div>
+          <p class="edition">release notes · v2.2.0</p>
+          <h2 id="release-title">see the messages your radio missed</h2>
+          <p>
+            connect a regional corescope analyzer to a public channel. messages only the analyzer
+            heard appear dimmed. open one to see who heard it, or reply over your own radio. if your
+            radio hears the same packet later, the message updates in place.
+          </p>
+          <p>
+            photos now appear in chat on compatible mediamesh radios. download one when you want it
+            or turn on automatic downloads for a channel. an interrupted photo picks up from the
+            parts already saved.
+          </p>
+          <a href="https://github.com/Fuiste/meshcord/releases/tag/v2.2.0"
+            >full release and downloads <span aria-hidden="true">↗</span></a
+          >
+        </div>
+        <a
+          href="./screens/station-shadow-message.png"
+          aria-label="open full analyzer message screenshot"
+        >
+          <img
+            src="./screens/station-shadow-message.png"
+            alt="a dimmed message in the field channel and its details showing the ferry terminal observer"
+            width="1150"
+            height="780"
+            loading="lazy"
+          />
+        </a>
+      </section>
+      <section class="release-note" id="v2-1-0" aria-labelledby="release-2-1-title">
         <div>
           <p class="edition">release notes · v2.1.0</p>
-          <h2 id="release-title">a closer look at your nodes</h2>
+          <h2 id="release-2-1-title">a closer look at your nodes</h2>
           <p>
             open a node from the map or directory to see what it last reported. pin a reading to
             your watchlist, or open its history to see how it changed. saved readings and paths stay

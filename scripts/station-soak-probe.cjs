@@ -6,14 +6,21 @@ const { isMainThread, threadId } = require('node:worker_threads');
 const { Server } = require('node:https');
 
 const folder = process.env.MESHCORD_PAINT_FIXTURE;
-if (folder && process.env.MESHCORD_BENCH_SOAK_MINUTES) {
+if (folder) {
   const lag = monitorEventLoopDelay({ resolution: 10 });
   lag.enable();
   let subscribers = 0,
     peak = 0,
     sent = 0,
     requests = 0;
+  let queuePeak = null;
   if (isMainThread) {
+    require('node:diagnostics_channel').subscribe(
+      'meshcord.station.store.admission',
+      ({ depth }) => {
+        queuePeak = Math.max(queuePeak ?? 0, depth);
+      },
+    );
     const original = Server.prototype.emit;
     Server.prototype.emit = function (kind, ...args) {
       if (kind === 'request') {
@@ -49,6 +56,7 @@ if (folder && process.env.MESHCORD_BENCH_SOAK_MINUTES) {
         active_events: subscribers,
         peak_events: peak,
         requests,
+        queue_peak: queuePeak,
         response_bytes: sent,
         loop_p99_ms: lag.percentile(99) / 1e6,
         resources,

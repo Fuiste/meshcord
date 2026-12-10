@@ -1,6 +1,6 @@
 import './messageSearch.css';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import type {
@@ -8,6 +8,7 @@ import type {
   StationDesktopSnapshot,
   StationSearchHit,
 } from '../../shared/stationDesktop';
+import { messagePreviewText } from './messageAttention';
 import { radioChoices } from './radioChoices';
 import { StationIcon } from './StationIcon';
 import { describeFailure } from './StationWorkspace';
@@ -39,6 +40,37 @@ export function MessageSearch({
     [loading, setLoading] = useState(false),
     [searched, setSearched] = useState(false);
   const generation = useRef(0);
+  const rows = snapshot.conversations.filter((row) => row.radio_id === radio);
+  const revision = rows.some((row) => row.last_sequence === undefined)
+    ? snapshot.cursor
+    : String(Math.max(0, ...rows.map((row) => row.last_sequence ?? 0)));
+  const observed = useRef('');
+  const refresh = useEffectEvent(async () => {
+    if (!radio || observed.current === revision) return;
+    const ticket = generation.current;
+    observed.current = revision;
+    try {
+      const result = await api.search(profile, radio, query);
+      if (ticket !== generation.current) return;
+      const boundary = result.messages.at(-1)?.message_id;
+      const overlap = boundary ? hits.findIndex((hit) => hit.message_id === boundary) : -1;
+      if (overlap < 0 || !result.next) {
+        setHits(result.messages);
+        setNext(result.next);
+      } else {
+        setHits([...result.messages, ...hits.slice(overlap + 1)]);
+      }
+    } catch (cause) {
+      if (ticket === generation.current) setError(describeFailure(cause));
+    }
+  });
+  useEffect(() => {
+    if (!open || !searched || loading || observed.current === revision) return;
+    const timer = setTimeout(() => void refresh(), 200);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [open, searched, loading, revision]);
   const invalidate = () => {
     generation.current++;
     setHits([]);
@@ -80,6 +112,7 @@ export function MessageSearch({
   async function find(before?: string) {
     if (!radio || !query.trim()) return;
     const ticket = ++generation.current;
+    if (!before) observed.current = revision;
     setLoading(true);
     setError('');
     try {
@@ -190,7 +223,7 @@ export function MessageSearch({
                     {m.observed_at === null && 'sent '}
                     {new Date(m.observed_at ?? m.timestamp).toLocaleString()}
                   </small>
-                  <strong>{m.text}</strong>
+                  <strong>{messagePreviewText(m.text)}</strong>
                 </button>
               ))}
             </div>

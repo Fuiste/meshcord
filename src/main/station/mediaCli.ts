@@ -11,6 +11,7 @@ import { CliUsageError } from './cliExit';
 
 export const mediaUsage = `  meshcord media route --radio <key>             verify radio2 routing
   meshcord media list <conversation> [--after <id>]
+  meshcord media auto-download <channel> on|off  fetch new photos on this channel
   meshcord media get <artifact>                  inspect saved transfer progress
   meshcord media fetch <artifact> [--allow-cleartext]
   meshcord media export <artifact> <new-file>    save a portable attachment from the cache
@@ -34,6 +35,7 @@ export function planMedia(verb: string, args: string[], flags: Flags, id: string
   const actions: Record<string, [number, string[]]> = {
     route: [0, ['radio']],
     list: [1, ['after']],
+    'auto-download': [2, ['radio', 'command-id']],
     get: [1, []],
     fetch: [1, ['radio', 'command-id', 'allow-cleartext']],
     publish: [
@@ -70,6 +72,21 @@ export function planMedia(verb: string, args: string[], flags: Flags, id: string
     return { action: 'query' as const, path: '/v1/media?' + q.toString() };
   }
   if (verb === 'get') return { action: 'query' as const, path: path + encodeURIComponent(arg) };
+  if (verb === 'auto-download') {
+    if (file !== 'on' && file !== 'off')
+      throw new CliUsageError('choose on or off for channel photo downloads');
+    return {
+      action: 'mutate' as const,
+      needsRadio: true,
+      command: (radio: string): StationCommand => ({
+        kind: 'media.auto_download',
+        radio_id: radio,
+        conversation_id: arg,
+        command_id: id,
+        enabled: file === 'on',
+      }),
+    };
+  }
   if (verb === 'export') return { action: 'media-export' as const, id: arg, file };
   const allow = flags['allow-cleartext'] === true;
   if (verb === 'fetch')

@@ -45,7 +45,7 @@ export async function pollMeshcoreStats(
     if (
       error instanceof MeshcoreCompanionError &&
       error.code === 'rejected' &&
-      [undefined, 1, 6].includes(error.radioError)
+      (error.disabled || error.radioError === 1 || error.radioError === 6)
     )
       return { kind: 'unsupported' };
     throw error;

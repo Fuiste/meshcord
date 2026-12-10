@@ -51,18 +51,27 @@ export function registerStationNotifications(
       pending.set(key, message);
       try {
         const row = await client.conversation(profile, id);
+        if (row.muted || !row.unread_count) return;
+        const latest = row.last_message_id === message;
+        if (latest && (row.last_message_imported || row.last_message_direction !== 'inbound'))
+          return;
+        const eventRow = latest
+          ? (await client.history(profile, id)).messages.find((m) => m.message_id === message)
+          : await client.message(profile, message);
+        if (!eventRow || pending.get(key) !== message || sender.isDestroyed()) return;
         if (
-          row.muted ||
-          row.last_message_imported ||
-          !row.unread_count ||
-          row.last_message_id !== message ||
-          row.last_message_direction !== 'inbound'
+          eventRow.direction !== 'inbound' ||
+          eventRow.observation?.local_heard === false ||
+          eventRow.observation?.unread === false
         )
           return;
-        const eventRow = (await client.history(profile, id)).messages.find(
-          (m) => m.message_id === message && m.direction === 'inbound',
-        );
-        if (!eventRow || pending.get(key) !== message || sender.isDestroyed()) return;
+        if (
+          !latest &&
+          (eventRow.conversation_id !== id ||
+            !eventRow.observation?.unread ||
+            !eventRow.observation.local_heard)
+        )
+          return;
         if (isMECP(eventRow.text) && getByteLength(eventRow.text) <= MAX_MESSAGE_BYTES) {
           const report = decode(eventRow.text);
           if (report.valid && report.isDrill) return;

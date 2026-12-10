@@ -1,4 +1,4 @@
-import { JsonSchema, SchemaRepresentation } from 'effect';
+import { JsonSchema, Schema, SchemaRepresentation } from 'effect';
 
 import type { StationCommand } from '../../shared/stationContract';
 import { STATION_API_VERSION } from '../../shared/stationContract';
@@ -8,6 +8,7 @@ import { type Route, stationRoutes, wireSchemas } from './routeCatalog';
 const ref = (name: string) => ({ $ref: '#/components/schemas/' + name });
 const content = (name: string) => ({ 'application/json': { schema: ref(name) } });
 const pathPattern: Record<string, string> = {
+  capture: '^[a-f0-9-]{36}$',
   device_id: '^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$',
   radio: '^[a-f0-9]{64}$',
   peer: '^[a-f0-9]{64}$',
@@ -18,6 +19,11 @@ const pathPattern: Record<string, string> = {
 };
 function operation(route: Route) {
   const parts = route.path.split('/');
+  const input = route.input ? Schema.toJsonSchemaDocument(route.input).schema : undefined;
+  const properties =
+    input && typeof input === 'object'
+      ? (input.properties as Record<string, JsonSchema.JsonSchema> | undefined)
+      : undefined;
   const parameters = parts
     .filter((part) => part.startsWith('{'))
     .map((part) => {
@@ -26,15 +32,16 @@ function operation(route: Route) {
         name,
         in: 'path',
         required: true,
-        schema: { type: 'string', pattern: pathPattern[name] },
+        schema: properties?.[name] ?? { type: 'string', pattern: pathPattern[name] },
       };
     });
   const query = route.query.map((field) => ({
     name: field.replace(/^!/, ''),
     in: 'query',
     required: field.startsWith('!'),
-    schema: { type: 'string' },
+    schema: properties?.[field.replace(/^!/, '')] ?? { type: 'string' },
   }));
+  const binary = { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } };
   const success = route.path === '/v1/stop' ? '202' : '200';
   const replyKinds =
     route.body === 'Command'
@@ -49,6 +56,7 @@ function operation(route: Route) {
         )
       : undefined;
   return {
+    ...(route.authorization ? { security: [{ [route.authorization]: [] }] } : {}),
     ...(replyKinds ? { 'x-command-results': replyKinds } : {}),
     operationId:
       route.method +
@@ -64,7 +72,14 @@ function operation(route: Route) {
         ? [{ name: 'Last-Event-ID', in: 'header', required: false, schema: { type: 'string' } }]
         : []),
     ],
-    ...(route.body ? { requestBody: { required: true, content: content(route.body) } } : {}),
+    ...(route.body
+      ? {
+          requestBody: {
+            required: true,
+            content: route.binary === 'upload' ? binary : content(route.body),
+          },
+        }
+      : {}),
     responses: {
       [success]: route.events
         ? {
@@ -82,7 +97,7 @@ function operation(route: Route) {
               route.path === '/v1/commands'
                 ? 'Immediate command result, selected by command kind.'
                 : 'Successful response.',
-            content: content(route.response),
+            content: route.binary === 'download' ? binary : content(route.response),
           },
       ...(route.accepted
         ? {

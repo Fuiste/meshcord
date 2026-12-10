@@ -3,6 +3,9 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { StationDesktopApi, StationSearchHit } from '../shared/stationDesktop';
 
 contextBridge.exposeInMainWorld('station', {
+  analyzerSources: (profile) => ipcRenderer.invoke('station:analyzer-sources', profile),
+  analyzerPreview: (profile, url) => ipcRenderer.invoke('station:analyzer-preview', profile, url),
+  message: (profile, id) => ipcRenderer.invoke('station:message', profile, id),
   copyMessageText: (text) => ipcRenderer.invoke('station:copy-message-text', text),
   linkPreview: (url) => ipcRenderer.invoke('station:link-preview', url),
   openWebLink: (url) => ipcRenderer.invoke('station:open-web-link', url),
@@ -34,6 +37,8 @@ contextBridge.exposeInMainWorld('station', {
   roomOperation: (profile, id) => ipcRenderer.invoke('station:room-operation', profile, id),
   roomAction: (profile, command, password) =>
     ipcRenderer.invoke('station:room-action', profile, command, password),
+  roomClientCredential: (profile, radio, peer, action) =>
+    ipcRenderer.invoke('station:room-client-credential', profile, radio, peer, action),
 
   incidents: (profile, radio, closed, before) =>
     ipcRenderer.invoke('station:incidents', profile, radio, closed, before),
@@ -41,6 +46,12 @@ contextBridge.exposeInMainWorld('station', {
     ipcRenderer.invoke('station:incident', profile, radio, id, before),
   repeaterRole: (profile, radio, peer) =>
     ipcRenderer.invoke('station:repeater-role', profile, radio, peer),
+  repeaterSavedRoles: (profile, radio, peer) =>
+    ipcRenderer.invoke('station:repeater-saved-roles', profile, radio, peer),
+  repeaterForgetPassword: (profile, radio, peer, role) =>
+    ipcRenderer.invoke('station:repeater-forget-password', profile, radio, peer, role),
+  repeaterCredentialLogin: (profile, radio, peer, options) =>
+    ipcRenderer.invoke('station:repeater-credential-login', profile, radio, peer, options),
   nodePaths: (profile, radio, peer) =>
     ipcRenderer.invoke('station:node-paths', profile, radio, peer),
   repeaterAction: (profile, command, password) =>
@@ -78,6 +89,8 @@ contextBridge.exposeInMainWorld('station', {
   applyImport: (profile, id, capture, digest) =>
     ipcRenderer.invoke('station:apply-import', profile, id, capture, digest),
   exportProfile: (profile) => ipcRenderer.invoke('station:export-profile', profile),
+  saveArchiveRecord: (profile, collection, seq) =>
+    ipcRenderer.invoke('station:save-archive-record', profile, collection, seq),
   archive: (profile, kind, after) => ipcRenderer.invoke('station:archive', profile, kind, after),
   mediaList: (profile, conversation, after, sid) =>
     ipcRenderer.invoke('station:media-list', profile, conversation, after, sid),
@@ -99,6 +112,8 @@ contextBridge.exposeInMainWorld('station', {
   diagnostics: (profile) => ipcRenderer.invoke('station:diagnostics', profile),
   activity: (profile, before) => ipcRenderer.invoke('station:activity', profile, before),
   stopStation: (profile) => ipcRenderer.invoke('station:stop', profile),
+  resumeProjection: (profile, session, cursor) =>
+    ipcRenderer.invoke('station:resume-projection', profile, session, cursor),
   open: (profile) => ipcRenderer.invoke('station:open', profile),
   ports: (profile) => ipcRenderer.invoke('station:ports', profile),
   study: (profile, radio, span, before) =>
@@ -110,6 +125,8 @@ contextBridge.exposeInMainWorld('station', {
     ipcRenderer.invoke('station:history', profile, conversation, before),
   heardRelays: (profile, message) => ipcRenderer.invoke('station:heard-relays', profile, message),
   command: (profile, command) => ipcRenderer.invoke('station:command', profile, command),
+  pendingCommands: (profile) => ipcRenderer.invoke('station:pending-commands', profile),
+  dismissCommand: (profile, id) => ipcRenderer.invoke('station:dismiss-command', profile, id),
   changed: (profile, cursor) => ipcRenderer.invoke('station:changed', profile, cursor),
   cancelWatch: () => ipcRenderer.invoke('station:cancel-watch'),
 } satisfies StationDesktopApi);

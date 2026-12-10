@@ -1,8 +1,12 @@
 import { parseArgs } from 'node:util';
 
+import { Schema } from 'effect';
+
 import type { reportDraft } from '../../shared/mecp/reportDraft';
+import { BluetoothEndpoint } from '../../shared/stationBluetooth';
 import { isChannelScope } from '../../shared/stationChannelScope';
 import type { StationCommand } from '../../shared/stationContract';
+import { analyzerUsage, planAnalyzer } from './analyzerCli';
 import { boardUsage, planBoard } from './boardCli';
 import { directoryUsage, planDirectory } from './directoryCli';
 import { firmwareUsage } from './firmwareCli';
@@ -12,12 +16,17 @@ import { type MediaFilePlan, mediaUsage, planMedia } from './mediaCli';
 import { nodeUsage, planNode } from './nodeCli';
 import { validProfileName } from './profile';
 import { planRadioAccess, radioAccessUsage } from './radioAccessCli';
-import { planRepeater, repeaterUsage } from './repeaterCli';
+import { planRepeater, type RepeaterCredentialPlan, repeaterUsage } from './repeaterCli';
 import { planSchedule, type ScheduleFilePlan, scheduleUsage } from './scheduleCli';
 import { type KeyFilePlan, planSettings, settingsUsage } from './settingsCli';
 
 const options = {
+  paused: { type: 'boolean' },
+  handles: { type: 'boolean' },
+  provider: { type: 'string' },
+  index: { type: 'boolean' },
   remember: { type: 'boolean' },
+  unattended: { type: 'boolean' },
   saved: { type: 'boolean' },
   'password-stdin': { type: 'boolean' },
   expect: { type: 'string' },
@@ -75,15 +84,29 @@ type CommandPlan =
   | { action: 'inspect-firmware'; file: string; bootloader: boolean }
   | { action: 'export-wifi'; targetRadio: string; file: string }
   | KeyFilePlan
+  | RepeaterCredentialPlan
   | ScheduleFilePlan
   | { action: 'export-selection'; kind: 'waypoint' | 'incident'; id: string; file: string }
   | { action: 'map-pack' | 'map-clear-pack' }
   | { action: 'map-install-pack'; file: string }
   | MediaFilePlan
+  | { action: 'archive-record'; seq: number; collection: 'records' | 'conflicts' }
   | { action: 'profile-preview' | 'profile-export'; path: string }
   | { action: 'serve' | 'stop' | 'help' }
-  | { action: 'scoped-query'; path: (radio: string) => string }
-  | { action: 'query'; path: string }
+  | {
+      action: 'scoped-query';
+      path: (radio: string) => string;
+      decode?: (value: unknown) => unknown;
+    }
+  | { action: 'query'; path: string; decode?: (value: unknown) => unknown }
+  | { action: 'pending-commands' }
+  | {
+      action: 'room-client-credential';
+      peer: string;
+      kind: 'status' | 'forget' | 'migrate' | 'saved' | 'remember';
+      passwordStdin: boolean;
+    }
+  | { action: 'dismiss-command'; id: string }
   | {
       action: 'spectrum';
       view: 'status' | 'history' | 'histogram' | 'watch' | 'export';
@@ -102,7 +125,9 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord serve                              start the station in this terminal
   meshcord station status                     inspect the current station
   meshcord radio add-tcp <host> <port>         register a tcp companion
-  meshcord radio bluetooth                    scan for nearby or paired bluetooth devices
+  meshcord radio bluetooth [--handles]        scan for devices or provider-specific handles
+  meshcord radio add-ble <handle> --provider <provider>   register a discovered endpoint
+  meshcord radio pair-ble <handle> --provider <provider>  pair a discovered endpoint
   meshcord radio pair-ble <address>            request Windows pairing for one device
   meshcord radio add-ble <address>             register a bluetooth companion
   meshcord station diagnostics                inspect the station process and database counts
@@ -118,9 +143,12 @@ export const cliHelp = `meshcord — local meshcore station
   meshcord radio disconnect --radio <key>      release a connected companion
   meshcord room list                          show cached room servers and current roles
   meshcord room login <public-key>             join as a guest or pipe a password with --password-stdin
-  meshcord room login <public-key> --remember  remember a successful login and rejoin on reconnect
-  meshcord room login <public-key> --saved     join with this Windows user's saved credential
-  meshcord room forget <public-key>            clear the saved credential for this radio and host
+  meshcord room login <public-key> --remember  remember a successful login on this client
+  meshcord room login <public-key> --saved     join with the client password
+  meshcord room login <public-key> --remember --unattended  save on station for unattended rejoin
+  meshcord room saved|forget-local <public-key> --radio <key>  inspect or clear the client copy
+  meshcord room migrate <public-key>           verify a client copy and disable unattended rejoin
+  meshcord room forget <public-key>            disable the station's unattended rejoin
   meshcord room leave <public-key>             disconnect the room session
   meshcord room operation <id>                 inspect the room server's login or logout outcome
 ${repeaterUsage}
@@ -148,13 +176,16 @@ ${incidentUsage}
   meshcord chat open-direct <public-key>       open a direct conversation
   meshcord profile preview <donor-folder>        capture a donor and show import counts
   meshcord profile apply <capture-id> --digest <sha256>
-  meshcord profile archive [--kind messages]     browse preserved source records
+  meshcord profile archive [--kind messages]     browse preserved source records (--index for previews)
+  meshcord profile record <seq> [--kind conflicts]  stream a complete archived json record
   meshcord profile export <new-filename>         export a private SQLite snapshot
   meshcord chat retry <message> --attempt <n>
   meshcord chat mute|unmute <conversation>      change shared notification eligibility
   meshcord chat read <conversation> --through <message>
   meshcord chat watch --ndjson                 follow station changes
   meshcord operation get <id>                  inspect send evidence
+  meshcord operation pending                   reconcile unanswered cli commands
+  meshcord operation dismiss <command-id>      clear one local reminder after review
 
   meshcord spectrum status                     inspect the receiver and freshness
   meshcord spectrum history --window 15m        query observations (15m, 1h, 24h)
@@ -164,6 +195,7 @@ ${incidentUsage}
 
 ${boardUsage}
 ${mediaUsage}
+${analyzerUsage}
 ${nodeUsage}
   --profile <name>   select a local profile (default: default)
   --radio <key>      target the verified public key of the companion
@@ -286,6 +318,7 @@ export function planCli(args: string[], newId: () => string) {
     }
     if (area === 'identity') return planIdentity(verb, positionals.slice(2), values, commandId);
     if (area === 'media') return planMedia(verb, positionals.slice(2), values, commandId);
+    if (area === 'analyzer') return planAnalyzer(verb, positionals.slice(2), values, commandId);
     if (area === 'board') return planBoard(verb, positionals.slice(2), values, commandId);
     const command = verb ? area + ' ' + verb : area;
     const arities: Record<string, number> = {
@@ -294,6 +327,7 @@ export function planCli(args: string[], newId: () => string) {
       'profile export': 3,
       'profile apply': 3,
       'profile archive': 2,
+      'profile record': 3,
       'spectrum status': 2,
       'spectrum history': 2,
       'spectrum histogram': 2,
@@ -321,6 +355,9 @@ export function planCli(args: string[], newId: () => string) {
       'room list': 2,
       'room forget': 3,
       'room login': 3,
+      'room saved': 3,
+      'room forget-local': 3,
+      'room migrate': 3,
       'room leave': 3,
       'room operation': 3,
       'chat list': 2,
@@ -335,6 +372,8 @@ export function planCli(args: string[], newId: () => string) {
       'chat read': 3,
       'chat watch': 2,
       'operation get': 3,
+      'operation pending': 2,
+      'operation dismiss': 3,
     };
     if (!Object.hasOwn(arities, command) || positionals.length !== arities[command])
       throw new CliUsageError('unknown command or wrong number of arguments; see meshcord --help');
@@ -353,7 +392,8 @@ export function planCli(args: string[], newId: () => string) {
       'chat open-direct': ['radio', 'command-id'],
       'chat search': ['radio', 'conversation', 'limit', 'before'],
       'profile apply': ['digest', 'command-id'],
-      'profile archive': ['kind', 'limit', 'after'],
+      'profile archive': ['kind', 'limit', 'after', 'index'],
+      'profile record': ['kind'],
       'chat mute': ['radio', 'command-id'],
       'chat unmute': ['radio', 'command-id'],
       'monitor activity': ['before'],
@@ -361,15 +401,19 @@ export function planCli(args: string[], newId: () => string) {
       'monitor packet': ['radio'],
       'monitor paths': ['radio'],
       'room list': ['radio', 'after'],
-      'room login': ['radio', 'password-stdin', 'command-id', 'remember', 'saved'],
+      'room login': ['radio', 'password-stdin', 'command-id', 'remember', 'saved', 'unattended'],
+      'room saved': ['radio'],
+      'room forget-local': ['radio'],
+      'room migrate': ['radio'],
       'room forget': ['radio', 'command-id'],
       'room leave': ['radio', 'command-id'],
       'chat history': ['limit', 'before'],
       'chat send': ['radio', 'text', 'command-id', 'scope'],
       'chat retry': ['radio', 'attempt', 'command-id'],
       'chat read': ['radio', 'through', 'command-id'],
-      'radio add-ble': ['command-id'],
-      'radio pair-ble': ['command-id'],
+      'radio bluetooth': ['handles'],
+      'radio add-ble': ['command-id', 'provider'],
+      'radio pair-ble': ['command-id', 'provider'],
       'radio connect': ['command-id'],
       'radio disconnect': ['radio', 'command-id'],
       'radio add-serial': ['command-id'],
@@ -453,9 +497,30 @@ export function planCli(args: string[], newId: () => string) {
           }),
         };
       }
+      case 'profile record': {
+        const seq = Number(argument);
+        if (
+          !/^\d+$/.test(argument) ||
+          !Number.isSafeInteger(seq) ||
+          seq < 1 ||
+          (values.kind && values.kind !== 'conflicts')
+        )
+          throw new CliUsageError('expected an archive sequence and optional --kind conflicts');
+        return {
+          action: 'archive-record',
+          seq,
+          collection: values.kind === 'conflicts' ? 'conflicts' : 'records',
+        };
+      }
       case 'profile archive':
         if (values.kind) params.set('kind', values.kind);
-        return { action: 'query', path: pathWithQuery('/v1/profile/archive', params) };
+        return {
+          action: 'query',
+          path: pathWithQuery(
+            values.index ? '/v1/profile/archive-index' : '/v1/profile/archive',
+            params,
+          ),
+        };
       case 'serve':
         return { action: 'serve' };
       case 'station status':
@@ -463,9 +528,26 @@ export function planCli(args: string[], newId: () => string) {
       case 'radio list':
         return { action: 'query', path: '/v1/radios' };
       case 'radio bluetooth':
-        return { action: 'query', path: '/v1/bluetooth' };
+        return {
+          action: 'query',
+          path: values.handles ? '/v1/bluetooth/discovery' : '/v1/bluetooth',
+        };
       case 'radio add-ble':
       case 'radio pair-ble': {
+        if (values.provider !== undefined) {
+          const endpoint = { provider: values.provider, handle: argument };
+          if (!Schema.is(BluetoothEndpoint)(endpoint))
+            throw new CliUsageError('choose a provider and handle from radio bluetooth --handles');
+          return {
+            action: 'mutate',
+            needsRadio: false,
+            command: () => ({
+              kind: verb === 'add-ble' ? 'radio.add_bluetooth' : 'radio.pair_bluetooth',
+              command_id: commandId,
+              endpoint,
+            }),
+          };
+        }
         const address = argument.replace(/[:-]/g, '').toLowerCase();
         if (!/^[0-9a-f]{12}$/.test(address))
           throw new CliUsageError('choose a bluetooth address from radio bluetooth');
@@ -531,12 +613,40 @@ export function planCli(args: string[], newId: () => string) {
       case 'room operation':
         return { action: 'query', path: '/v1/rooms/operations/' + encodeURIComponent(argument) };
       case 'room login':
+      case 'room saved':
+      case 'room forget-local':
+      case 'room migrate':
       case 'room forget':
       case 'room leave': {
         if (!/^[a-f0-9]{64}$/.test(argument))
           throw new CliUsageError('expected the full room public key');
         if (values.saved && (values.remember || values['password-stdin']))
           throw new CliUsageError('--saved uses a stored credential');
+        if (values.unattended && !values.remember && !values.saved)
+          throw new CliUsageError('select --remember or --saved with --unattended');
+        if (
+          verb === 'saved' ||
+          verb === 'forget-local' ||
+          verb === 'migrate' ||
+          (verb === 'login' && !values.unattended && (values.remember || values.saved))
+        ) {
+          const kind =
+            verb === 'saved'
+              ? 'status'
+              : verb === 'forget-local'
+                ? 'forget'
+                : verb === 'migrate'
+                  ? 'migrate'
+                  : values.saved
+                    ? 'saved'
+                    : 'remember';
+          return {
+            action: 'room-client-credential',
+            peer: argument,
+            kind,
+            passwordStdin: values['password-stdin'] === true,
+          };
+        }
         const kind =
           verb === 'login' ? 'room.login' : verb === 'forget' ? 'room.forget' : 'room.leave';
         return {
@@ -584,6 +694,10 @@ export function planCli(args: string[], newId: () => string) {
         };
       case 'operation get':
         return { action: 'query', path: '/v1/operations/' + encodeURIComponent(argument) };
+      case 'operation pending':
+        return { action: 'pending-commands' };
+      case 'operation dismiss':
+        return { action: 'dismiss-command', id: argument };
       case 'chat watch':
         return { action: 'watch', after: values.after, radio };
       case 'radio ports':
@@ -662,5 +776,12 @@ export function planCli(args: string[], newId: () => string) {
       }
     }
   };
-  return { ...action(), profile, radio, format, commandId };
+  return {
+    ...action(),
+    profile,
+    radio,
+    format,
+    commandId,
+    explicitId: values['command-id'] !== undefined,
+  };
 }

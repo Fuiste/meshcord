@@ -1,5 +1,8 @@
 import { Schema } from 'effect';
 
+import { MediaArtifact } from './meshcordMedia/station';
+import { AnalyzerMessageEvidence } from './stationAnalyzer';
+
 const nullable = Schema.NullOr(Schema.String);
 export const StationConversationRow = Schema.Struct({
   conversation_id: Schema.String,
@@ -13,6 +16,7 @@ export const StationConversationRow = Schema.Struct({
   fingerprint: Schema.optional(nullable),
   active: Schema.Boolean,
   preview: nullable,
+  last_sequence: Schema.optional(Schema.Int),
   last_message_id: nullable,
   unread_count: Schema.Int,
   muted: Schema.optional(Schema.Boolean),
@@ -63,6 +67,8 @@ export const StationSnapshot = Schema.Struct({
   incident_revision: Schema.optional(Schema.Int),
   node_revision: Schema.optional(Schema.Int),
   api_version: Schema.Literal(1),
+  session_id: Schema.optional(Schema.String),
+  capabilities: Schema.optional(Schema.Array(Schema.String)),
   cursor: Schema.String,
   conversations: Schema.Array(StationConversationRow),
   unread_groups: Schema.optional(
@@ -81,11 +87,13 @@ export const StationSnapshot = Schema.Struct({
 export type StationSnapshot = typeof StationSnapshot.Type;
 export const StationNegotiation = Schema.Struct({
   api_version: StationSnapshot.fields.api_version,
+  capabilities: StationSnapshot.fields.capabilities,
   cursor: StationSnapshot.fields.cursor,
   radios: Schema.Array(Schema.Struct({ radio_id: radio.fields.radio_id })),
 });
 export type StationNegotiation = typeof StationNegotiation.Type;
 export const StationHistory = Schema.Struct({
+  photo_attachments: Schema.optional(Schema.Record(Schema.String, MediaArtifact)),
   local_radio_name: Schema.optional(Schema.String),
   reply_owners: Schema.optional(Schema.Record(Schema.String, Schema.Boolean)),
   merged_conversation_ids: Schema.optional(Schema.Array(Schema.String)),
@@ -97,6 +105,7 @@ export const StationHistory = Schema.Struct({
       sender: Schema.String,
       text: Schema.String,
       channel_scope: Schema.optional(Schema.String),
+      observation: Schema.optional(AnalyzerMessageEvidence),
       reception: Schema.optional(
         Schema.Struct({
           snr_db: Schema.optional(Schema.Finite),
@@ -127,6 +136,7 @@ export const StationSearchResults = Schema.Struct({
       message_id: Schema.String,
       conversation_id: Schema.String,
       conversation_name: Schema.String,
+      observation: Schema.optional(AnalyzerMessageEvidence),
       sender: Schema.String,
       text: Schema.String,
       timestamp: Schema.Finite,

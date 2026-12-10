@@ -61,6 +61,7 @@ export interface MeshcoreHandlers {
   readonly onAck?: (event: MeshcoreAck) => void | Promise<void>;
   readonly onMessage: (message: MeshcoreStationMessage) => void | Promise<void>;
   readonly onRxLog?: (event: MeshcoreStationRxLog) => void | Promise<void>;
+  readonly onReceiveGap?: (reason: 'write_failed' | 'drain_timeout', pending: number) => void;
   readonly onDisconnect: (error: Error) => void;
 }
 
@@ -147,6 +148,8 @@ export async function connectMeshcoreTransport(
   let dirty = false;
   let pulling = false;
   let closing = false;
+  let abandoned = false;
+  let drained: Promise<void> | undefined;
   let pendingDeliveries = 0;
   let delivered: Promise<void> = Promise.resolve();
   const early: InboxFrame[] = [];
@@ -157,13 +160,32 @@ export async function connectMeshcoreTransport(
     event.transition = slot !== undefined && rotation.guarded.has(slot);
     pendingDeliveries++;
     delivered = delivered
-      .then(() => (closing ? undefined : decode(event)))
+      .then(() => (abandoned ? undefined : decode(event)))
       .catch((cause: unknown) => {
+        handlers.onReceiveGap?.('write_failed', pendingDeliveries);
         link.close(asMeshcoreError(cause));
       })
       .finally(() => {
         pendingDeliveries--;
       });
+  }
+
+  // The wire is closed before draining, so no later frame can extend this deadline.
+  function drain() {
+    if (drained) return drained;
+    if (!pendingDeliveries) return Promise.resolve();
+    drained = new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        abandoned = true;
+        handlers.onReceiveGap?.('drain_timeout', pendingDeliveries);
+        resolve();
+      }, 5000);
+      void delivered.then(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+    return drained;
   }
 
   function receive(frame: Buffer, observedAt: number): void {
@@ -217,7 +239,7 @@ export async function connectMeshcoreTransport(
     rooms.close();
     repeaters.close();
     if (session && !closing)
-      void delivered.then(() => {
+      void drain().then(() => {
         if (!closing) handlers.onDisconnect(error);
       });
   });
@@ -400,12 +422,16 @@ export async function connectMeshcoreTransport(
           });
         });
       },
-      close() {
+      async close() {
         closing = true;
         early.length = 0;
-        for (const key of secrets.values()) key.fill(0);
         link.close();
-        return link.released;
+        try {
+          await drain();
+          await link.released;
+        } finally {
+          for (const key of secrets.values()) key.fill(0);
+        }
       },
     };
     return session;

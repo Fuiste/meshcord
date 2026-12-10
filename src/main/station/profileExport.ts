@@ -6,6 +6,7 @@ import { backup, DatabaseSync } from 'node:sqlite';
 
 import type { ProfileExport } from '../../shared/stationMigration';
 import { privateDirectory } from './localPermissions';
+import { stripIncompleteImports } from './profilePublication';
 
 export async function exportStationProfile(
   targetProfileDirectory: string,
@@ -28,6 +29,7 @@ export async function exportStationProfile(
       try {
         // Keep the portable artifact self-contained even when its source is live in WAL mode.
         check.exec('PRAGMA journal_mode=DELETE');
+        stripIncompleteImports(check);
         if (check.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok')
           throw new Error('exported SQLite snapshot failed verification');
       } finally {

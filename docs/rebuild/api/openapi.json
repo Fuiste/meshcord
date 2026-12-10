@@ -3,6 +3,71 @@
   "info": { "title": "Meshcord station", "version": "1.0.0" },
   "security": [{ "stationToken": [] }],
   "paths": {
+    "/v1/profile/export": {
+      "get": {
+        "operationId": "get_profile_export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/octet-stream": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
+    "/v1/profile/captures/{capture}": {
+      "post": {
+        "operationId": "post_profile_captures_capture",
+        "parameters": [
+          {
+            "name": "capture",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[a-f0-9-]{36}$" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": { "schema": { "type": "string", "format": "binary" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Ready" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
     "/v1/identity-backups": {
       "get": {
         "operationId": "get_identity_backups",
@@ -144,6 +209,60 @@
         }
       }
     },
+    "/v1/analyzers": {
+      "get": {
+        "operationId": "get_analyzers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/AnalyzerSources" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
+    "/v1/analyzers/preview": {
+      "get": {
+        "operationId": "get_analyzers_preview",
+        "parameters": [
+          { "name": "url", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/AnalyzerPreview" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
     "/v1/serial-ports": {
       "get": {
         "operationId": "get_serial_ports",
@@ -196,6 +315,34 @@
         }
       }
     },
+    "/v1/bluetooth/discovery": {
+      "get": {
+        "operationId": "get_bluetooth_discovery",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BluetoothDiscovery" }
+              }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
     "/v1/commands": {
       "post": {
         "x-command-results": {
@@ -227,6 +374,14 @@
             "schema": { "$ref": "#/components/schemas/RegisteredDevice" }
           },
           "radio.pair_ble": { "status": 200, "schema": { "$ref": "#/components/schemas/Paired" } },
+          "radio.add_bluetooth": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/RegisteredDevice" }
+          },
+          "radio.pair_bluetooth": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/PairedEndpoint" }
+          },
           "radio.connect": {
             "status": 200,
             "schema": { "$ref": "#/components/schemas/Connected" }
@@ -292,9 +447,21 @@
             "status": 200,
             "schema": { "$ref": "#/components/schemas/MediaReceipt" }
           },
+          "analyzer.save": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/AnalyzerReceipt" }
+          },
+          "analyzer.remove": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/AnalyzerReceipt" }
+          },
           "media.fetch": {
             "status": 200,
             "schema": { "$ref": "#/components/schemas/MediaReceipt" }
+          },
+          "media.auto_download": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/MediaPhotoPolicy" }
           },
           "room.login": { "status": 200, "schema": { "$ref": "#/components/schemas/HostReceipt" } },
           "room.leave": { "status": 200, "schema": { "$ref": "#/components/schemas/HostReceipt" } },
@@ -424,6 +591,39 @@
             "description": "Accepted chat transmission. Reuse the command id to recover its receipt.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ChatOperation" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
+    "/v1/commands/{id}/receipt": {
+      "get": {
+        "operationId": "get_commands_id_receipt",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/CommandReceipt" } }
             }
           },
           "401": {
@@ -671,6 +871,34 @@
         }
       }
     },
+    "/v1/messages/{message_id}": {
+      "get": {
+        "operationId": "get_messages_message_id",
+        "parameters": [
+          { "name": "message_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Message" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
     "/v1/search": {
       "get": {
         "operationId": "get_search",
@@ -852,6 +1080,7 @@
     },
     "/v1/nodes/{radio}/{peer}/history": {
       "get": {
+        "security": [{ "stationToken": [] }],
         "operationId": "get_nodes_radio_peer_history",
         "parameters": [
           {
@@ -866,9 +1095,28 @@
             "required": true,
             "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
           },
-          { "name": "series", "in": "query", "required": true, "schema": { "type": "string" } },
-          { "name": "since", "in": "query", "required": false, "schema": { "type": "string" } },
-          { "name": "until", "in": "query", "required": false, "schema": { "type": "string" } }
+          {
+            "name": "series",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[a-zA-Z0-9_.:-]{1,96}$" }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [{ "type": "string", "pattern": "^\\d{1,16}$" }, { "type": "null" }]
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [{ "type": "string", "pattern": "^\\d{1,16}$" }, { "type": "null" }]
+            }
+          }
         ],
         "responses": {
           "200": {
@@ -1291,6 +1539,66 @@
         }
       }
     },
+    "/v1/profile/archive-index": {
+      "get": {
+        "operationId": "get_profile_archive_index",
+        "parameters": [
+          { "name": "kind", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "after", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ArchiveIndex" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
+    "/v1/profile/archive/{collection}/{seq}": {
+      "get": {
+        "operationId": "get_profile_archive_collection_seq",
+        "parameters": [
+          { "name": "collection", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "seq", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "offset", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ArchiveChunk" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
     "/v1/profile/archive": {
       "get": {
         "operationId": "get_profile_archive",
@@ -1631,13 +1939,14 @@
     },
     "/v1/repeaters/operations/{id}": {
       "get": {
+        "security": [{ "stationToken": [] }],
         "operationId": "get_repeaters_operations_id",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
-            "schema": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" }
+            "schema": { "type": "string", "pattern": "^[-\\w.:]{1,128}$" }
           }
         ],
         "responses": {
@@ -2127,6 +2436,53 @@
           {
             "type": "object",
             "properties": {
+              "source_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" },
+              "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+              "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+              "base_url": { "type": "string", "minLength": 1, "maxLength": 2048 },
+              "enabled": { "type": "boolean" },
+              "bindings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "conversation_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" },
+                    "channel": { "type": "string", "minLength": 1, "maxLength": 100 }
+                  },
+                  "required": ["conversation_id", "channel"],
+                  "additionalProperties": false
+                },
+                "minItems": 1,
+                "maxItems": 64
+              },
+              "kind": { "type": "string", "enum": ["analyzer.save"] },
+              "command_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" }
+            },
+            "required": [
+              "source_id",
+              "radio_id",
+              "name",
+              "base_url",
+              "enabled",
+              "bindings",
+              "kind",
+              "command_id"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "enum": ["analyzer.remove"] },
+              "command_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" },
+              "source_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" }
+            },
+            "required": ["kind", "command_id", "source_id"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
               "command_id": {
                 "type": "string",
                 "minLength": 1,
@@ -2185,6 +2541,26 @@
           {
             "type": "object",
             "properties": {
+              "kind": { "type": "string", "enum": ["media.auto_download"] },
+              "command_id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"
+              },
+              "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+              "conversation_id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"
+              },
+              "enabled": { "type": "boolean" }
+            },
+            "required": ["kind", "command_id", "radio_id", "conversation_id", "enabled"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
               "command_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
               "kind": { "type": "string", "enum": ["radio.add_ble"] },
               "address": { "type": "string", "pattern": "^[0-9a-f]{12}$" }
@@ -2200,6 +2576,52 @@
               "address": { "type": "string", "pattern": "^[0-9a-f]{12}$" }
             },
             "required": ["command_id", "kind", "address"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
+              "kind": { "type": "string", "enum": ["radio.add_bluetooth"] },
+              "endpoint": {
+                "type": "object",
+                "properties": {
+                  "provider": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+                  "handle": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "pattern": "^[^\\p{Cc}]+$"
+                  }
+                },
+                "required": ["provider", "handle"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["command_id", "kind", "endpoint"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "command_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
+              "kind": { "type": "string", "enum": ["radio.pair_bluetooth"] },
+              "endpoint": {
+                "type": "object",
+                "properties": {
+                  "provider": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+                  "handle": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "pattern": "^[^\\p{Cc}]+$"
+                  }
+                },
+                "required": ["provider", "handle"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["command_id", "kind", "endpoint"],
             "additionalProperties": false
           },
           {
@@ -2233,7 +2655,10 @@
               "command_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
               "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
               "peer_key": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-              "kind": { "type": "string", "enum": ["room.forget"] }
+              "kind": { "type": "string", "enum": ["room.forget"] },
+              "expected_version": {
+                "anyOf": [{ "type": "string", "pattern": "^[a-f0-9]{64}$" }, { "type": "null" }]
+              }
             },
             "required": ["command_id", "radio_id", "peer_key", "kind"],
             "additionalProperties": false
@@ -3133,7 +3558,13 @@
           "command_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
           "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
           "peer_key": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-          "password": { "type": "string", "maxLength": 15 }
+          "password": { "type": "string", "maxLength": 15 },
+          "verification": {
+            "anyOf": [
+              { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
+              { "type": "null" }
+            ]
+          }
         },
         "required": ["command_id", "radio_id", "peer_key", "password"],
         "additionalProperties": false
@@ -3145,6 +3576,95 @@
         "additionalProperties": false
       },
       "Empty": { "not": { "type": "null" } },
+      "AnalyzerPreview": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "base_url": { "type": "string", "minLength": 1, "maxLength": 2048 },
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "channel": { "type": "string", "minLength": 1, "maxLength": 100 },
+                "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+                "fingerprint": { "type": "string" }
+              },
+              "required": ["channel", "name", "fingerprint"],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": ["name", "base_url", "channels"],
+        "additionalProperties": true
+      },
+      "AnalyzerSources": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" },
+                "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+                "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+                "base_url": { "type": "string", "minLength": 1, "maxLength": 2048 },
+                "enabled": { "type": "boolean" },
+                "bindings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "conversation_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" },
+                      "channel": { "type": "string", "minLength": 1, "maxLength": 100 },
+                      "fingerprint": { "type": "string" },
+                      "cursor": { "type": "number" },
+                      "enabled_since": { "type": "number" }
+                    },
+                    "required": [
+                      "conversation_id",
+                      "channel",
+                      "fingerprint",
+                      "cursor",
+                      "enabled_since"
+                    ],
+                    "additionalProperties": true
+                  }
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "state": {
+                  "type": "string",
+                  "enum": ["connecting", "live", "offline", "catching_up", "paused"]
+                },
+                "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "last_success_at": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                "gap": { "type": "boolean" }
+              },
+              "required": [
+                "source_id",
+                "radio_id",
+                "name",
+                "base_url",
+                "enabled",
+                "bindings",
+                "revision",
+                "state",
+                "error",
+                "last_success_at",
+                "gap"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": ["sources"],
+        "additionalProperties": true
+      },
       "IdentityArchives": {
         "type": "object",
         "properties": {
@@ -3218,6 +3738,46 @@
           "message": { "type": "string" }
         },
         "required": ["code", "message"],
+        "additionalProperties": true
+      },
+      "CommandReceipt": {
+        "type": "object",
+        "properties": {
+          "command_id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
+          "status": { "type": "string", "enum": ["missing", "pending", "complete", "failed"] },
+          "operation_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "request_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "artifact_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "message_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "evidence": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "invalid_input",
+                  "denied",
+                  "not_found",
+                  "conflict",
+                  "resync_required",
+                  "busy",
+                  "unavailable",
+                  "unsupported",
+                  "outcome_unknown",
+                  "internal"
+                ]
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["command_id", "status"],
+        "additionalProperties": true
+      },
+      "AnalyzerReceipt": {
+        "type": "object",
+        "properties": { "source_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" } },
+        "required": ["source_id"],
         "additionalProperties": true
       },
       "ContactPermissionReceipt": {
@@ -3352,6 +3912,12 @@
           },
           "active": { "type": "boolean" },
           "preview": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "last_sequence": {
+            "anyOf": [
+              { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+              { "type": "null" }
+            ]
+          },
           "last_message_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
           "unread_count": {
             "type": "integer",
@@ -3441,6 +4007,28 @@
           "paired": { "type": "boolean", "enum": [true] }
         },
         "required": ["address", "paired"],
+        "additionalProperties": true
+      },
+      "PairedEndpoint": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "object",
+            "properties": {
+              "provider": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+              "handle": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "pattern": "^[^\\p{Cc}]+$"
+              }
+            },
+            "required": ["provider", "handle"],
+            "additionalProperties": true
+          },
+          "paired": { "type": "boolean", "enum": [true] }
+        },
+        "required": ["endpoint", "paired"],
         "additionalProperties": true
       },
       "RefreshedContacts": {
@@ -3565,6 +4153,21 @@
           "state": { "type": "string", "enum": ["pending", "complete", "failed"] }
         },
         "required": ["operation_id", "state"],
+        "additionalProperties": true
+      },
+      "MediaPhotoPolicy": {
+        "type": "object",
+        "properties": {
+          "conversation_id": { "type": "string" },
+          "auto_download": { "type": "boolean" },
+          "enabled_since": {
+            "anyOf": [
+              { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["conversation_id", "auto_download", "enabled_since"],
         "additionalProperties": true
       },
       "MediaReceipt": {
@@ -3873,6 +4476,10 @@
         "type": "object",
         "properties": {
           "cursor": { "type": "string", "minLength": 1 },
+          "previous_cursor": {
+            "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }]
+          },
+          "replayed": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
           "kind": {
             "type": "string",
             "enum": [
@@ -3884,6 +4491,9 @@
               "incident.updated",
               "media.updated",
               "message.created",
+              "message.observed",
+              "message.updated",
+              "message.heard",
               "operation.updated",
               "station.updated"
             ]
@@ -3897,7 +4507,10 @@
       },
       "CheckpointEvent": {
         "type": "object",
-        "properties": { "cursor": { "type": "string", "minLength": 1 } },
+        "properties": {
+          "cursor": { "type": "string", "minLength": 1 },
+          "previous_cursor": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] }
+        },
         "required": ["cursor"],
         "additionalProperties": true
       },
@@ -3923,6 +4536,10 @@
             ]
           },
           "api_version": { "type": "number", "enum": [1] },
+          "session_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "capabilities": {
+            "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }]
+          },
           "cursor": { "type": "string" },
           "conversations": {
             "type": "array",
@@ -3971,6 +4588,16 @@
                 },
                 "active": { "type": "boolean" },
                 "preview": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "last_sequence": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    { "type": "null" }
+                  ]
+                },
                 "last_message_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                 "unread_count": {
                   "type": "integer",
@@ -4096,6 +4723,96 @@
       "History": {
         "type": "object",
         "properties": {
+          "photo_attachments": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "artifact_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"
+                    },
+                    "radio_id": { "type": "string" },
+                    "conversation_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$"
+                    },
+                    "sid": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "origin": { "type": "string", "enum": ["self", "remote"] },
+                    "media_kind": { "type": "string", "enum": ["photo", "voice"] },
+                    "mode": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "measure": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "caption": { "type": "string" },
+                    "packets": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "received": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "created_at": { "type": "number" },
+                    "serve_until": { "type": "number" },
+                    "last_activity_at": {
+                      "anyOf": [{ "type": "number" }, { "type": "null" }, { "type": "null" }]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "available",
+                        "announced",
+                        "requesting",
+                        "waiting",
+                        "fetching",
+                        "no_reply",
+                        "paused",
+                        "failed",
+                        "ambiguous"
+                      ]
+                    },
+                    "allow_cleartext": { "type": "boolean" }
+                  },
+                  "required": [
+                    "artifact_id",
+                    "radio_id",
+                    "conversation_id",
+                    "sid",
+                    "origin",
+                    "media_kind",
+                    "mode",
+                    "measure",
+                    "caption",
+                    "packets",
+                    "received",
+                    "created_at",
+                    "serve_until",
+                    "status",
+                    "allow_cleartext"
+                  ],
+                  "additionalProperties": true
+                }
+              },
+              { "type": "null" }
+            ]
+          },
           "local_radio_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
           "reply_owners": {
             "anyOf": [
@@ -4119,6 +4836,38 @@
                 "sender": { "type": "string" },
                 "text": { "type": "string" },
                 "channel_scope": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "observation": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "local_heard": { "type": "boolean" },
+                        "first_seen_at": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                        "unread": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "source_id": {
+                                "type": "string",
+                                "pattern": "^[\\w][\\w.:-]{0,127}$"
+                              },
+                              "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+                              "observed_at": { "type": "number" },
+                              "observers": { "type": "array", "items": { "type": "string" } }
+                            },
+                            "required": ["source_id", "name", "observed_at", "observers"],
+                            "additionalProperties": true
+                          }
+                        }
+                      },
+                      "required": ["local_heard", "sources"],
+                      "additionalProperties": true
+                    },
+                    { "type": "null" }
+                  ]
+                },
                 "reception": {
                   "anyOf": [
                     {
@@ -4193,6 +4942,111 @@
         "required": ["messages", "next"],
         "additionalProperties": true
       },
+      "Message": {
+        "type": "object",
+        "properties": {
+          "message_id": { "type": "string" },
+          "conversation_id": { "type": "string" },
+          "sender": { "type": "string" },
+          "text": { "type": "string" },
+          "channel_scope": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "observation": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "local_heard": { "type": "boolean" },
+                  "first_seen_at": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                  "unread": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+                  "sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "source_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" },
+                        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+                        "observed_at": { "type": "number" },
+                        "observers": { "type": "array", "items": { "type": "string" } }
+                      },
+                      "required": ["source_id", "name", "observed_at", "observers"],
+                      "additionalProperties": true
+                    }
+                  }
+                },
+                "required": ["local_heard", "sources"],
+                "additionalProperties": true
+              },
+              { "type": "null" }
+            ]
+          },
+          "reception": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "snr_db": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                  "rssi_dbm": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                  "heard_count": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      { "type": "null" }
+                    ]
+                  },
+                  "hops": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      { "type": "null" }
+                    ]
+                  }
+                },
+                "additionalProperties": true
+              },
+              { "type": "null" }
+            ]
+          },
+          "timestamp": { "type": "number" },
+          "observed_at": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+          "direction": { "type": "string", "enum": ["inbound", "outbound"] },
+          "latest_attempt": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "state": { "type": "string" },
+                  "attempt": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "operation_id": { "type": "string" },
+                  "updated_at": { "anyOf": [{ "type": "number" }, { "type": "null" }] }
+                },
+                "required": ["state", "attempt", "operation_id"],
+                "additionalProperties": true
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": [
+          "message_id",
+          "conversation_id",
+          "sender",
+          "text",
+          "timestamp",
+          "direction",
+          "latest_attempt"
+        ],
+        "additionalProperties": true
+      },
       "HeardRelays": {
         "type": "object",
         "properties": {
@@ -4252,6 +5106,38 @@
                 "message_id": { "type": "string" },
                 "conversation_id": { "type": "string" },
                 "conversation_name": { "type": "string" },
+                "observation": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "local_heard": { "type": "boolean" },
+                        "first_seen_at": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                        "unread": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "source_id": {
+                                "type": "string",
+                                "pattern": "^[\\w][\\w.:-]{0,127}$"
+                              },
+                              "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+                              "observed_at": { "type": "number" },
+                              "observers": { "type": "array", "items": { "type": "string" } }
+                            },
+                            "required": ["source_id", "name", "observed_at", "observers"],
+                            "additionalProperties": true
+                          }
+                        }
+                      },
+                      "required": ["local_heard", "sources"],
+                      "additionalProperties": true
+                    },
+                    { "type": "null" }
+                  ]
+                },
                 "sender": { "type": "string" },
                 "text": { "type": "string" },
                 "timestamp": { "type": "number" },
@@ -4399,6 +5285,16 @@
                 },
                 "active": { "type": "boolean" },
                 "preview": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "last_sequence": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    { "type": "null" }
+                  ]
+                },
                 "last_message_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                 "unread_count": {
                   "type": "integer",
@@ -4851,11 +5747,44 @@
           },
           "created_at": { "type": "number" },
           "serve_until": { "type": "number" },
+          "last_activity_at": {
+            "anyOf": [{ "type": "number" }, { "type": "null" }, { "type": "null" }]
+          },
           "status": {
             "type": "string",
-            "enum": ["available", "announced", "fetching", "ambiguous"]
+            "enum": [
+              "available",
+              "announced",
+              "requesting",
+              "waiting",
+              "fetching",
+              "no_reply",
+              "paused",
+              "failed",
+              "ambiguous"
+            ]
           },
-          "allow_cleartext": { "type": "boolean" }
+          "allow_cleartext": { "type": "boolean" },
+          "reception": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ordinal": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "observed_at": { "type": "number" },
+                "profile": {
+                  "anyOf": [{ "type": "string", "enum": ["primary", "radio2"] }, { "type": "null" }]
+                },
+                "snr_db": { "type": "number" }
+              },
+              "required": ["ordinal", "observed_at", "profile", "snr_db"],
+              "additionalProperties": true
+            }
+          }
         },
         "required": [
           "artifact_id",
@@ -4872,7 +5801,8 @@
           "created_at",
           "serve_until",
           "status",
-          "allow_cleartext"
+          "allow_cleartext",
+          "reception"
         ],
         "additionalProperties": true
       },
@@ -4923,9 +5853,22 @@
               },
               "created_at": { "type": "number" },
               "serve_until": { "type": "number" },
+              "last_activity_at": {
+                "anyOf": [{ "type": "number" }, { "type": "null" }, { "type": "null" }]
+              },
               "status": {
                 "type": "string",
-                "enum": ["available", "announced", "fetching", "ambiguous"]
+                "enum": [
+                  "available",
+                  "announced",
+                  "requesting",
+                  "waiting",
+                  "fetching",
+                  "no_reply",
+                  "paused",
+                  "failed",
+                  "ambiguous"
+                ]
               },
               "allow_cleartext": { "type": "boolean" }
             },
@@ -4956,6 +5899,7 @@
       "MediaPage": {
         "type": "object",
         "properties": {
+          "auto_download": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
           "artifacts": {
             "type": "array",
             "items": {
@@ -5002,9 +5946,22 @@
                 },
                 "created_at": { "type": "number" },
                 "serve_until": { "type": "number" },
+                "last_activity_at": {
+                  "anyOf": [{ "type": "number" }, { "type": "null" }, { "type": "null" }]
+                },
                 "status": {
                   "type": "string",
-                  "enum": ["available", "announced", "fetching", "ambiguous"]
+                  "enum": [
+                    "available",
+                    "announced",
+                    "requesting",
+                    "waiting",
+                    "fetching",
+                    "no_reply",
+                    "paused",
+                    "failed",
+                    "ambiguous"
+                  ]
                 },
                 "allow_cleartext": { "type": "boolean" }
               },
@@ -5238,6 +6195,41 @@
                 "nearby": { "type": "boolean" }
               },
               "required": ["address", "name", "paired", "nearby"],
+              "additionalProperties": true
+            },
+            "maxItems": 256
+          }
+        },
+        "required": ["devices"],
+        "additionalProperties": true
+      },
+      "BluetoothDiscovery": {
+        "type": "object",
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "endpoint": {
+                  "type": "object",
+                  "properties": {
+                    "provider": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+                    "handle": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256,
+                      "pattern": "^[^\\p{Cc}]+$"
+                    }
+                  },
+                  "required": ["provider", "handle"],
+                  "additionalProperties": true
+                },
+                "name": { "type": "string", "maxLength": 120 },
+                "paired": { "type": "boolean" },
+                "nearby": { "type": "boolean" }
+              },
+              "required": ["endpoint", "name", "paired", "nearby"],
               "additionalProperties": true
             },
             "maxItems": 256
@@ -6282,6 +7274,62 @@
         "required": ["rows", "next"],
         "additionalProperties": true
       },
+      "ArchiveIndex": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "seq": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "source_id": { "type": "string" },
+                "kind": { "type": "string" },
+                "source_key": { "type": "string" },
+                "radio_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "preview": { "type": "string" }
+              },
+              "required": [
+                "seq",
+                "source_id",
+                "kind",
+                "source_key",
+                "radio_id",
+                "bytes",
+                "preview"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "next": {
+            "anyOf": [
+              { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["rows", "next"],
+        "additionalProperties": true
+      },
+      "ArchiveChunk": {
+        "type": "object",
+        "properties": {
+          "data": { "type": "string" },
+          "bytes": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+          "offset": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+        },
+        "required": ["data", "bytes", "offset"],
+        "additionalProperties": true
+      },
       "RoomDirectory": {
         "type": "object",
         "properties": {
@@ -6338,6 +7386,7 @@
                       { "type": "null" }
                     ]
                   },
+                  "verification": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                   "conversation_id": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
                 },
                 "required": ["joined"],
@@ -6831,6 +7880,7 @@
           { "$ref": "#/components/schemas/Conversation" },
           { "$ref": "#/components/schemas/RegisteredDevice" },
           { "$ref": "#/components/schemas/Paired" },
+          { "$ref": "#/components/schemas/PairedEndpoint" },
           { "$ref": "#/components/schemas/Connected" },
           { "$ref": "#/components/schemas/ConfiguredRadio" },
           { "$ref": "#/components/schemas/ContactPermissionReceipt" },
@@ -6843,6 +7893,8 @@
           { "$ref": "#/components/schemas/BoardHost" },
           { "$ref": "#/components/schemas/BoardOperation" },
           { "$ref": "#/components/schemas/MediaReceipt" },
+          { "$ref": "#/components/schemas/AnalyzerReceipt" },
+          { "$ref": "#/components/schemas/MediaPhotoPolicy" },
           { "$ref": "#/components/schemas/HostReceipt" },
           { "$ref": "#/components/schemas/SchedulePolicy" },
           { "$ref": "#/components/schemas/ScheduleRun" },

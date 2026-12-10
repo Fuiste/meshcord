@@ -7,6 +7,7 @@ import {
   repeaterFields,
 } from '../../shared/stationRepeater';
 import { describeFailure } from './describeFailure';
+import { RepeaterAccess, type RepeaterLogin } from './RepeaterAccess';
 import { RepeaterMaintenance } from './RepeaterMaintenance';
 import { RepeaterNeighbors } from './RepeaterNeighbors';
 import { requestRepeaterOperation } from './repeaterReceipt';
@@ -162,7 +163,6 @@ export function StationRepeater({
   onObserved: () => void;
 }) {
   const [role, setRole] = useState<string | null>(null);
-  const [password, setPassword] = useState('');
   const [pending, setPending] = useState('');
   const [error, setError] = useState('');
   const [observations, setObservations] = useState<Observations>({});
@@ -191,7 +191,10 @@ export function StationRepeater({
   }, [api, profile, radio, peer, available]);
 
   const writableField = writable.find((key) => key === field);
-  async function submit(kind: Kind, options: { trace?: boolean; field?: typeof field } = {}) {
+  async function submit(
+    kind: Kind,
+    options: { trace?: boolean; field?: typeof field; login?: RepeaterLogin } = {},
+  ) {
     const controller = session.current;
     if (!controller || controller.signal.aborted || busy.current || !available) return;
     const signal = controller.signal;
@@ -237,10 +240,20 @@ export function StationRepeater({
     }
     busy.current = true;
     setError('');
-    const credential = kind === 'repeater.login' ? password : undefined;
-    setPassword('');
     try {
-      await execute(command, credential);
+      const login = options.login;
+      if (login && login.mode !== 'once') {
+        setPending('login');
+        const result = await api.repeaterCredentialLogin(profile, radio, peer, login);
+        if (signal.aborted) return;
+        setRole(result.role);
+        setSetting({});
+        setMaintenance({});
+        if (result.remembered === false)
+          setError('logged in, but the password could not be saved on this device.');
+      } else {
+        await execute(command, login?.password);
+      }
       if (options.trace && !signal.aborted)
         await execute({ ...common, command_id: crypto.randomUUID(), kind: 'repeater.trace' });
     } catch (cause) {
@@ -283,31 +296,27 @@ export function StationRepeater({
           </p>
         )
       )}
-      <fieldset className="station-repeater-access" disabled={Boolean(pending) || !available}>
-        <legend className="station-net-sr">access</legend>
-        {!role ? (
-          <>
-            <label>
-              repeater password
-              <input
-                type="password"
-                autoComplete="off"
-                maxLength={15}
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                }}
-              />
-            </label>
-            <button onClick={() => void submit('repeater.login')}>log in</button>
-          </>
-        ) : (
-          <button onClick={() => void submit('repeater.logout')}>log out</button>
-        )}
-        {pane === 'manage' && (
-          <button onClick={() => void submit('repeater.regions')}>query public regions</button>
-        )}
-      </fieldset>
+      <RepeaterAccess
+        api={api}
+        profile={profile}
+        radio={radio}
+        peer={peer}
+        access={{
+          role,
+          available,
+          pending: Boolean(pending),
+          login: (choice) => void submit('repeater.login', { login: choice }),
+          logout: () => void submit('repeater.logout'),
+        }}
+      />
+      {pane === 'manage' && (
+        <button
+          disabled={Boolean(pending) || !available}
+          onClick={() => void submit('repeater.regions')}
+        >
+          query public regions
+        </button>
+      )}
       {pane !== 'manage' && (
         <fieldset disabled={Boolean(pending) || !available || !role}>
           <legend className="station-net-sr">

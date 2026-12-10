@@ -113,6 +113,7 @@ it('checks the published query paths against a station on a synthetic radio', as
       if (
         route.method !== 'get' ||
         route.events ||
+        route.binary ||
         route.path === '/v1/bluetooth' ||
         route.path === '/v1/serial-ports'
       )

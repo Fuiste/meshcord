@@ -1,50 +1,60 @@
-# install meshcord 2
+# your first meshcord conversation
 
-## windows x64
+you need a windows x64 pc and one meshcore **companion radio**. the companion sends and receives messages over the air. the meshcord station runs on your pc and keeps the radio connection and chat history for both the desktop and the cli. nearby radios can exchange messages without internet access.
 
-download the [v2.1.0 setup executable](https://github.com/Fuiste/meshcord/releases/download/v2.1.0/meshcord-2.1.0-win-x64-setup.exe). run setup under the windows account that will own the station. the installer supplies the electron app, station service executable and cli runtime. open **meshcord 2** to get started or **meshcord station terminal** to use the cli. [release files](https://github.com/Fuiste/meshcord/releases/tag/v2.1.0)
+## prepare your radio
 
-to verify a download, save [SHA256SUMS](https://github.com/Fuiste/meshcord/releases/download/v2.1.0/SHA256SUMS) from the same release. in the downloads folder, run the following command and compare its hash to the line for the setup executable.
+- **sold as a meshcore companion?** check the seller’s description for the connection type, such as companion usb or companion bluetooth. use the firmware already on the radio.
+- **bare board or different firmware?** find the exact board model and revision in the meshcore flasher. follow its board-specific instructions and select the companion role for the connection you want. a repeater relays other people’s packets. your desktop connects to a companion. [official meshcore flasher](https://flasher.meshcore.io/) · [meshcore hardware and firmware guide](https://docs.meshcore.io/faq/)
+- attach the antenna supplied for the radio’s band before transmitting. for usb, use a cable that carries data. ask your local mesh group which radio settings and public channel it uses. you’ll use those settings below.
+
+## install and open the desktop
+
+1. download the [windows x64 installer](https://github.com/Fuiste/meshcord/releases/download/v2.2.0/meshcord-2.2.0-win-x64-setup.exe) from the project release and run it under your windows account. it includes the desktop, station and cli.
+2. open **meshcord 2** from the start menu. leave the local profile as `default` and choose **open station**. a profile is a named place on this pc for your radios, conversations and settings.
+3. your first station opens **radio settings**. to explore before connecting hardware, choose **explore offline** on the welcome screen. you can return to **radios** from **all tools**.
+
+the installer is unsigned. to verify your download, compare the result of `Get-FileHash .\meshcord-2.2.0-win-x64-setup.exe -Algorithm SHA256` in powershell with the installer line in the release’s [SHA256SUMS](https://github.com/Fuiste/meshcord/releases/download/v2.2.0/SHA256SUMS).
+
+## connect it to windows
+
+disconnect any phone, browser or other desktop app currently using the companion. in **radio settings**, choose the connection your firmware supports.
+
+| connection   | steps                                                                                                                                                                                                          |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| usb          | plug the radio into the pc. choose **usb → find serial ports**, select its port, then **add usb companion**. if several ports look similar, scan once with the radio unplugged and again after plugging it in. |
+| bluetooth le | choose **bluetooth → scan for companions**. select the matching name and address. if pairing is needed, choose **pair companion**, complete the windows prompt, then **add bluetooth companion**.              |
+| tcp          | for a companion with a reachable tcp endpoint, choose **tcp**, enter its configured host and port, then **add companion**.                                                                                     |
+
+choose **connect** in the saved device’s row. look for **connected** beside the radio name. meshcord reads the companion’s channels and contacts. its public key identifies this radio even if its name changes.
+
+## check tuning and say hello
+
+1. under the connected radio, open **manage radio → companion**. set **advertised name** to the name you want neighbors to see. choose **radio tuning** and compare the frequency, bandwidth, spreading factor and coding rate with your local mesh’s published settings. if you need to change them, enter its values and select **apply radio setting**. [radio settings](rebuild/station-radio-settings.md) · [about meshcore presets](https://docs.meshcore.io/radio_presets/)
+2. open **chat** and select **public** under your radio. if neighbors use a named hashtag channel, choose **+** beside **channels** to add that channel. write a short hello and select **send**.
+3. open **send details** on your message. a repeat means your radio heard a relay send your packet onward. a direct acknowledgement comes from a destination radio. for a first two-way check, ask a nearby operator to reply on the same channel.
+
+if chat stays quiet, check that the radio still says **connected**, verify the local tuning and channel with a neighbor, and try when someone is listening. a quiet channel can have no relays within earshot. open **network** to see which nodes your receiver has discovered.
+
+## switching from another app
+
+if your companion already works on the mesh, disconnect it from the old app and follow the connection steps above. its identity, configured channels and radio contacts travel with the device. message history stored by the other app is separate.
+
+meshcord can import a local profile from mesh client cascadia or meshcord 1.x. close that app, make a private backup of the profile folder, then choose **import existing profile** in meshcord. select the folder containing `mesh-client.db`, review the preview and confirm the destination profile. with another client, start fresh using the channels on your companion. [supported data and backup steps](rebuild/profile-migration.md)
+
+## use the cli on its own
+
+extract the [portable windows x64 cli](https://github.com/Fuiste/meshcord/releases/download/v2.2.0/meshcord-cli-2.2.0-win-x64.zip) into a folder you own. open powershell in that folder and start the station.
 
 ```powershell
-Get-FileHash .\meshcord-2.1.0-win-x64-setup.exe -Algorithm SHA256
+.\meshcord.cmd serve --profile default
 ```
 
-v2.1.0 is unsigned. to update, download the new installer from the project’s [releases](https://github.com/Fuiste/meshcord/releases), verify its checksum, close the desktop and stop running station profiles before setup.
+leave that terminal open. in a second powershell in the same folder, run `.\meshcord.cmd radio ports --profile default --json` to list usb ports. a desktop installation includes **meshcord station terminal**, where the same commands start with `meshcord`. [cli walkthrough](rebuild/station-preview.md)
 
-a meshcore companion with a supported usb serial, windows bluetooth le or tcp connection enables live messaging. use the desktop’s **explore offline** option before attaching hardware. refer to the [desktop walkthrough](rebuild/station-desktop.md) for registration, pairing and send details.
+## updates and troubleshooting
 
-## upgrade from a station preview
-
-close the preview window. in **meshcord station terminal**, run `meshcord station stop --profile <name>` for each running profile to release its radios and close the bundled runtime. run the v2 installer and reopen the same profile. setup updates the preview in its existing installation directory. station data and the selected offline map pack live separately, under `%LOCALAPPDATA%\meshcord\stations\<name>` in a standard installation.
-
-## migrate from meshcord 1.x or cascadia
-
-v2 installs alongside the older app. close the old app and copy its full profile folder to a private backup location. start a fresh v2 profile and select **import existing profile**. choose the original folder containing `mesh-client.db`, review the capture, then confirm the import. reconnect the companion in v2 when you are ready. [migration, limits and rollback](rebuild/profile-migration.md)
-
-## use the cli without installing the desktop
-
-extract the [portable windows x64 cli](https://github.com/Fuiste/meshcord/releases/download/v2.1.0/meshcord-cli-2.1.0-win-x64.zip) into a folder you own. open powershell there and start a station.
-
-```powershell
-.\meshcord.cmd serve --profile field
-```
-
-leave that terminal open. from a second powershell in the same directory, check the station and list available serial ports.
-
-```powershell
-.\meshcord.cmd station status --profile field --json
-.\meshcord.cmd radio ports --profile field --json
-```
-
-`field` is an example profile name. using a different name opens a separate history. stop the foreground station with ctrl+c. [cli walkthrough](rebuild/station-preview.md)
-
-## common first-run problems
-
-| symptom                                    | check                                                                                                                                                                       |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| the desktop says **station did not start** | run `meshcord serve --profile <name>` in **meshcord station terminal** to see the startup error. once it says the station is ready, reopen that profile in the desktop.     |
-| the port is missing or busy                | check that the usb cable carries data. disconnect the companion in its previous app, then refresh **find serial ports**. match its serial number when available.            |
-| a paired radio is missing                  | scan in **radios**, confirm the device address, finish the windows pairing prompt and register that companion.                                                              |
-| the chat list is empty after an upgrade    | check the profile name. a fresh profile starts empty. use the import preview for a 1.x database and reconnect its original radio to verify private channels.                |
-| the map shows a coastline but no streets   | import a regional raster mbtiles pack in **map → add offline map pack**, then choose **view pack area**. [supported maps](rebuild/station-contacts.md#add-a-local-map-pack) |
+- **install an update.** download the new installer and checksum from [releases](https://github.com/Fuiste/meshcord/releases). close the desktop and run `meshcord station stop --profile default` in **meshcord station terminal** for each running profile, substituting its name. run setup and reopen the same profile. in a standard installation, data and offline map packs live under `%LOCALAPPDATA%\meshcord\stations\<name>`.
+- **port missing or busy.** check the cable, release the radio from its other app and scan again. a usb cable on a bluetooth-only companion may charge the radio while meshcord connects over bluetooth.
+- **station did not start.** run `meshcord serve --profile default` in **meshcord station terminal** to see the error. once the station is ready, select **open station** in the desktop.
+- **looking for a street map or messages heard across town?** add a regional map pack or connect an optional public analyzer. [offline maps](rebuild/station-contacts.md#add-a-local-map-pack) · [observation sources](rebuild/analyzer-observations.md#connect-a-source)

@@ -1,14 +1,17 @@
 import './reportComposer.css';
 import './receptionLabels.css';
 import './messageAttention.css';
+import './stationObservations.css';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { getByteLength } from '../../shared/mecp/engine';
 import { chatPacketBudget } from '../../shared/mecp/reportDraft';
 import { parseEnvelope } from '../../shared/meshcordMedia/wire';
-import { parseMeshcoreOpenReactionWire } from '../../shared/meshcoreOpenReactionWire';
-import { parseMeshcoreBracketPrefix } from '../../shared/meshcoreReplyWire';
+import {
+  formatMeshcoreWireMention,
+  parseMeshcoreBracketPrefix,
+} from '../../shared/meshcoreReplyWire';
 import { isChannelScope } from '../../shared/stationChannelScope';
 import type {
   StationDesktopApi,
@@ -20,20 +23,16 @@ import { chatterIdentity } from './chatterContour';
 import { presentChatTimeline } from './chatTimeline';
 import { conversationLabel } from './conversationLabel';
 import { ConversationMute } from './ConversationMute';
+import { messagePreviewText } from './messageAttention';
 import { RemoveChannelButton } from './RemoveChannelButton';
 import { StationAvatar } from './StationAvatar';
 import { StationIcon } from './StationIcon';
 import { StationMedia } from './StationMedia';
-import { StationMessageActions } from './StationMessageActions';
+import { StationMessageActions, StationMessageArticle } from './StationMessageActions';
 import { StationMessageDetails } from './StationMessageDetails';
 import { StationMessageText } from './StationMessageText';
-import {
-  type ChatRow,
-  reactionParents,
-  reactionText,
-  replyPrefix,
-  signalText,
-} from './stationMessageWire';
+import { type ChatRow, isAnalyzerOnly, reactionParents, reactionText } from './stationMessageWire';
+import { StationPhoto } from './StationPhoto';
 import { StationReportComposer } from './StationReportComposer';
 import { describeFailure, type RunCommand } from './StationWorkspace';
 import { useClockFormat } from './useClockFormat';
@@ -63,8 +62,10 @@ export function StationChat({
   run,
   back,
   removeChannel,
+  openAnalyzers,
   searchHit,
   visible,
+  recentHistory,
 }: {
   api: StationDesktopApi;
   profile: string;
@@ -76,8 +77,10 @@ export function StationChat({
   run: RunCommand;
   back: () => void;
   removeChannel: () => void;
+  openAnalyzers?: () => void;
   searchHit: StationSearchHit | null;
   visible: boolean;
+  recentHistory?: Map<string, StationDesktopHistory>;
 }) {
   const draftKey = 'meshcord.station.draft.' + profile + '.' + conversation.conversation_id;
   const direct = conversation.kind === 'direct';
@@ -101,21 +104,34 @@ export function StationChat({
   const [channelScope, setChannelScope] = useState(() => localStorage.getItem(scopeKey) ?? '');
   const [scopeEditor, setScopeEditor] = useState(false);
   const [before, setBefore] = useState<string | undefined>(searchHit?.message_id);
-  const [history, setHistory] = useState<StationDesktopHistory | null>(null);
+  const [searchMessage, setSearchMessage] = useState<ChatRow>();
+  const [history, setHistory] = useState<StationDesktopHistory | null>(() =>
+    searchHit ? null : (recentHistory?.get(conversation.conversation_id) ?? null),
+  );
   const [failure, setFailure] = useState('');
   const [mediaSelection, setMediaSelection] = useState<'all' | number | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const readAttempt = useRef<string | undefined>(undefined);
-  const latest = before ? '' : cursor;
+  const analyzerAware = openAnalyzers !== undefined;
+  const latest = before && !analyzerAware && !history?.photo_attachments ? '' : cursor;
+  const matchId = analyzerAware && before === searchHit?.message_id ? before : undefined;
   const id = conversation.conversation_id;
   useEffect(() => {
     if (!visible) return;
     let current = true;
-    void api
-      .history(profile, id, before)
-      .then((result) => {
+    void Promise.all([
+      api.history(profile, id, before),
+      matchId ? api.message(profile, matchId) : undefined,
+    ])
+      .then(([result, match]) => {
         if (current) {
+          setSearchMessage(match);
+          if (recentHistory && !before) {
+            recentHistory.delete(id);
+            recentHistory.set(id, result);
+            if (recentHistory.size > 8) recentHistory.delete(recentHistory.keys().next().value!);
+          }
           setHistory(result);
           if (localStorage.getItem(draftKey) === null) {
             const memberDrafts = new Set(
@@ -145,13 +161,15 @@ export function StationChat({
     return () => {
       current = false;
     };
-  }, [api, profile, id, before, latest, draftKey, visible]);
-  useEffect(() => {
+  }, [api, profile, id, before, latest, matchId, draftKey, visible, recentHistory]);
+  useLayoutEffect(() => {
     const transcript = list.current;
     if (visible && transcript && !before && follow.current)
       transcript.scrollTop = transcript.scrollHeight;
   }, [history, before, visible]);
-  const newest = history?.messages[0]?.message_id;
+  const latestRow = history?.messages[0];
+  const newest = latestRow?.message_id;
+  const shadowAtTail = latestRow !== undefined && isAnalyzerOnly(latestRow);
   useEffect(() => {
     const transcript = list.current;
     if (
@@ -160,7 +178,7 @@ export function StationChat({
       !newest ||
       before ||
       disabled ||
-      !conversation.unread_count ||
+      (!conversation.unread_count && !shadowAtTail) ||
       newest !== conversation.last_message_id
     )
       return;
@@ -201,35 +219,50 @@ export function StationChat({
     disabled,
     id,
     newest,
+    shadowAtTail,
     run,
     visible,
   ]);
   const viewingMatch = !!searchHit && before === searchHit.message_id;
   const messages = useMemo(() => {
     const page = history ? [...history.messages].reverse() : [];
-    if (viewingMatch && history && searchHit) page.push({ ...searchHit, latest_attempt: null });
+    if (viewingMatch && history && searchHit)
+      page.push(searchMessage ?? { ...searchHit, latest_attempt: null });
     return page;
-  }, [history, viewingMatch, searchHit]);
+  }, [history, viewingMatch, searchHit, searchMessage]);
   const localName = radio || history?.local_radio_name;
   const timeline = useMemo(
     () => presentChatTimeline(messages, localName, history?.reply_owners),
     [messages, localName, history?.reply_owners],
   );
+  const touchActions = window.matchMedia?.('(hover: none)').matches ?? false;
   const highlighted = useRef<HTMLElement>(null);
   useEffect(() => {
     if (history && viewingMatch) highlighted.current?.scrollIntoView({ block: 'nearest' });
   }, [history, viewingMatch]);
   const canTransmit = !!radio && conversation.active && writable && !stationOffline;
   const budget = chatPacketBudget(direct, radio);
-  const wireDraft = (reply ? reply + ' ' : '') + draft.trim();
+  // Drafts saved by older clients may include a timestamp inside the reply marker.
+  const replyTarget = parseMeshcoreBracketPrefix(reply).targetName;
+  const wireDraft =
+    (replyTarget ? formatMeshcoreWireMention(replyTarget) + ' ' : '') + draft.trim();
   const bytes = getByteLength(wireDraft);
-  const authorOf = (m: ChatRow) =>
-    m.direction === 'outbound'
-      ? localName || m.sender
-      : direct && !room && m.sender === conversation.peer_key
-        ? conversation.name
-        : m.sender;
-  const parents = reactionParents(messages, authorOf, direct);
+  const authorOf = useCallback(
+    (m: ChatRow) =>
+      m.direction === 'outbound'
+        ? localName || m.sender
+        : direct && !room && m.sender === conversation.peer_key
+          ? conversation.name
+          : m.sender,
+    [localName, direct, room, conversation.peer_key, conversation.name],
+  );
+  const parents = useMemo(
+    () =>
+      timeline.some((entry) => entry.reaction)
+        ? reactionParents(messages, authorOf, direct)
+        : undefined,
+    [timeline, messages, authorOf, direct],
+  );
   const detail =
     inspected && (messages.find((row) => row.message_id === inspected.message_id) ?? inspected);
   const scopeValid = direct || channelScope === '' || isChannelScope(channelScope);
@@ -320,6 +353,16 @@ export function StationChat({
           </button>
         )}
         <ConversationMute conversation={conversation} disabled={disabled} run={run} />
+        {openAnalyzers && !direct && conversation.active && (
+          <button
+            type="button"
+            aria-label="observation sources"
+            title="observation sources"
+            onClick={openAnalyzers}
+          >
+            <StationIcon name="observations" />
+          </button>
+        )}
         <RemoveChannelButton
           channel={conversation}
           connected={!!radio}
@@ -393,17 +436,20 @@ export function StationChat({
                 heading,
                 grouped,
                 displayClock,
+                reaction,
               } = entry;
               const author = m.direction === 'outbound' ? 'you' : m.sender || 'unknown sender';
               const evidence = m.latest_attempt;
               const media = parseEnvelope(m.text);
-              const reaction = parseMeshcoreOpenReactionWire(m.text);
-              const parent = reaction ? parents.get(reaction.targetHash) : undefined;
+              const shadow = isAnalyzerOnly(m);
+              const parent = reaction ? parents?.get(reaction.targetHash) : undefined;
               return (
-                <article
+                <StationMessageArticle
                   key={m.message_id}
+                  touchActions={touchActions}
                   className="station-message"
                   data-message-id={m.message_id}
+                  data-shadow={shadow || undefined}
                   data-direction={m.direction}
                   data-attention={attention}
                   data-grouped={grouped}
@@ -428,9 +474,10 @@ export function StationChat({
                           setInspected(m);
                         }}
                         enabled={canTransmit && !disabled && scopeValid}
-                        report={signalText(m, authorOf(m), budget)}
+                        author={authorOf(m)}
+                        budget={budget}
                         reply={() => {
-                          chooseReply(replyPrefix(m, authorOf(m)));
+                          chooseReply(formatMeshcoreWireMention(authorOf(m)));
                           document.getElementById('station-compose')?.focus();
                         }}
                         react={(glyph) => {
@@ -452,12 +499,14 @@ export function StationChat({
                             <time
                               dateTime={displayClock.toISOString()}
                               title={
-                                m.observed_at === null
-                                  ? 'sender time · ' + new Date(m.timestamp).toLocaleString()
-                                  : undefined
+                                shadow
+                                  ? 'first seen by the station'
+                                  : m.observed_at === null
+                                    ? 'sender time · ' + new Date(m.timestamp).toLocaleString()
+                                    : undefined
                               }
                             >
-                              {m.observed_at === null && 'sent '}
+                              {!shadow && m.observed_at === null && 'sent '}
                               {time.format(displayClock)}
                             </time>
                           )}
@@ -475,18 +524,18 @@ export function StationChat({
                             {attention === 'reply' ? 'replied to you' : 'mentioned you'}
                           </small>
                         )}
-                        {media ? (
+                        {shadow && media ? (
+                          media.caption || (media.kind === 'photo' ? 'photo offer' : 'voice clip')
+                        ) : media?.kind === 'photo' ? (
+                          media.caption
+                        ) : media ? (
                           <button
                             type="button"
                             onClick={() => {
                               setMediaSelection(media.sid);
                             }}
                           >
-                            {media.kind === 'photo' ? 'photo' : 'voice clip'} ·{' '}
-                            {media.caption ||
-                              (media.kind === 'voice'
-                                ? String(media.measure) + ' s'
-                                : String(media.packets) + ' packets')}
+                            voice clip · {media.caption || String(media.measure) + ' s'}
                           </button>
                         ) : reaction ? (
                           <>
@@ -495,7 +544,7 @@ export function StationChat({
                                 ? 'reacted to ' +
                                   authorOf(parent) +
                                   ' · ' +
-                                  parent.text.slice(0, 64)
+                                  messagePreviewText(parent.text).slice(0, 64)
                                 : 'reaction to an earlier message'}
                             </small>
                             {reaction.emoji}
@@ -507,13 +556,39 @@ export function StationChat({
                                 ↳ {quoted.targetName || 'reply'}
                               </small>
                             )}
-                            <StationMessageText api={api} parts={parts} />
+                            <StationMessageText api={api} parts={parts} allowPreview={!shadow} />
                           </>
                         ) : (
-                          <StationMessageText api={api} parts={parts} />
+                          <StationMessageText api={api} parts={parts} allowPreview={!shadow} />
                         )}
                       </p>
-                      {m.reception && (
+                      {shadow && (
+                        <button
+                          className="station-shadow-label"
+                          type="button"
+                          aria-label="analyzer only · message details"
+                          onClick={() => {
+                            setInspected(m);
+                          }}
+                        >
+                          <StationIcon name="observations" /> analyzer only
+                        </button>
+                      )}
+                      {visible && !shadow && media?.kind === 'photo' && (
+                        <StationPhoto
+                          api={api}
+                          profile={profile}
+                          offer={media}
+                          item={history?.photo_attachments?.[m.message_id]}
+                          active={
+                            conversation.active &&
+                            history?.photo_attachments?.[m.message_id]?.conversation_id === id
+                          }
+                          connected={canTransmit && !disabled}
+                          direct={direct}
+                        />
+                      )}
+                      {!shadow && m.reception && (
                         <small className="station-reading-labels" aria-label="radio reception">
                           {m.reception.hops != null && (
                             <span data-field="hops">
@@ -563,7 +638,7 @@ export function StationChat({
                       )}
                     </div>
                   </div>
-                </article>
+                </StationMessageArticle>
               );
             })}
           </div>
@@ -596,7 +671,8 @@ export function StationChat({
           {reply && (
             <div className="station-reply-preview">
               <span>
-                replying to {parseMeshcoreBracketPrefix(reply + ' …').targetName || 'message'}
+                replying to {replyTarget || 'message'}
+                {radio && <small className="station-reply-route"> · send via {radio}</small>}
               </span>
               <button
                 type="button"
@@ -618,6 +694,7 @@ export function StationChat({
                 radioId={conversation.radio_id}
                 conversationId={id}
                 direct={direct}
+                active={conversation.active}
                 canPublish={canTransmit}
                 cursor={cursor}
                 selection={mediaSelection}
@@ -693,10 +770,14 @@ export function StationChat({
                 type="submit"
                 form="station-send-form"
                 className="station-primary station-send"
+                title={radio ? 'send via ' + radio : undefined}
                 disabled={!canSend || !draft.trim()}
               >
                 <StationIcon name="send" />
                 send
+                {!reply && radio && messages.some((row) => row.observation) && (
+                  <small aria-hidden="true">via {radio}</small>
+                )}
               </button>
             </div>
           </div>

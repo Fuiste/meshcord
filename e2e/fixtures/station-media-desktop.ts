@@ -46,6 +46,11 @@ export async function verifyStationMedia(
     .poll(() => panel.locator('audio').evaluate((el) => (el as HTMLAudioElement).readyState))
     .toBeGreaterThan(0);
   await panel.getByRole('button', { name: 'close preview' }).click();
+  const automatic = panel.getByRole('checkbox', {
+    name: 'auto-download new photos in this channel',
+  });
+  await automatic.check();
+  await expect(automatic).toBeChecked();
   const png = await station.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 96;
@@ -53,8 +58,10 @@ export async function verifyStationMedia(
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = '#346a53';
     ctx.fillRect(0, 0, 96, 64);
-    ctx.fillStyle = '#dab476';
-    ctx.fillRect(12, 8, 32, 40);
+    for (let i = 0; i < 96; i++) {
+      ctx.fillStyle = 'hsl(' + String((i * 137) % 360) + ' 70% 55%)';
+      ctx.fillRect((i % 12) * 8, Math.floor(i / 12) * 8, 6, 6);
+    }
     return canvas.toDataURL('image/png').split(',')[1];
   });
   await panel.locator('input[type=file]').setInputFiles({
@@ -65,11 +72,47 @@ export async function verifyStationMedia(
   await expect
     .poll(() => radio.channelSends.some((s) => parseEnvelope(s.text)?.kind === 'photo'))
     .toBe(true);
-  await station.getByRole('button', { name: /^photo · \d+ packets$/ }).click();
-  await panel.getByRole('button', { name: 'open', exact: true }).click();
-  const image = panel.getByRole('img', { name: 'mesh photo' });
-  await expect(image).toBeVisible();
+  await panel.getByRole('button', { name: 'close attachments' }).click();
+  const outbound = station.locator('article[data-direction="outbound"] figure').last();
+  await expect(outbound.getByRole('img', { name: 'mesh photo' })).toBeVisible();
+  const encoded = await station.evaluate(async () => {
+    const conversation =
+      document.querySelector<HTMLElement>('.station-chat')!.dataset.conversationId!;
+    const { artifacts } = await window.station.mediaList('default', conversation);
+    const item = artifacts.find((row) => row.origin === 'self' && row.media_kind === 'photo')!;
+    return window.station.mediaContent('default', item.artifact_id);
+  });
+  const { artifact, body_base64 } = encoded;
+  const body = Buffer.from(body_base64, 'base64');
+  const photoSid = 105;
+  const caption = 'ridge color test';
+  radio.receiveChannel(
+    1,
+    'Lookout: ' + envelopeText({ ...artifact, kind: 'photo', sid: photoSid, caption }),
+    Math.floor(Date.now() / 1000),
+  );
   await expect
-    .poll(() => image.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+    .poll(() => radio.mediaSends.some((frame) => parseFetch(frame.bytes)?.sid === photoSid), {
+      timeout: 15000,
+    })
+    .toBe(true);
+  const photo = station
+    .locator('article')
+    .filter({ hasText: caption })
+    .getByRole('figure', { name: 'mesh photo attachment' });
+  const parts = Array.from({ length: artifact.packets }, (_, i) =>
+    encodeData(photoSid, i, body.subarray(i * 156, (i + 1) * 156)),
+  );
+  expect(parts.length).toBeGreaterThan(1);
+  radio.receiveMedia(1, parts[0]);
+  await expect(photo.getByText('1/' + String(artifact.packets) + ' packets')).toBeVisible();
+  for (const part of parts.slice(1)) radio.receiveMedia(1, part);
+  const inline = photo.getByRole('img', { name: caption });
+  await expect(inline).toBeVisible();
+  await expect
+    .poll(() => inline.evaluate((el) => (el as HTMLImageElement).naturalWidth))
     .toBeGreaterThan(0);
+  await photo.getByRole('button', { name: 'enlarge photo' }).click();
+  await expect(photo.getByRole('dialog', { name: 'full size mesh photo' })).toBeVisible();
+  await photo.getByRole('button', { name: 'close photo' }).click();
 }

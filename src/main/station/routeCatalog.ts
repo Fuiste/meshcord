@@ -1,14 +1,15 @@
 import { Schema } from 'effect';
 
 import {
-  MediaArtifact,
   MediaContent,
+  MediaDetail,
   MediaPage,
   MediaRoute,
 } from '../../shared/meshcordMedia/station';
 import { ActivityPage, StopReceipt } from '../../shared/stationActivity';
-import { ArchivePage } from '../../shared/stationArchiveWire';
-import { BluetoothScan } from '../../shared/stationBluetooth';
+import { AnalyzerPreview, AnalyzerSources } from '../../shared/stationAnalyzer';
+import { ArchiveChunk, ArchiveIndex, ArchivePage } from '../../shared/stationArchiveWire';
+import { BluetoothDiscovery, BluetoothScan } from '../../shared/stationBluetooth';
 import { BoardActivity, BoardCachedPage, BoardHosts } from '../../shared/stationBoardWire';
 import {
   StationHistory,
@@ -17,7 +18,7 @@ import {
   StationSnapshot,
 } from '../../shared/stationChatWire';
 import { StationContactPage } from '../../shared/stationContacts';
-import { StationCommand, StationErrorBody } from '../../shared/stationContract';
+import { CommandReceipt, StationCommand, StationErrorBody } from '../../shared/stationContract';
 import { DeviceValue } from '../../shared/stationDeviceSetting';
 import { Friends, Members } from '../../shared/stationDirectory';
 import { StationCheckpoint, StationEvent } from '../../shared/stationEvents';
@@ -30,6 +31,7 @@ import {
   ReceiverHistory,
   ReceiverStatus,
 } from '../../shared/stationInstruments';
+import { nodeHistoryEndpoint, repeaterReceiptEndpoint } from '../../shared/stationNodeEndpoints';
 import { NodeHistory, NodeObservations, NodeWatchlist } from '../../shared/stationNodes';
 import {
   PacketDetail,
@@ -60,17 +62,21 @@ const {
   node_revision,
 } = StationSnapshot.fields;
 export const wireSchemas = {
+  AnalyzerPreview,
+  AnalyzerSources,
   IdentityArchives,
   DeviceIdentity: Schema.Struct({ radio_id: Schema.String, device_id: Schema.String }),
   Error: StationErrorBody,
   Unauthorized: Schema.Struct({ code: Schema.Literal('unauthorized'), message: Schema.String }),
   Command: StationCommand,
+  CommandReceipt,
   ...commandReplySchemas,
   ChangeEvent: StationEvent,
   CheckpointEvent: StationCheckpoint,
   Snapshot: StationSnapshot,
 
   History: StationHistory,
+  Message: StationHistory.fields.messages.value,
   HeardRelays,
   SearchResults: StationSearchResults,
   Inventory: Schema.Struct({ radios, devices }),
@@ -89,7 +95,7 @@ export const wireSchemas = {
   NodeObservations,
   NodeWatchlist,
   Contact: StationContactPage.fields.contacts.value,
-  MediaArtifact,
+  MediaArtifact: MediaDetail,
   MediaContent,
   MediaPage,
   MediaRoute,
@@ -98,6 +104,7 @@ export const wireSchemas = {
   BoardHosts,
 
   BluetoothScan,
+  BluetoothDiscovery,
   SerialPorts: StationSerialPorts,
   RadioSettings,
   DeviceValue,
@@ -113,6 +120,8 @@ export const wireSchemas = {
   ScheduleTargets,
   ScheduleHistory,
   ArchivePage,
+  ArchiveIndex,
+  ArchiveChunk,
   RoomDirectory,
   RoomOperation,
   RepeaterOperation,
@@ -166,7 +175,10 @@ export interface Route {
   query: readonly string[];
   body?: WireName;
   accepted?: WireName;
+  input?: Schema.Constraint;
+  authorization?: 'stationToken';
   events?: boolean;
+  binary?: 'upload' | 'download';
 }
 const get = (path: string, response: WireName, query: readonly string[] = []): Route => ({
   method: 'get',
@@ -184,14 +196,20 @@ const post = (path: string, body: WireName, response: WireName, accepted?: WireN
 });
 /** A leading ! marks mandatory query input. Literal siblings precede parameterized paths. */
 export const stationRoutes: readonly Route[] = [
+  { ...get('profile/export', 'Empty'), binary: 'download' },
+  { ...post('profile/captures/{capture}', 'Empty', 'Ready'), binary: 'upload' },
   get('identity-backups', 'IdentityArchives'),
   get('devices/{device_id}/identity', 'DeviceIdentity'),
   get('openapi.json', 'OpenApi'),
   get('snapshot', 'Snapshot', ['radio', 'limit', 'after']),
   get('radios', 'Inventory'),
+  get('analyzers', 'AnalyzerSources'),
+  get('analyzers/preview', 'AnalyzerPreview', ['!url']),
   get('serial-ports', 'SerialPorts'),
   get('bluetooth', 'BluetoothScan'),
+  get('bluetooth/discovery', 'BluetoothDiscovery'),
   post('commands', 'Command', 'CommandResult', 'ChatOperation'),
+  get('commands/{id}/receipt', 'CommandReceipt'),
   post('stop', 'Empty', 'StopReceipt'),
   { ...get('events', 'ChangeEvent', ['after', 'radio']), events: true },
   get('operations/{id}', 'ChatOperation'),
@@ -199,6 +217,7 @@ export const stationRoutes: readonly Route[] = [
   get('conversations/{id}', 'Conversation'),
   get('conversations/{id}/messages', 'History', ['before', 'limit']),
   get('messages/{message_id}/heard-relays', 'HeardRelays'),
+  get('messages/{message_id}', 'Message'),
   get('search', 'SearchResults', ['!radio', '!q', 'conversation', 'before', 'limit']),
   get('contacts', 'ContactPage', [
     'radio',
@@ -213,7 +232,7 @@ export const stationRoutes: readonly Route[] = [
   get('contacts/{peer}', 'Contact', ['radio']),
   get('nodes/{radio}/watchlist', 'NodeWatchlist', ['after']),
   get('nodes/{radio}/{peer}/observations', 'NodeObservations'),
-  get('nodes/{radio}/{peer}/history', 'NodeHistory', ['!series', 'since', 'until']),
+  nodeHistoryEndpoint,
   get('boards', 'BoardHosts', ['!radio']),
   get('boards/operations/{id}', 'BoardOperation'),
   get('boards/{peer}/activity', 'BoardActivity', ['!radio']),
@@ -226,6 +245,8 @@ export const stationRoutes: readonly Route[] = [
   get('instruments/radio/{radio}/history', 'ReceiverHistory', ['window', 'before', 'limit']),
   get('instruments/radio/{radio}/histogram', 'ReceiverHistogram', ['window']),
   get('instruments/radio/{radio}/changes', 'ReceiverChanges', ['after', 'limit']),
+  get('profile/archive-index', 'ArchiveIndex', ['kind', 'after', 'limit']),
+  get('profile/archive/{collection}/{seq}', 'ArchiveChunk', ['offset']),
   get('profile/archive', 'ArchivePage', ['kind', 'after', 'limit']),
   get('friends', 'Friends', ['!radio', 'after']),
   get('team', 'Members', ['roster', 'after']),
@@ -237,7 +258,7 @@ export const stationRoutes: readonly Route[] = [
   post('rooms/credentials', 'Credential', 'Ready'),
   post('radios/{radio}/wifi-credential', 'WifiRevealRequest', 'WifiCredential'),
   get('repeaters', 'RepeaterDirectory', ['!radio', 'after']),
-  get('repeaters/operations/{id}', 'RepeaterOperation'),
+  repeaterReceiptEndpoint,
   get('repeaters/{radio}/{peer}/role', 'RepeaterRole'),
   get('repeaters/{radio}/{peer}/paths', 'NodePaths'),
   post('repeaters/credentials', 'Credential', 'Ready'),

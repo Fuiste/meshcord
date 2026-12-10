@@ -111,7 +111,12 @@ describe('station store', () => {
     expect(second.events).toMatchObject([
       { kind: 'station.updated', entity_id: 'tcp', conversation_id: null },
     ]);
-    expect(db.events(second.cursor)).toEqual({ events: [], cursor: second.cursor });
+    expect(first.replay_through).toBe(second.cursor);
+    expect(db.events(second.cursor)).toEqual({
+      events: [],
+      cursor: second.cursor,
+      replay_through: second.cursor,
+    });
     expect(() => db.events(setup().snapshot().cursor)).toThrow(/belong/);
     expect(() => db.events(baseline.replace(/:\d+$/, ':999'))).toThrow(/retained/);
     expect(() => db.history(id, { limit: 501 })).toThrow(/Page size/);
@@ -124,6 +129,14 @@ describe('station store', () => {
     const cmd = send(id, 'outbound');
     const original = db.accept(cmd);
     const op = original.operation;
+    expect(db.commandReceipt('missing')).toEqual({ command_id: 'missing', status: 'missing' });
+    expect(db.commandReceipt(cmd.command_id)).toEqual({
+      status: 'complete',
+      command_id: cmd.command_id,
+      message_id: op.message_id,
+      operation_id: op.operation_id,
+      evidence: 'accepted',
+    });
     expect(db.accept({ ...cmd })).toEqual({ created: false, operation: op });
     expect(db.findAccepted(cmd)).toEqual(op);
     expect(() => db.findAccepted({ ...cmd, text: 'something else' })).toThrow(/different request/);

@@ -9,6 +9,7 @@ import { expect, it, vi } from 'vitest';
 import { startMeshcoreRadio } from '../../../e2e/fixtures/meshcore-radio';
 import { encodeMeshcoreGroupText } from '../../shared/meshcoreGroupText';
 import { ChatOperation } from '../../shared/stationEvents';
+import { nativeRadioLayer } from './nativeRadioLayer';
 import { makeStation } from './service';
 import { openStationStore } from './store';
 import type { StationStoreClient } from './storeWorker';
@@ -123,7 +124,13 @@ it('requires continuous tuning for a quiet channel attempt', async () => {
         }),
       );
     });
-    await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(TestClock.layer())));
+    await Effect.runPromise(
+      program.pipe(
+        Effect.scoped,
+        Effect.provide(TestClock.layer()),
+        Effect.provide(nativeRadioLayer),
+      ),
+    );
   } finally {
     await fixture.close();
     await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });

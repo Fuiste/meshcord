@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { MediaArtifact } from '../../shared/meshcordMedia/station';
 import type { StationDesktopApi } from '../../shared/stationDesktop';
+import { readAttachment } from './StationPhoto';
 import { StationVoiceCapture } from './StationVoiceCapture';
 
 interface Props {
@@ -12,6 +13,7 @@ interface Props {
   conversationId: string;
   radioId: string;
   direct: boolean;
+  active: boolean;
   canPublish: boolean;
   cursor: string;
   selection: 'all' | number | null;
@@ -25,6 +27,7 @@ export function StationMedia({
   conversationId,
   radioId,
   direct,
+  active,
   canPublish,
   cursor,
   selection,
@@ -36,6 +39,9 @@ export function StationMedia({
   const [artifacts, setArtifacts] = useState<readonly MediaArtifact[]>([]),
     [next, setNext] = useState<string | null>(null);
   const [after, setAfter] = useState<string>();
+  const [automatic, setAutomatic] = useState<boolean>();
+  const [pendingPolicy, setPendingPolicy] = useState<boolean>();
+  const policyWrite = useRef(0);
   const [status, setStatus] = useState(''),
     [busy, setBusy] = useState(false),
     [ready, setReady] = useState(false);
@@ -62,6 +68,7 @@ export function StationMedia({
   useEffect(() => {
     if (!open) return;
     let subscribed = true;
+    const version = policyWrite.current;
     void api
       .mediaList(
         profile,
@@ -74,6 +81,7 @@ export function StationMedia({
           if (subscribed) {
             setArtifacts(page.artifacts);
             setNext(page.next);
+            if (policyWrite.current === version) setAutomatic(page.auto_download);
           }
         },
         (cause: unknown) => {
@@ -153,20 +161,7 @@ export function StationMedia({
   }
   async function show(item: MediaArtifact) {
     await run(async () => {
-      const { body_base64 } = await api.mediaContent(profile, item.artifact_id);
-      const codec = await import('../lib/meshcordMedia/codecs');
-      const bytes = Uint8Array.from(atob(body_base64), (ch) => ch.charCodeAt(0));
-      const blob = await codec.openMedia(
-        {
-          kind: item.media_kind,
-          sid: item.sid,
-          mode: item.mode,
-          packets: item.packets,
-          measure: item.measure,
-          caption: item.caption,
-        },
-        bytes,
-      );
+      const blob = await readAttachment(api, profile, item.artifact_id);
       if (alive.current)
         setPreview({
           url: URL.createObjectURL(blob),
@@ -266,6 +261,36 @@ export function StationMedia({
               allow unencrypted radio2 packets for this direct transfer
             </label>
           )}
+          {!direct && active && (
+            <label className="station-auto-photos">
+              <input
+                type="checkbox"
+                disabled={busy || automatic === undefined}
+                checked={pendingPolicy ?? automatic ?? false}
+                onChange={(event) => {
+                  const enabled = event.currentTarget.checked;
+                  setPendingPolicy(enabled);
+                  policyWrite.current++;
+                  void run(async () => {
+                    try {
+                      await api.command(profile, {
+                        kind: 'media.auto_download',
+                        command_id: crypto.randomUUID(),
+                        radio_id: radioId,
+                        conversation_id: conversationId,
+                        enabled,
+                      });
+                      if (alive.current) setAutomatic(enabled);
+                    } finally {
+                      policyWrite.current++;
+                      if (alive.current) setPendingPolicy(undefined);
+                    }
+                  });
+                }}
+              />{' '}
+              auto-download new photos in this channel
+            </label>
+          )}
           {status && <p role="status">{status}</p>}
           {artifacts.length > 0 && (
             <ul>
@@ -289,6 +314,8 @@ export function StationMedia({
                     </button>
                   ) : item.status === 'ambiguous' ? (
                     <small>conflicting offers</small>
+                  ) : !active || item.conversation_id !== conversationId ? (
+                    <small>archived offer</small>
                   ) : (
                     <button
                       type="button"

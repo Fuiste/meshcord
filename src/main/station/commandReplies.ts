@@ -1,18 +1,21 @@
 import { Schema } from 'effect';
 
+import { AnalyzerReceipt } from '../../shared/stationAnalyzer';
+import { BluetoothEndpoint } from '../../shared/stationBluetooth';
 import { BoardActivity, BoardHosts } from '../../shared/stationBoardWire';
 import { StationConversationRow, StationSnapshot } from '../../shared/stationChatWire';
 import type { StationCommand } from '../../shared/stationContract';
 import { DeviceValue } from '../../shared/stationDeviceSetting';
 import { ChatOperation } from '../../shared/stationEvents';
 import { ProfileImportResult } from '../../shared/stationMigration';
+import { repeaterCommandEndpoint } from '../../shared/stationNodeEndpoints';
 import { ContactPermissionReceipt, WifiClearReceipt } from '../../shared/stationRadioAccess';
-import { RoomOperation } from '../../shared/stationRoomWire';
 import { RadioSettings } from '../../shared/stationSettings';
 
 const verification = Schema.Literals(['accepted', 'verified']);
 const id = Schema.String;
 export const commandReplySchemas = {
+  AnalyzerReceipt,
   ContactPermissionReceipt,
   WifiClearReceipt,
   ChatOperation,
@@ -20,13 +23,19 @@ export const commandReplySchemas = {
   RegisteredDevice: StationSnapshot.fields.devices.value,
   Connected: Schema.Struct({ radio_id: id, connected: Schema.Boolean }),
   Paired: Schema.Struct({ address: id, paired: Schema.Literal(true) }),
+  PairedEndpoint: Schema.Struct({ endpoint: BluetoothEndpoint, paired: Schema.Literal(true) }),
   RefreshedContacts: Schema.Struct({ radio_id: id, count: Schema.Int }),
   SavedContact: Schema.Struct({ radio_id: id, peer_key: id, saved: Schema.Literal(true) }),
   SavedIdentity: Schema.Struct({ radio_id: id, saved: Schema.Literal(true) }),
   RestoredIdentity: Schema.Struct({ radio_id: id, device_id: id, verified: Schema.Literal(true) }),
   BoardHost: BoardHosts.fields.hosts.value,
   BoardOperation: BoardActivity.fields.requests.value,
-  HostReceipt: Schema.Struct({ operation_id: id, state: RoomOperation.fields.state }),
+  HostReceipt: repeaterCommandEndpoint.result,
+  MediaPhotoPolicy: Schema.Struct({
+    conversation_id: id,
+    auto_download: Schema.Boolean,
+    enabled_since: Schema.NullOr(Schema.Int),
+  }),
   MediaReceipt: Schema.Union([
     Schema.Struct({
       artifact_id: id,
@@ -70,6 +79,8 @@ export const commandReplies = {
   'radio.add_tcp': 'RegisteredDevice',
   'radio.add_serial': 'RegisteredDevice',
   'radio.pair_ble': 'Paired',
+  'radio.add_bluetooth': 'RegisteredDevice',
+  'radio.pair_bluetooth': 'PairedEndpoint',
   'radio.connect': 'Connected',
   'radio.disconnect': 'Connected',
   'radio.configure': 'ConfiguredRadio',
@@ -87,7 +98,10 @@ export const commandReplies = {
   'board.reply': 'BoardOperation',
   'board.retry': 'BoardOperation',
   'media.publish': 'MediaReceipt',
+  'analyzer.save': 'AnalyzerReceipt',
+  'analyzer.remove': 'AnalyzerReceipt',
   'media.fetch': 'MediaReceipt',
+  'media.auto_download': 'MediaPhotoPolicy',
   'room.login': 'HostReceipt',
   'room.leave': 'HostReceipt',
   'room.forget': 'HostReceipt',

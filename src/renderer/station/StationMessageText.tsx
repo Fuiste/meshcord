@@ -7,11 +7,13 @@ import type { ChatPart } from './messageAttention';
 export function StationMessageText({
   api,
   parts,
+  allowPreview = true,
 }: {
   api: Pick<StationDesktopApi, 'linkPreview' | 'openWebLink'>;
   parts: readonly ChatPart[];
+  allowPreview?: boolean;
 }) {
-  const first = parts.find((part) => part.preview);
+  const first = allowPreview ? parts.find((part) => part.preview) : undefined;
   const previewUrl = first?.preview;
   const marker = useRef<HTMLSpanElement>(null);
   const [loaded, setLoaded] = useState<{ url: string; value: StationLinkPreview | null }>();

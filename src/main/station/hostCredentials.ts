@@ -6,7 +6,13 @@ import { StationFailure } from './failure';
 export const makeHostCredentials = Effect.fn('HostCredentials.initialize')(function* () {
   const secrets = new Map<
     string,
-    { radio: string; peer: string; bytes: Buffer; timer: ReturnType<typeof setTimeout> }
+    {
+      radio: string;
+      peer: string;
+      bytes: Buffer;
+      verification?: string;
+      timer: ReturnType<typeof setTimeout>;
+    }
   >();
   const drop = (id: string) => {
     const value = secrets.get(id);
@@ -42,7 +48,8 @@ export const makeHostCredentials = Effect.fn('HostCredentials.initialize')(funct
           const same =
             previous.radio === input.radio_id &&
             previous.peer === input.peer_key &&
-            previous.bytes.equals(bytes);
+            previous.bytes.equals(bytes) &&
+            previous.verification === input.verification;
           bytes.fill(0);
           if (!same)
             throw new StationFailure({
@@ -59,6 +66,7 @@ export const makeHostCredentials = Effect.fn('HostCredentials.initialize')(funct
           radio: input.radio_id,
           peer: input.peer_key,
           bytes,
+          verification: input.verification,
           timer,
         });
       },

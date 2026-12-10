@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { StatementSync } from 'node:sqlite';
 
+import { analyzerEvidence } from './analyzerMessages';
 import { type StationMessage, StationStoreError } from './storeTypes';
 
 export const searchSchema = `
@@ -54,7 +55,7 @@ export function searchMessages(
     const before = Number(seq);
     if (owner !== scope || rest.length || !Number.isSafeInteger(before) || before <= 0)
       throw new StationStoreError('invalid_input', 'invalid search page token');
-    const anchor = sql('SELECT live,position FROM message WHERE seq=?').get(before);
+    const anchor = sql('SELECT live,position FROM published_message WHERE seq=?').get(before);
     if (!anchor) throw new StationStoreError('invalid_input', 'invalid search page token');
     cursor = [Number(anchor.live), Number(anchor.position), before];
   }
@@ -63,7 +64,7 @@ export function searchMessages(
   const filter = page.conversation_id ? ' AND (m.conversation_id=? OR link.live_id=?)' : '';
   const rows = sql(
     `SELECT m.seq,m.message_id,c.conversation_id,m.sender,m.text,m.timestamp,m.observed_at,m.direction,c.name AS conversation_name
-    FROM message_search JOIN message m ON m.seq=message_search.rowid
+    FROM message_search JOIN published_message m ON m.seq=message_search.rowid
     LEFT JOIN imported_channel_link link ON link.archive_id=m.conversation_id
     JOIN conversation c ON c.conversation_id=coalesce(link.live_id,m.conversation_id)
     WHERE message_search MATCH ? AND c.radio_id=?` +
@@ -77,8 +78,16 @@ export function searchMessages(
     ...(page.conversation_id ? [page.conversation_id, page.conversation_id] : []),
     limit + 1,
   );
-  const items = rows.slice(0, limit).map((row) => ({
+  const pageRows = rows.slice(0, limit);
+  const evidence = analyzerEvidence(
+    sql,
+    pageRows.map((r) => String(r.message_id)),
+  );
+  const items = pageRows.map((row) => ({
     message_id: String(row.message_id),
+    ...(evidence.has(String(row.message_id))
+      ? { observation: evidence.get(String(row.message_id))! }
+      : {}),
     conversation_id: String(row.conversation_id),
     sender: String(row.sender),
     text: String(row.text),

@@ -2,8 +2,8 @@ import type { LookupFunction } from 'node:net';
 
 import { Agent } from 'undici';
 
-import { stripConnectHostBrackets } from '../shared/connectHost';
-import { ipLiteralFamily, isGlobalIpLiteral, isValidIpLiteral } from '../shared/ipLiteral';
+import { stripConnectHostBrackets } from '../connectHost';
+import { ipLiteralFamily, isGlobalIpLiteral, isValidIpLiteral } from '../ipLiteral';
 
 /** True when `address` is an IP literal that is globally reachable. */
 export function isGlobalPublicAddress(address: string): boolean {

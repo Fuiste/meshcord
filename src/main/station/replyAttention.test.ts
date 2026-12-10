@@ -2,8 +2,26 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { expect, it } from 'vitest';
 
+import { archivedReplyOwners } from './archivedReplyAttention';
 import { replyOwners, replyTargetSchema } from './replyAttention';
 import { openStationStore } from './store';
+import { initializeStore } from './storeSchema';
+
+it('probes archived children by visible message id before looking up donor records', () => {
+  using db = new DatabaseSync(':memory:');
+  initializeStore(db, 'fixture');
+  const plan: string[] = [];
+  const ids = ['live-message'];
+  expect(
+    archivedReplyOwners((query) => {
+      const rows = db.prepare('EXPLAIN QUERY PLAN ' + query).all(JSON.stringify(ids));
+      plan.push(...rows.map((row) => String(row.detail)));
+      return db.prepare(query);
+    }, ids),
+  ).toEqual({});
+  expect(plan).toContainEqual(expect.stringContaining('archived_reply_child (message_id=?)'));
+  expect(plan).not.toContainEqual(expect.stringContaining('imported_kind_page (kind=?)'));
+});
 
 it('resolves historic wire names and retry times across pages, limited to the receiving conversation', () => {
   const key = 'ab'.repeat(32);
@@ -69,7 +87,7 @@ it('resolves historic wire names and retry times across pages, limited to the re
 it('uses recorded sender names from imported parents and treats partial, ambiguous or failed evidence conservatively', () => {
   const sql = new DatabaseSync(':memory:');
   try {
-    sql.exec(`CREATE TABLE message(message_id TEXT PRIMARY KEY, sender TEXT, timestamp INTEGER, conversation_id TEXT, direction TEXT);
+    sql.exec(`CREATE VIEW published_migration_message AS SELECT * FROM migration_message; CREATE VIEW published_record AS SELECT * FROM migration_record; CREATE VIEW published_message AS SELECT * FROM message; CREATE TABLE message(message_id TEXT PRIMARY KEY, sender TEXT, timestamp INTEGER, conversation_id TEXT, direction TEXT);
       CREATE TABLE migration_message(message_id TEXT,source_id TEXT,source_key TEXT,radio_id TEXT,conversation_id TEXT,PRIMARY KEY(source_id,source_key));
       CREATE TABLE migration_record(source_id TEXT,source_key TEXT,kind TEXT,radio_id TEXT,record TEXT,PRIMARY KEY(source_id,kind,source_key));
       CREATE TABLE operation(operation_id TEXT PRIMARY KEY, state TEXT);`);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { appendFile, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, win32 } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -82,6 +82,16 @@ export async function runStationSoak({
     }
     throw new Error(msg);
   }
+  async function probeIds() {
+    const ids = (await readdir(home))
+      .flatMap((file) => {
+        const match = /^soak-(\d+)\.ndjson$/.exec(file);
+        return match ? [Number(match[1])] : [];
+      })
+      .sort((a, b) => a - b);
+    assert(ids.includes(0) && ids.length >= 2, 'station and store probes must be available');
+    return ids;
+  }
   const sample = async (label) => {
     const [processes, heap, dom, windows, probes] = await Promise.all([
       processTree(rootPids),
@@ -97,7 +107,7 @@ export async function runStationSoak({
         })),
       ),
       Promise.all(
-        [0, 1].map(async (id) => {
+        (await probeIds()).map(async (id) => {
           const data = (await readFile(join(home, 'soak-' + id + '.ndjson'), 'utf8'))
             .trim()
             .split('\n')
@@ -196,10 +206,16 @@ export async function runStationSoak({
   );
   assert.equal(retained, injected, 'each input must land once');
   assert(watchLines() > injected);
+  assert.equal(
+    rows.at(-1).ledger.raw_packets - rows[0].ledger.raw_packets,
+    rx,
+    'each injected packet must be retained',
+  );
+  assert.equal(rows.at(-1).ledger.waiting_sends, 0, 'pending sends must drain');
   for (const row of rows.filter((row) => ['after-cycles', 'end'].includes(row.label)))
     assert(row.probes[0].active_events <= 2, 'subscription leak');
   const probes = await Promise.all(
-    [0, 1].map(async (id) => {
+    (await probeIds()).map(async (id) => {
       const items = (await readFile(join(home, 'soak-' + id + '.ndjson'), 'utf8'))
         .trim()
         .split('\n')
@@ -209,6 +225,9 @@ export async function runStationSoak({
         peak_subscriptions: Math.max(...items.map((x) => x.peak_events)),
         worst_1s_loop_p99_ms: Math.max(...items.map((x) => x.loop_p99_ms)),
         final_resources: items.at(-1).resources,
+        requests: items.at(-1).requests,
+        response_bytes: items.at(-1).response_bytes,
+        peak_store_queue: items.at(-1).queue_peak,
       };
     }),
   );

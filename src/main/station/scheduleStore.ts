@@ -179,6 +179,36 @@ export function makeScheduleStore({
     sql("INSERT OR REPLACE INTO metadata(key,value) VALUES('broadcast.timezone',?)").run(zone);
   }
   const busy = () => !!sql("SELECT 1 FROM broadcast_run WHERE state='running' LIMIT 1").get();
+  // Run inside the caller's transaction. The outbox command id survives loss of the
+  // schedule journal write, including sends with an unknown radio outcome.
+  function finishRun(id: string, at: number) {
+    if (!sql("SELECT 1 FROM broadcast_run WHERE id=? AND state='running'").get(id)) return;
+    sql(`UPDATE broadcast_target SET state='queued',detail=NULL,
+      operation_id=(SELECT operation_id FROM operation WHERE operation.command_id=broadcast_target.command_id)
+      WHERE run_id=? AND operation_id IS NULL AND state!='disabled'
+      AND EXISTS(SELECT 1 FROM operation WHERE operation.command_id=broadcast_target.command_id)`).run(
+      id,
+    );
+    sql("UPDATE broadcast_target SET state='interrupted' WHERE run_id=? AND state='pending'").run(
+      id,
+    );
+    const rows = sql("SELECT state FROM broadcast_target WHERE run_id=? AND state!='disabled'").all(
+      id,
+    );
+    const queued = rows.filter((row) => row.state === 'queued').length;
+    const state =
+      queued === rows.length
+        ? 'queued'
+        : queued
+          ? 'partial'
+          : rows.some((row) => row.state === 'interrupted')
+            ? 'interrupted'
+            : rows.every((row) => row.state === 'skipped')
+              ? 'skipped'
+              : 'failed';
+    sql('UPDATE broadcast_run SET finished=?,state=? WHERE id=?').run(at, state, id);
+    notify(id);
+  }
   function mutate(cmd: ScheduleCommand, at: number, names: NameMap) {
     return transaction(() => {
       const reservation = reserveCommand(sql, cmd.command_id, JSON.stringify(cmd));
@@ -255,13 +285,8 @@ export function makeScheduleStore({
     scheduleStartup(at: number) {
       transaction(() => {
         syncTimezone(at);
-        sql(
-          `UPDATE broadcast_target SET state='queued',operation_id=(SELECT operation_id FROM operation WHERE operation.command_id=broadcast_target.command_id) WHERE state='pending' AND EXISTS(SELECT 1 FROM operation WHERE operation.command_id=broadcast_target.command_id)`,
-        ).run();
-        sql("UPDATE broadcast_target SET state='interrupted' WHERE state='pending'").run();
-        sql("UPDATE broadcast_run SET state='interrupted',finished=? WHERE state='running'").run(
-          at,
-        );
+        for (const row of sql("SELECT id FROM broadcast_run WHERE state='running'").all())
+          finishRun(String(row.id), at);
         skipOld(at);
       });
     },
@@ -315,24 +340,7 @@ export function makeScheduleStore({
     },
     scheduleFinish(id: string, at: number) {
       transaction(() => {
-        const rows = sql(
-          "SELECT state FROM broadcast_target WHERE run_id=? AND state!='disabled'",
-        ).all(id);
-        const queued = rows.filter((r) => r.state === 'queued').length;
-        const state =
-          queued === rows.length
-            ? 'queued'
-            : queued
-              ? 'partial'
-              : rows.every((r) => r.state === 'skipped')
-                ? 'skipped'
-                : 'failed';
-        sql("UPDATE broadcast_run SET finished=?,state=? WHERE id=? AND state='running'").run(
-          at,
-          state,
-          id,
-        );
-        notify(id);
+        finishRun(id, at);
       });
     },
     scheduleHistory(slot: number) {
