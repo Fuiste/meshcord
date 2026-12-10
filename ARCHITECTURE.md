@@ -11,6 +11,7 @@ flowchart LR
     S --> DB[SQLite worker and committed event log]
     S --> R[Radio sessions]
     R --> M[MeshCore companions]
+    A2[Optional public channel analyzer] --> S
 ```
 
 | area                                                                   | responsibility                                                                                         |
@@ -23,6 +24,6 @@ flowchart LR
 
 a client can recover the receipt for a command by resubmitting its id and matching payload. sending again is a separate attempt. the station records observed relays, recipient acknowledgements and host receipts independently. the sqlite worker commits changes before the event stream publishes them, so another client can catch up from a cursor or request a fresh snapshot.
 
-v2 ships a local api. radio tcp connects to a companion; it does not expose the station as a remote service. the product version is 2.1.0 and its wire api is v1.
+the station exposes wire api v1 to local clients. tcp is one way for the station to reach a companion. optional analyzer adapters supply receive-only observations from public channels. the station reconciles those observations with radio receipts and sends all outgoing messages through the selected companion.
 
 [implementation guide](docs/rebuild/maintaining.md) · [wire contract and openapi](docs/rebuild/clients.md) · [architecture decisions](docs/rebuild/architecture.md) · [performance and verification](docs/rebuild/verification.md)
