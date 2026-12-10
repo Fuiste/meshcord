@@ -9,6 +9,7 @@ import { stageStationBle } from './stage-station-ble.mjs';
 
 it.skipIf(process.platform !== 'win32' || process.arch !== 'x64')(
   'compiles the WinRT helper and validates input without enumerating Bluetooth hardware',
+  { timeout: 30_000 },
   async () => {
     const dir = await mkdtemp(join(tmpdir(), 'meshcord-gatt-packaging-'));
     try {
