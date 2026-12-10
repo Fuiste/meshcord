@@ -9,6 +9,7 @@ import {
   parseData,
   parseFetch,
 } from '../../shared/meshcordMedia/wire';
+import type { MediaRx } from './mediaPartReception';
 import { MeshcoreCompanionError, type MeshcoreLink } from './meshcoreByteLink';
 import { assertMediaContact, sendDirectTextOnLane } from './meshcoreContacts';
 import { decodeChannel } from './meshcoreFrames';
@@ -20,6 +21,7 @@ export type MediaTarget =
 export interface RadioMediaFrame {
   radioId: string;
   observedAt: number;
+  reception?: MediaRx;
   slot?: number;
   bytes: Uint8Array;
 }
@@ -110,8 +112,13 @@ export function decodeRadioMedia(
   radioId: string,
   observedAt: number,
 ): RadioMediaFrame | undefined {
+  const reception = (marker: number): MediaRx => ({
+    observed_at: observedAt,
+    profile: marker === 0xa0 ? 'primary' : marker === 0xa1 ? 'radio2' : null,
+    snr_db: frame.readInt8(1) / 4,
+  });
   if (frame[0] === 0x84 && frame.length >= 4 && frame.length <= 184)
-    return { radioId, observedAt, bytes: frame.subarray(4) };
+    return { radioId, observedAt, bytes: frame.subarray(4), reception: reception(frame[3]) };
   if (
     frame[0] !== 27 ||
     frame.length < 9 ||
@@ -119,5 +126,11 @@ export function decodeRadioMedia(
     frame.readUInt16LE(6) !== MEDIA_CHANNEL_TYPE
   )
     return;
-  return { radioId, observedAt, slot: frame[4], bytes: frame.subarray(9) };
+  return {
+    radioId,
+    observedAt,
+    slot: frame[4],
+    bytes: frame.subarray(9),
+    reception: reception(frame[2]),
+  };
 }

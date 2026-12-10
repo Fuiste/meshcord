@@ -5360,7 +5360,27 @@
               "ambiguous"
             ]
           },
-          "allow_cleartext": { "type": "boolean" }
+          "allow_cleartext": { "type": "boolean" },
+          "reception": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ordinal": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "observed_at": { "type": "number" },
+                "profile": {
+                  "anyOf": [{ "type": "string", "enum": ["primary", "radio2"] }, { "type": "null" }]
+                },
+                "snr_db": { "type": "number" }
+              },
+              "required": ["ordinal", "observed_at", "profile", "snr_db"],
+              "additionalProperties": true
+            }
+          }
         },
         "required": [
           "artifact_id",
@@ -5377,7 +5397,8 @@
           "created_at",
           "serve_until",
           "status",
-          "allow_cleartext"
+          "allow_cleartext",
+          "reception"
         ],
         "additionalProperties": true
       },

@@ -17,6 +17,7 @@ import {
   parseFetch,
   photoObus,
 } from '../../shared/meshcordMedia/wire';
+import { type MediaRx, partReceptions, recordPartReception } from './mediaPartReception';
 import { makePhotoReception, mediaRows, type Reception, receptionStatus } from './mediaReception';
 import { type ControlEntry, finishCommand, reserveCommand } from './storeControl';
 import { type StationConversation, type StationEvent, StationStoreError } from './storeTypes';
@@ -275,6 +276,7 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
     conversationId: string | null,
     bytes: Uint8Array,
     authenticatedPrefix?: string,
+    rx?: MediaRx,
   ) {
     const data = parseData(bytes),
       fetch = parseFetch(bytes);
@@ -350,6 +352,7 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
         if (evicted !== null) changed(row(evicted));
       }
       sql('INSERT INTO media_part VALUES(?,?,?)').run(item.artifact_id, data.index, data.body);
+      if (rx) recordPartReception(sql, item.artifact_id, data.index, rx);
       reception.receivedPart(item.artifact_id);
       sql('UPDATE media_artifact SET progress=progress+1 WHERE artifact_id=?').run(
         item.artifact_id,
@@ -417,7 +420,7 @@ export function makeMediaStore({ sql, transaction, channel, now, change }: Depen
           changed(row(artifactId));
         return finishCommand(sql, id, entry);
       }),
-    mediaGet: (id: string) => view(row(id), now()),
+    mediaGet: (id: string) => ({ ...view(row(id), now()), reception: partReceptions(sql, id) }),
     mediaContent: (id: string) => {
       const artifact = view(row(id), now());
       if (artifact.origin !== 'self' && artifact.status !== 'available')

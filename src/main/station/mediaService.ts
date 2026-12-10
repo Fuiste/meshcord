@@ -152,6 +152,7 @@ export function makeMediaReceiver(store: StationStoreClient, changed: () => void
       route?.conversation_id ?? null,
       frame.bytes,
       authenticatedPrefix,
+      frame.reception,
     );
     changed();
     if (!plan) return false;

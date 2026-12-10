@@ -1,8 +1,8 @@
 import { Schema } from 'effect';
 
 import {
-  MediaArtifact,
   MediaContent,
+  MediaDetail,
   MediaPage,
   MediaRoute,
 } from '../../shared/meshcordMedia/station';
@@ -91,7 +91,7 @@ export const wireSchemas = {
   NodeObservations,
   NodeWatchlist,
   Contact: StationContactPage.fields.contacts.value,
-  MediaArtifact,
+  MediaArtifact: MediaDetail,
   MediaContent,
   MediaPage,
   MediaRoute,

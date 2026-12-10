@@ -12,7 +12,7 @@ publishing sends a small chat announcement. when somebody requests the attachmen
 
 choose **download photo** in chat and watch the packet count. the picture appears in place when all parts arrive. a request can reach the radio and still receive no reply. choose **retry** if nothing arrived or **resume** if some packets came through. both keep the parts already saved, even after a station restart, and ask for the missing ones. completed photos open from the local cache with the radio disconnected. voice clips use the attachment player.
 
-in a channel, open **attachments** beside the message composer and select **auto-download new photos in this channel** to request new offers while the station and radio are connected. existing posts and imported history stay out of the automatic queue. the station can also collect packets it overhears for a known channel photo when another listener requests it. automatic downloads apply only to channel photos. direct media still requires explicit consent.
+in a channel, open **attachments** beside the message composer and select **auto-download new photos in this channel** to request new offers while the station and radio are connected. if an automatic request goes quiet for 90 seconds, meshcord can retry it once while the offer is fresh, even if the first request received nothing. each retry asks for missing parts using a fresh packet that repeaters can forward. existing posts and imported history stay out of the automatic queue. the station can also collect packets it overhears for a known channel photo when another listener requests it. direct media still requires explicit consent.
 
 ## use the cli
 
@@ -27,6 +27,8 @@ meshcord media get <artifact>
 meshcord media export <artifact> saved.json
 meshcord media publish <conversation> saved.json --serve-days 3 --command-id share-001
 ```
+
+`media get` includes a `reception` list for newly received parts. each entry gives the zero-based packet index, arrival time in unix milliseconds, signal-to-noise ratio in db, and the receiving radio profile when the firmware identifies it. older cached parts still count toward completion.
 
 export creates a new portable file and preserves an existing destination. publish also accepts encoded av1 obus with `--kind photo --measure <width/height-times-100>` and codec2 frames with `--kind voice --mode <0–6> --measure <seconds>`. for direct transfers add `--allow-cleartext` after considering who can receive the transmission. supplying the same command id and payload recovers the previous result. use a fresh id when requesting missing packets again.
 
