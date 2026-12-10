@@ -7,6 +7,7 @@ import {
   MediaRoute,
 } from '../../shared/meshcordMedia/station';
 import { ActivityPage, StopReceipt } from '../../shared/stationActivity';
+import { AnalyzerPreview, AnalyzerSources } from '../../shared/stationAnalyzer';
 import { ArchiveChunk, ArchiveIndex, ArchivePage } from '../../shared/stationArchiveWire';
 import { BluetoothDiscovery, BluetoothScan } from '../../shared/stationBluetooth';
 import { BoardActivity, BoardCachedPage, BoardHosts } from '../../shared/stationBoardWire';
@@ -61,6 +62,8 @@ const {
   node_revision,
 } = StationSnapshot.fields;
 export const wireSchemas = {
+  AnalyzerPreview,
+  AnalyzerSources,
   IdentityArchives,
   DeviceIdentity: Schema.Struct({ radio_id: Schema.String, device_id: Schema.String }),
   Error: StationErrorBody,
@@ -73,6 +76,7 @@ export const wireSchemas = {
   Snapshot: StationSnapshot,
 
   History: StationHistory,
+  Message: StationHistory.fields.messages.value,
   HeardRelays,
   SearchResults: StationSearchResults,
   Inventory: Schema.Struct({ radios, devices }),
@@ -199,6 +203,8 @@ export const stationRoutes: readonly Route[] = [
   get('openapi.json', 'OpenApi'),
   get('snapshot', 'Snapshot', ['radio', 'limit', 'after']),
   get('radios', 'Inventory'),
+  get('analyzers', 'AnalyzerSources'),
+  get('analyzers/preview', 'AnalyzerPreview', ['!url']),
   get('serial-ports', 'SerialPorts'),
   get('bluetooth', 'BluetoothScan'),
   get('bluetooth/discovery', 'BluetoothDiscovery'),
@@ -211,6 +217,7 @@ export const stationRoutes: readonly Route[] = [
   get('conversations/{id}', 'Conversation'),
   get('conversations/{id}/messages', 'History', ['before', 'limit']),
   get('messages/{message_id}/heard-relays', 'HeardRelays'),
+  get('messages/{message_id}', 'Message'),
   get('search', 'SearchResults', ['!radio', '!q', 'conversation', 'before', 'limit']),
   get('contacts', 'ContactPage', [
     'radio',

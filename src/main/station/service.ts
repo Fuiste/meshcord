@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { Context, Effect, Layer, PubSub } from 'effect';
 
 import { STATION_API_VERSION, type StationCommand } from '../../shared/stationContract';
+import { normalizeAnalyzerUrl, previewAnalyzer } from './analyzerCoreScope';
+import { startAnalyzerSources } from './analyzerService';
 import { resolveBluetoothHandle, StationBluetooth } from './bluetoothProvider';
 import { makeBoards } from './boardService';
 import { asFailure, StationFailure, stationIO } from './failure';
@@ -39,6 +41,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
   const submit = makeOutbox(store, radios, changed);
   const media = makeMediaCommands(store, radios, submit, changed);
   yield* startPhotoDownloads(store, radios, media);
+  yield* startAnalyzerSources(store, changed);
   const board = yield* makeBoards(store, radios, changed);
   const credentials = yield* makeHostCredentials();
   const radioAccess = makeRadioAccess(store, radios, changed);
@@ -72,7 +75,12 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
       ...(yield* inventory()),
       api_version: STATION_API_VERSION,
       session_id,
-      capabilities: ['profile.stream.v1', 'command.receipt.v1', 'bluetooth.discovery.v1'],
+      capabilities: [
+        'profile.stream.v1',
+        'command.receipt.v1',
+        'bluetooth.discovery.v1',
+        'analyzer.sources.v1',
+      ],
     };
   });
   const command = Effect.fn('Station.command')(function* (
@@ -80,6 +88,28 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
   ): Effect.fn.Return<unknown, StationFailure> {
     const kind = request.kind;
     switch (kind) {
+      case 'analyzer.save': {
+        const { command_id, source_id, radio_id, name, enabled, bindings } = request;
+        const base_url = yield* Effect.try({
+          try: () => normalizeAnalyzerUrl(request.base_url),
+          catch: asFailure,
+        });
+        const result = yield* stationIO(() =>
+          store.saveAnalyzerSource(
+            { source_id, radio_id, name, base_url, enabled, bindings },
+            command_id,
+          ),
+        );
+        changed();
+        return result;
+      }
+      case 'analyzer.remove': {
+        const result = yield* stationIO(() =>
+          store.removeAnalyzerSource(request.source_id, request.command_id),
+        );
+        changed();
+        return result;
+      }
       case 'incident.note':
       case 'incident.state':
       case 'incident.respond': {
@@ -284,6 +314,7 @@ export const makeStation = Effect.fn('Station.initialize')(function* (
     command,
     serialPorts,
     mediaRoute,
+    previewAnalyzer: (address: string) => stationIO((signal) => previewAnalyzer(address, signal)),
     bluetooth,
     bluetoothDiscovery,
     repeaters,

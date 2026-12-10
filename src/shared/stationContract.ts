@@ -1,6 +1,7 @@
 import { Option, Schema } from 'effect';
 
 import { MediaAutoDownload, MediaFetch, MediaPublish } from './meshcordMedia/station';
+import { AnalyzerRemove, AnalyzerSave } from './stationAnalyzer';
 import { BluetoothAddress, BluetoothEndpoint } from './stationBluetooth';
 import { BoardCommand } from './stationBoards';
 import { ChannelScope } from './stationChannelScope';
@@ -44,6 +45,8 @@ export const StationRetry = Schema.Struct({
 export type StationRetryCommand = typeof StationRetry.Type;
 
 export const StationCommand = Schema.Union([
+  AnalyzerSave,
+  AnalyzerRemove,
   MediaPublish,
   MediaFetch,
   MediaAutoDownload,

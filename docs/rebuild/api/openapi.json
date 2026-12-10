@@ -209,6 +209,60 @@
         }
       }
     },
+    "/v1/analyzers": {
+      "get": {
+        "operationId": "get_analyzers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/AnalyzerSources" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
+    "/v1/analyzers/preview": {
+      "get": {
+        "operationId": "get_analyzers_preview",
+        "parameters": [
+          { "name": "url", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/AnalyzerPreview" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
     "/v1/serial-ports": {
       "get": {
         "operationId": "get_serial_ports",
@@ -392,6 +446,14 @@
           "media.publish": {
             "status": 200,
             "schema": { "$ref": "#/components/schemas/MediaReceipt" }
+          },
+          "analyzer.save": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/AnalyzerReceipt" }
+          },
+          "analyzer.remove": {
+            "status": 200,
+            "schema": { "$ref": "#/components/schemas/AnalyzerReceipt" }
           },
           "media.fetch": {
             "status": 200,
@@ -792,6 +854,34 @@
             "description": "Successful response.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/HeardRelays" } }
+            }
+          },
+          "401": {
+            "description": "The local bearer token is absent or invalid.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Unauthorized" } }
+            }
+          },
+          "default": {
+            "description": "Station error.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
+    "/v1/messages/{message_id}": {
+      "get": {
+        "operationId": "get_messages_message_id",
+        "parameters": [
+          { "name": "message_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Message" } }
             }
           },
           "401": {
@@ -2346,6 +2436,53 @@
           {
             "type": "object",
             "properties": {
+              "source_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" },
+              "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+              "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+              "base_url": { "type": "string", "minLength": 1, "maxLength": 2048 },
+              "enabled": { "type": "boolean" },
+              "bindings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "conversation_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" },
+                    "channel": { "type": "string", "minLength": 1, "maxLength": 100 }
+                  },
+                  "required": ["conversation_id", "channel"],
+                  "additionalProperties": false
+                },
+                "minItems": 1,
+                "maxItems": 64
+              },
+              "kind": { "type": "string", "enum": ["analyzer.save"] },
+              "command_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" }
+            },
+            "required": [
+              "source_id",
+              "radio_id",
+              "name",
+              "base_url",
+              "enabled",
+              "bindings",
+              "kind",
+              "command_id"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "enum": ["analyzer.remove"] },
+              "command_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" },
+              "source_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" }
+            },
+            "required": ["kind", "command_id", "source_id"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
               "command_id": {
                 "type": "string",
                 "minLength": 1,
@@ -3439,6 +3576,95 @@
         "additionalProperties": false
       },
       "Empty": { "not": { "type": "null" } },
+      "AnalyzerPreview": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "base_url": { "type": "string", "minLength": 1, "maxLength": 2048 },
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "channel": { "type": "string", "minLength": 1, "maxLength": 100 },
+                "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+                "fingerprint": { "type": "string" }
+              },
+              "required": ["channel", "name", "fingerprint"],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": ["name", "base_url", "channels"],
+        "additionalProperties": true
+      },
+      "AnalyzerSources": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" },
+                "radio_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+                "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+                "base_url": { "type": "string", "minLength": 1, "maxLength": 2048 },
+                "enabled": { "type": "boolean" },
+                "bindings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "conversation_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" },
+                      "channel": { "type": "string", "minLength": 1, "maxLength": 100 },
+                      "fingerprint": { "type": "string" },
+                      "cursor": { "type": "number" },
+                      "enabled_since": { "type": "number" }
+                    },
+                    "required": [
+                      "conversation_id",
+                      "channel",
+                      "fingerprint",
+                      "cursor",
+                      "enabled_since"
+                    ],
+                    "additionalProperties": true
+                  }
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "state": {
+                  "type": "string",
+                  "enum": ["connecting", "live", "offline", "catching_up", "paused"]
+                },
+                "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "last_success_at": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                "gap": { "type": "boolean" }
+              },
+              "required": [
+                "source_id",
+                "radio_id",
+                "name",
+                "base_url",
+                "enabled",
+                "bindings",
+                "revision",
+                "state",
+                "error",
+                "last_success_at",
+                "gap"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": ["sources"],
+        "additionalProperties": true
+      },
       "IdentityArchives": {
         "type": "object",
         "properties": {
@@ -3546,6 +3772,12 @@
           }
         },
         "required": ["command_id", "status"],
+        "additionalProperties": true
+      },
+      "AnalyzerReceipt": {
+        "type": "object",
+        "properties": { "source_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" } },
+        "required": ["source_id"],
         "additionalProperties": true
       },
       "ContactPermissionReceipt": {
@@ -4259,6 +4491,9 @@
               "incident.updated",
               "media.updated",
               "message.created",
+              "message.observed",
+              "message.updated",
+              "message.heard",
               "operation.updated",
               "station.updated"
             ]
@@ -4601,6 +4836,38 @@
                 "sender": { "type": "string" },
                 "text": { "type": "string" },
                 "channel_scope": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "observation": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "local_heard": { "type": "boolean" },
+                        "first_seen_at": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                        "unread": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "source_id": {
+                                "type": "string",
+                                "pattern": "^[\\w][\\w.:-]{0,127}$"
+                              },
+                              "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+                              "observed_at": { "type": "number" },
+                              "observers": { "type": "array", "items": { "type": "string" } }
+                            },
+                            "required": ["source_id", "name", "observed_at", "observers"],
+                            "additionalProperties": true
+                          }
+                        }
+                      },
+                      "required": ["local_heard", "sources"],
+                      "additionalProperties": true
+                    },
+                    { "type": "null" }
+                  ]
+                },
                 "reception": {
                   "anyOf": [
                     {
@@ -4675,6 +4942,111 @@
         "required": ["messages", "next"],
         "additionalProperties": true
       },
+      "Message": {
+        "type": "object",
+        "properties": {
+          "message_id": { "type": "string" },
+          "conversation_id": { "type": "string" },
+          "sender": { "type": "string" },
+          "text": { "type": "string" },
+          "channel_scope": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "observation": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "local_heard": { "type": "boolean" },
+                  "first_seen_at": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                  "unread": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+                  "sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "source_id": { "type": "string", "pattern": "^[\\w][\\w.:-]{0,127}$" },
+                        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+                        "observed_at": { "type": "number" },
+                        "observers": { "type": "array", "items": { "type": "string" } }
+                      },
+                      "required": ["source_id", "name", "observed_at", "observers"],
+                      "additionalProperties": true
+                    }
+                  }
+                },
+                "required": ["local_heard", "sources"],
+                "additionalProperties": true
+              },
+              { "type": "null" }
+            ]
+          },
+          "reception": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "snr_db": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                  "rssi_dbm": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                  "heard_count": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      { "type": "null" }
+                    ]
+                  },
+                  "hops": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      { "type": "null" }
+                    ]
+                  }
+                },
+                "additionalProperties": true
+              },
+              { "type": "null" }
+            ]
+          },
+          "timestamp": { "type": "number" },
+          "observed_at": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+          "direction": { "type": "string", "enum": ["inbound", "outbound"] },
+          "latest_attempt": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "state": { "type": "string" },
+                  "attempt": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "operation_id": { "type": "string" },
+                  "updated_at": { "anyOf": [{ "type": "number" }, { "type": "null" }] }
+                },
+                "required": ["state", "attempt", "operation_id"],
+                "additionalProperties": true
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": [
+          "message_id",
+          "conversation_id",
+          "sender",
+          "text",
+          "timestamp",
+          "direction",
+          "latest_attempt"
+        ],
+        "additionalProperties": true
+      },
       "HeardRelays": {
         "type": "object",
         "properties": {
@@ -4734,6 +5106,38 @@
                 "message_id": { "type": "string" },
                 "conversation_id": { "type": "string" },
                 "conversation_name": { "type": "string" },
+                "observation": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "local_heard": { "type": "boolean" },
+                        "first_seen_at": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                        "unread": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "source_id": {
+                                "type": "string",
+                                "pattern": "^[\\w][\\w.:-]{0,127}$"
+                              },
+                              "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+                              "observed_at": { "type": "number" },
+                              "observers": { "type": "array", "items": { "type": "string" } }
+                            },
+                            "required": ["source_id", "name", "observed_at", "observers"],
+                            "additionalProperties": true
+                          }
+                        }
+                      },
+                      "required": ["local_heard", "sources"],
+                      "additionalProperties": true
+                    },
+                    { "type": "null" }
+                  ]
+                },
                 "sender": { "type": "string" },
                 "text": { "type": "string" },
                 "timestamp": { "type": "number" },
@@ -7489,6 +7893,7 @@
           { "$ref": "#/components/schemas/BoardHost" },
           { "$ref": "#/components/schemas/BoardOperation" },
           { "$ref": "#/components/schemas/MediaReceipt" },
+          { "$ref": "#/components/schemas/AnalyzerReceipt" },
           { "$ref": "#/components/schemas/MediaPhotoPolicy" },
           { "$ref": "#/components/schemas/HostReceipt" },
           { "$ref": "#/components/schemas/SchedulePolicy" },

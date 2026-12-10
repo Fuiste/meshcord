@@ -6,6 +6,7 @@ import type { reportDraft } from '../../shared/mecp/reportDraft';
 import { BluetoothEndpoint } from '../../shared/stationBluetooth';
 import { isChannelScope } from '../../shared/stationChannelScope';
 import type { StationCommand } from '../../shared/stationContract';
+import { analyzerUsage, planAnalyzer } from './analyzerCli';
 import { boardUsage, planBoard } from './boardCli';
 import { directoryUsage, planDirectory } from './directoryCli';
 import { firmwareUsage } from './firmwareCli';
@@ -20,6 +21,7 @@ import { planSchedule, type ScheduleFilePlan, scheduleUsage } from './scheduleCl
 import { type KeyFilePlan, planSettings, settingsUsage } from './settingsCli';
 
 const options = {
+  paused: { type: 'boolean' },
   handles: { type: 'boolean' },
   provider: { type: 'string' },
   index: { type: 'boolean' },
@@ -193,6 +195,7 @@ ${incidentUsage}
 
 ${boardUsage}
 ${mediaUsage}
+${analyzerUsage}
 ${nodeUsage}
   --profile <name>   select a local profile (default: default)
   --radio <key>      target the verified public key of the companion
@@ -315,6 +318,7 @@ export function planCli(args: string[], newId: () => string) {
     }
     if (area === 'identity') return planIdentity(verb, positionals.slice(2), values, commandId);
     if (area === 'media') return planMedia(verb, positionals.slice(2), values, commandId);
+    if (area === 'analyzer') return planAnalyzer(verb, positionals.slice(2), values, commandId);
     if (area === 'board') return planBoard(verb, positionals.slice(2), values, commandId);
     const command = verb ? area + ' ' + verb : area;
     const arities: Record<string, number> = {

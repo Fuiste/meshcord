@@ -235,6 +235,24 @@ const dispatch = Effect.fn('Station.http')(function* (
   }
   if (req.method !== 'GET')
     return yield* new StationFailure({ code: 'not_found', message: 'unknown station route' });
+  if (endpoint.response === 'AnalyzerSources') {
+    if (url.search) return yield* bad('analyzer sources take no query parameters');
+    json(res, 200, yield* stationIO(() => station.store.analyzerSources()));
+    return;
+  }
+  if (endpoint.response === 'Message') {
+    const id = path.split('/')[3];
+    if (url.search || !/^[\w.:-]{1,128}$/u.test(id)) return yield* bad('invalid message id');
+    json(res, 200, yield* stationIO(() => station.store.readMessage(id)));
+    return;
+  }
+  if (endpoint.response === 'AnalyzerPreview') {
+    const address = url.searchParams.get('url');
+    if (!address || address.length > 2048 || [...url.searchParams].length !== 1)
+      return yield* bad('one analyzer url is required');
+    json(res, 200, yield* station.previewAnalyzer(address));
+    return;
+  }
   if (endpoint.response === 'CommandReceipt') {
     const id = yield* Effect.try({
       try: () => decodeURIComponent(path.split('/')[3]),

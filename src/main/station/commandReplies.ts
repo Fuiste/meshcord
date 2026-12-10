@@ -1,5 +1,6 @@
 import { Schema } from 'effect';
 
+import { AnalyzerReceipt } from '../../shared/stationAnalyzer';
 import { BluetoothEndpoint } from '../../shared/stationBluetooth';
 import { BoardActivity, BoardHosts } from '../../shared/stationBoardWire';
 import { StationConversationRow, StationSnapshot } from '../../shared/stationChatWire';
@@ -14,6 +15,7 @@ import { RadioSettings } from '../../shared/stationSettings';
 const verification = Schema.Literals(['accepted', 'verified']);
 const id = Schema.String;
 export const commandReplySchemas = {
+  AnalyzerReceipt,
   ContactPermissionReceipt,
   WifiClearReceipt,
   ChatOperation,
@@ -96,6 +98,8 @@ export const commandReplies = {
   'board.reply': 'BoardOperation',
   'board.retry': 'BoardOperation',
   'media.publish': 'MediaReceipt',
+  'analyzer.save': 'AnalyzerReceipt',
+  'analyzer.remove': 'AnalyzerReceipt',
   'media.fetch': 'MediaReceipt',
   'media.auto_download': 'MediaPhotoPolicy',
   'room.login': 'HostReceipt',

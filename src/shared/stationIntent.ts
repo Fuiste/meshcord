@@ -25,6 +25,10 @@ export function clientIntent(command: StationCommand): ClientIntent | undefined 
       return undefined;
     case 'radio.connect':
       return { command_id, kind, target: command.device_id };
+    case 'analyzer.save':
+      return { command_id, kind, radio_id: command.radio_id, target: command.source_id };
+    case 'analyzer.remove':
+      return { command_id, kind, target: command.source_id };
     case 'chat.send':
     case 'media.publish':
     case 'media.auto_download':
